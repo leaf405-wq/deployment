@@ -1,0 +1,63 @@
+import type { ExamId, Question } from "./types";
+
+export interface GradedAnswer {
+  selected: string[];
+  correct: boolean;
+  submitted: boolean;
+}
+
+export interface Attempt {
+  examId: ExamId;
+  paperTitle: string;
+  questionIds: string[];
+  index: number;
+  graded: Record<string, GradedAnswer>;
+  startedAt: number;
+  finishedAt: number | null;
+}
+
+export function shuffle<T>(items: readonly T[]): T[] {
+  const copy = [...items];
+  for (let index = copy.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(Math.random() * (index + 1));
+    const current = copy[index];
+    copy[index] = copy[swap];
+    copy[swap] = current;
+  }
+  return copy;
+}
+
+export function sameAnswer(selected: readonly string[], answer: readonly string[]): boolean {
+  if (selected.length !== answer.length) return false;
+  const left = [...selected].sort();
+  const right = [...answer].sort();
+  return left.every((value, index) => value === right[index]);
+}
+
+export function formatDuration(startedAt: number, finishedAt: number): string {
+  const totalSeconds = Math.max(0, Math.round((finishedAt - startedAt) / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  if (minutes <= 0) return `${seconds} 秒`;
+  return `${minutes} 分 ${seconds} 秒`;
+}
+
+export function formatAnswer(ids: readonly string[]): string {
+  if (ids.length === 0) return "未作答";
+  return [...ids].sort().join("、");
+}
+
+export function requiredCount(question: Question): number {
+  return question.type === "single" ? 1 : question.answer.length;
+}
+
+export function topicStats(questions: readonly Question[], attempt: Attempt): { topic: string; correct: number; total: number }[] {
+  const buckets = new Map<string, { correct: number; total: number }>();
+  for (const question of questions) {
+    const bucket = buckets.get(question.topic) ?? { correct: 0, total: 0 };
+    bucket.total += 1;
+    if (attempt.graded[question.id]?.correct) bucket.correct += 1;
+    buckets.set(question.topic, bucket);
+  }
+  return [...buckets.entries()].map(([topic, stats]) => ({ topic, ...stats }));
+}
