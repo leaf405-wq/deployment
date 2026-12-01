@@ -84,7 +84,15 @@ p { line-height: 1.65; }
 }
 
 .exam-grid, .topic-grid { display: grid; gap: 1rem; }
-.exam-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.exam-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.exam-reminder {
+  margin: 0 0 0.9rem;
+  padding: 0.75rem 0.9rem;
+  border-left: 4px solid var(--accent);
+  background: var(--accent-soft);
+  border-radius: 12px;
+  color: var(--ink);
+}
 .topic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 .exam-card, .panel, .question-card, .score, .review {

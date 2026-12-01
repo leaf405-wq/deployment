@@ -1,5 +1,26 @@
 import type { ExamId, Question } from "./types";
 
+const seenKey = (examId: ExamId) => `azure-exam-seen-v1:${examId}`;
+
+export function readSeen(examId: ExamId): string[] {
+  try {
+    const raw = localStorage.getItem(seenKey(examId));
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberSeen(examId: ExamId, ids: readonly string[]): void {
+  const merged = new Set([...readSeen(examId), ...ids]);
+  localStorage.setItem(seenKey(examId), JSON.stringify([...merged]));
+}
+
+export function clearSeen(examId: ExamId): void {
+  localStorage.removeItem(seenKey(examId));
+}
+
 export interface GradedAnswer {
   selected: string[];
   correct: boolean;
@@ -14,6 +35,8 @@ export interface Attempt {
   graded: Record<string, GradedAnswer>;
   startedAt: number;
   finishedAt: number | null;
+  replayIds: string[];
+  notice: string;
 }
 
 export function shuffle<T>(items: readonly T[]): T[] {

@@ -1,4 +1,4 @@
-export type ExamId = "AZ-204" | "AI-900" | "DP-900";
+export type ExamId = "AZ-204" | "AI-900" | "DP-900" | "AZ-305";
 
 export type QuestionType = "single" | "multi";
 

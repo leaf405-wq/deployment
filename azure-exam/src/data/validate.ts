@@ -1,15 +1,16 @@
 import type { ExamId, Question } from "../types";
 
-const exams: ExamId[] = ["AZ-204", "AI-900", "DP-900"];
+const exams: ExamId[] = ["AZ-204", "AI-900", "DP-900", "AZ-305"];
 const banned = ["官方真题", "真题原文", "泄露原题", "考试原题"];
 
 export function assertQuestionBank(questions: readonly Question[]): void {
   const errors: string[] = [];
   const ids = new Set<string>();
 
-  if (questions.length < 240) {
-    errors.push(`题量 ${questions.length} 不足 240`);
+  if (questions.length < 400) {
+    errors.push(`题量 ${questions.length} 不足 400`);
   }
+  const stems = new Set<string>();
 
   for (const exam of exams) {
     const own = questions.filter((item) => item.exam === exam);
@@ -38,6 +39,9 @@ export function assertQuestionBank(questions: readonly Question[]): void {
     if (item.type !== "single" && item.type !== "multi") {
       errors.push(`${where} 题型无效`);
     }
+    const stemKey = item.stem.replace(/\s+/g, "");
+    if (stems.has(stemKey)) errors.push(`${where} 题干与其他题目重复`);
+    stems.add(stemKey);
     if (item.stem.trim().length < 30) errors.push(`${where} 题干过短`);
     if (item.explanation.trim().length < 40) errors.push(`${where} 解析过短`);
     if (item.topic.trim().length < 2) errors.push(`${where} 缺少专题`);

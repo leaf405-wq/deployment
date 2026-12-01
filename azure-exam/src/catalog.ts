@@ -28,4 +28,13 @@ export const exams: readonly ExamInfo[] = [
     note: "题目按 Microsoft Learn 该版公开技能项编写，覆盖关系型数据、非关系型数据和数据分析工作负载。",
     domains: ["结构化、半结构化与非结构化", "Azure SQL 家族与开源数据库", "Blob、Files、Table 与 Cosmos DB", "Fabric、Databricks、实时分析与 Power BI"],
   },
+  {
+    id: "AZ-305",
+    title: "AZ-305",
+    name: "Designing Microsoft Azure Infrastructure Solutions",
+    summary: "面向架构设计：在身份、治理、监控、数据、业务连续性和基础设施之间做取舍，而不是写具体代码。",
+    outline: "公开大纲版本：2026-04-17",
+    note: "这是仍在进行的架构师考试。题目按该版公开技能项编写，考查推荐哪种设计，不考查逐步操作。",
+    domains: ["日志、身份、密钥与治理", "关系型、非关系型与数据集成", "备份、灾难恢复与高可用", "计算、应用架构、迁移与网络"],
+  },
 ];
