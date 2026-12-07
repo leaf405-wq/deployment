@@ -8,6 +8,12 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: projectRoot,
   cacheComponents: true,
   partialPrefetching: true,
+  async rewrites() {
+    return [
+      { source: "/paradise", destination: "/paradise/index.html" },
+      { source: "/paradise/", destination: "/paradise/index.html" },
+    ];
+  },
   turbopack: {
     root: projectRoot,
     rules: {
