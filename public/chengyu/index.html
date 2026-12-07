@@ -384,7 +384,7 @@ form.addEventListener("submit", (event) => {
 document.querySelector("#reset").addEventListener("click", reset);
 
 const dictEl = document.querySelector("#dict");
-fetch("idioms.txt")
+fetch("/chengyu/idioms.txt")
   .then((res) => {
     if (!res.ok) throw new Error("missing");
     return res.text();
