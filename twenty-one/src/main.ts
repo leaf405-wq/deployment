@@ -25,7 +25,9 @@ const SUIT_NAME: Record<Card["suit"], string> = {
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) throw new Error("#app missing");
 
-const home = `${import.meta.env.BASE_URL}`;
+const snakeLink = location.pathname.endsWith("blackjack.html")
+  ? `<a class="home" href="${import.meta.env.BASE_URL}">贪吃蛇</a>`
+  : "";
 
 app.innerHTML = `
   <div class="room">
@@ -34,7 +36,7 @@ app.innerHTML = `
         <p class="eyebrow">你 vs 庄家 · NPC</p>
         <h1>廿一</h1>
       </div>
-      <a class="home" href="${home}">贪吃蛇</a>
+      ${snakeLink}
       <dl class="score">
         <div><dt>你</dt><dd data-wins>0</dd></div>
         <div><dt>平</dt><dd data-pushes>0</dd></div>
