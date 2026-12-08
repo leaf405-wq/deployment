@@ -2,14 +2,44 @@ import { getChips, spend } from "./bank";
 import { RACE_STAKE, raceReturn } from "./games/race";
 import { mountShell, refillButton, settleStake } from "./shell";
 
-const TRACK = 1600;
+const WIDTH = 960;
+const HEIGHT = 540;
+const SEGMENT_LENGTH = 200;
+const ROAD_WIDTH = 1800;
+const CAMERA_HEIGHT = 1100;
+const CAMERA_DEPTH = 0.84;
+const DRAW_DISTANCE = 90;
+const MAX_SPEED = 1750;
+
+interface Point {
+  world: { x: number; y: number; z: number };
+  screen: { x: number; y: number; w: number };
+}
+
+interface Segment {
+  index: number;
+  curve: number;
+  name: string;
+  p1: Point;
+  p2: Point;
+}
+
+interface Rival {
+  z: number;
+  x: number;
+  pace: number;
+  color: string;
+}
+
+const segments = buildTrack();
+const TRACK_LENGTH = segments.length * SEGMENT_LENGTH;
 
 export function mountRace(root: HTMLElement): () => void {
   const table = mountShell(
     root,
     "赛车",
     "机台与竞猜",
-    "↑ 加速，↓ 刹车，← → 转弯。弯道不打方向会冲出赛道。先到终点的是冠军。",
+    "↑ 加速，↓ 刹车，← → 转向。弯道不打方向会冲出赛道。先到终点的是冠军。",
     `入场 ${RACE_STAKE}。冠军再得 ${RACE_STAKE}，不是冠军扣掉这 ${RACE_STAKE}。只在这局里计算。`,
   );
   let frame = 0;
@@ -29,9 +59,9 @@ export function mountRace(root: HTMLElement): () => void {
   const showIdle = () => {
     table.stage.innerHTML = `
       <div class="race-hero">
-        <p class="race-kicker">FOREST ASCENT</p>
-        <p>红车是你的。白车和蓝车是 NPC。↑ 加速，↓ 刹车，← → 贴着赛道走。</p>
-        <canvas class="race-canvas" width="960" height="540" aria-label="赛车"></canvas>
+        <p class="race-kicker">GRAND PRIX</p>
+        <p>红车是你的 F1，跟在车尾。白车和蓝车是 NPC。↑ 加速，↓ 刹车，← → 过弯。</p>
+        <canvas class="race-canvas" width="${WIDTH}" height="${HEIGHT}" aria-label="赛车"></canvas>
         <div class="race-pad" aria-label="方向">
           <span></span>
           <button type="button" data-hold="up">↑</button>
@@ -45,10 +75,17 @@ export function mountRace(root: HTMLElement): () => void {
     table.actions.innerHTML = `<button type="button" class="primary" data-start>发车 · ${RACE_STAKE}</button>`;
     const canvas = table.stage.querySelector("canvas");
     if (canvas) {
-      drawScene(canvas.getContext("2d"), canvas.width, canvas.height, 0, 0, 0, 2, [
-        { progress: 3.6, lateral: 0, color: "#e10600", mine: true },
-        { progress: 18, lateral: 0.42, color: "#f4f6f8", mine: false },
-      ]);
+      paint(canvas.getContext("2d"), {
+        z: 3900,
+        x: 0.34,
+        speed: 0,
+        steer: 0.4,
+        place: 3,
+        rivals: [
+          { z: 6200, x: -0.32, pace: 0, color: "#f4f6f8" },
+          { z: 7800, x: 0.2, pace: 0, color: "#143a86" },
+        ],
+      });
     }
   };
 
@@ -107,13 +144,13 @@ export function mountRace(root: HTMLElement): () => void {
     table.release();
   };
 
-  function startRace(canvas: HTMLCanvasElement, done: (champion: boolean, speed: number) => void) {
+  function startRace(canvas: HTMLCanvasElement, done: (champion: boolean, kmh: number) => void) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const player = { progress: 0, speed: 18, lateral: 0, steer: 0 };
-    const field = [
-      { progress: 18, lateral: 0.35, pace: 36 },
-      { progress: 10, lateral: -0.4, pace: 33 },
+    const player = { z: 80, x: 0.34, speed: 360, steer: 0 };
+    const rivals: Rival[] = [
+      { z: 2400, x: -0.32, pace: 1280, color: "#f4f6f8" },
+      { z: 4200, x: 0.08, pace: 1420, color: "#143a86" },
     ];
     let last = performance.now();
     const tick = (now: number) => {
@@ -121,44 +158,34 @@ export function mountRace(root: HTMLElement): () => void {
       last = now;
       const up = keys.has("up");
       const down = keys.has("down");
-      const left = keys.has("left");
-      const right = keys.has("right");
-      player.steer = (right ? 1 : 0) - (left ? 1 : 0);
-      player.lateral += player.steer * 1.85 * dt;
-      player.lateral += curveAt(player.progress) * 1.25 * dt;
-      player.lateral = Math.max(-1.55, Math.min(1.55, player.lateral));
-      const off = Math.abs(player.lateral) > 1;
-      const target = off ? 8 : up ? 68 : down ? 4 : 26;
-      player.speed += (target - player.speed) * (off ? 2.8 : 1.5) * dt;
-      player.progress += player.speed * dt;
-      for (const car of field) {
-        car.progress += car.pace * dt;
-        const aim = -curveAt(car.progress) * 0.35;
-        car.lateral += (aim - car.lateral) * dt * 1.4;
+      player.steer = (keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0);
+      const curve = segmentAt(player.z).curve;
+      const off = Math.abs(player.x) > 1;
+      player.x += player.steer * 1.05 * dt * (0.45 + player.speed / MAX_SPEED);
+      player.x -= curve * player.speed * 0.0001 * dt;
+      player.x = clamp(player.x, -1.8, 1.8);
+      const target = off ? 260 : up ? MAX_SPEED : down ? 90 : 560;
+      player.speed += (target - player.speed) * (off || down ? 2.4 : 0.9) * dt;
+      player.z += player.speed * dt;
+      for (const car of rivals) {
+        car.z += car.pace * dt;
+        const aim = clamp(-segmentAt(car.z).curve * 0.14, -0.62, 0.62);
+        car.x += (aim - car.x) * dt * 1.6;
       }
-      const rivals = field.map((car, index) => ({
-        progress: car.progress,
-        lateral: car.lateral,
-        color: index === 0 ? "#f4f6f8" : "#143a86",
-        mine: false,
-      }));
-      const cars = [
-        { progress: player.progress, lateral: player.lateral, color: "#e10600", mine: true },
-        ...rivals,
-      ];
-      const place = 1 + cars.filter((car) => car.progress > player.progress + 0.01).length;
-      drawScene(ctx, canvas.width, canvas.height, player.progress, player.lateral, player.speed * 3.6, place, cars, player.steer);
-      table.note.textContent = `${bendLabel(player.progress + 50)} · 第 ${place} 名 · ${Math.round(player.speed * 3.6)} km/h · ↑加速 ↓刹车 ←→转向`;
-      const leader = Math.max(player.progress, ...field.map((car) => car.progress));
-      if (leader >= TRACK) {
-        done(player.progress >= leader - 0.01, player.speed * 3.6);
+      const place = 1 + rivals.filter((car) => car.z > player.z).length;
+      const kmh = toKmh(player.speed);
+      paint(ctx, { z: player.z, x: player.x, speed: player.speed, steer: player.steer, place, rivals });
+      table.note.textContent = `${segmentAt(player.z + SEGMENT_LENGTH * 8).name} · 第 ${place} 名 · ${Math.round(kmh)} km/h · ↑加速 ↓刹车 ←→转向`;
+      const leader = Math.max(player.z, ...rivals.map((car) => car.z));
+      if (leader >= TRACK_LENGTH) {
+        done(player.z >= leader - 1, kmh);
         return;
       }
       frame = window.requestAnimationFrame(tick);
     };
     frame = window.requestAnimationFrame(tick);
   }
-};
+}
 
 function driveKey(key: string): string | null {
   if (key === "ArrowUp" || key === "w" || key === "W") return "up";
@@ -168,277 +195,372 @@ function driveKey(key: string): string | null {
   return null;
 }
 
-function bendLabel(distance: number): string {
-  const curve = curveAt(distance);
-  if (curve > 0.28) return "RIGHT BEND AHEAD";
-  if (curve < -0.28) return "LEFT BEND AHEAD";
-  return "STRAIGHT";
-}
-
-function curveAt(distance: number): number {
-  return Math.sin(distance / 110) * 0.85 + Math.sin(distance / 46) * 0.4;
-}
-
-function roadOffset(distance: number): number {
-  return -93.5 * Math.cos(distance / 110) - 18.4 * Math.cos(distance / 46);
-}
-
-interface CarSprite {
-  progress: number;
-  lateral: number;
-  color: string;
-  mine: boolean;
-}
-
-function project(
-  width: number,
-  height: number,
-  camera: number,
-  distance: number,
-  lane: number,
-  cameraLane = 0,
-): { x: number; y: number; scale: number } | null {
-  const z = distance - camera;
-  if (z < 1.15 || z > 160) return null;
-  const horizon = height * 0.4;
-  const scale = 230 / z;
-  const bend = (roadOffset(distance) - roadOffset(camera)) * 0.018;
-  const x = width / 2 + bend * scale * 16 + (lane - cameraLane) * scale * 2.55;
-  const y = horizon + scale * 2.15;
-  return { x, y, scale };
-}
-
-function drawScene(
-  ctx: CanvasRenderingContext2D | null,
-  width: number,
-  height: number,
-  progress: number,
-  cameraLane: number,
-  kmh: number,
-  place: number,
-  cars: CarSprite[],
-  steer = 0,
-): void {
-  if (!ctx) return;
-  const sky = ctx.createLinearGradient(0, 0, 0, height * 0.48);
-  sky.addColorStop(0, "#7ec8f0");
-  sky.addColorStop(1, "#d7f0c8");
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, width, height);
-  const horizon = height * 0.4;
-  ctx.fillStyle = "#6ea84d";
-  ctx.beginPath();
-  ctx.moveTo(0, horizon + 30);
-  ctx.quadraticCurveTo(width * 0.25, horizon - 36, width * 0.5, horizon + 8);
-  ctx.quadraticCurveTo(width * 0.75, horizon + 40, width, horizon - 10);
-  ctx.lineTo(width, height);
-  ctx.lineTo(0, height);
-  ctx.fill();
-  ctx.fillStyle = "#3f8f45";
-  ctx.fillRect(0, horizon + 8, width, height);
-
-  for (let step = 46; step >= 0; step -= 1) {
-    const farD = progress + 1.2 + (step + 1) * 2.5;
-    const nearD = progress + 1.2 + step * 2.5;
-    const farLeft = project(width, height, progress, farD, -1, cameraLane);
-    const farRight = project(width, height, progress, farD, 1, cameraLane);
-    const nearLeft = project(width, height, progress, nearD, -1, cameraLane);
-    const nearRight = project(width, height, progress, nearD, 1, cameraLane);
-    if (!farLeft || !farRight || !nearLeft || !nearRight) continue;
-    ctx.fillStyle = Math.floor(nearD / 8) % 2 === 0 ? "#b7b1a6" : "#8c867c";
-    band(ctx, width, height, progress, nearD, farD, -1.18, -1.62, cameraLane);
-    ctx.fillStyle = Math.floor(nearD / 14) % 2 === 0 ? "#3a414b" : "#4c5561";
-    quad(ctx, nearLeft, nearRight, farRight, farLeft);
-    const rumble = Math.floor(nearD / 7) % 2 === 0 ? "#d7d7d7" : "#c4382f";
-    ctx.fillStyle = rumble;
-    band(ctx, width, height, progress, nearD, farD, -1.08, -1, cameraLane);
-    band(ctx, width, height, progress, nearD, farD, 1, 1.08, cameraLane);
-    ctx.strokeStyle = "rgba(255,255,255,.9)";
-    ctx.lineWidth = Math.max(1, Math.min(4, nearLeft.scale * 0.045));
-    edge(ctx, width, height, progress, nearD, farD, -0.98, cameraLane);
-    edge(ctx, width, height, progress, nearD, farD, 0.98, cameraLane);
-    if (Math.floor(nearD / 10) % 2 === 0) {
-      ctx.strokeStyle = "rgba(255,255,255,.85)";
-      ctx.lineWidth = Math.max(1.5, Math.min(7, nearLeft.scale * 0.05));
-      edge(ctx, width, height, progress, nearD, farD, 0, cameraLane);
+function buildTrack(): Segment[] {
+  const pieces: { n: number; curve: number; name: string }[] = [
+    { n: 22, curve: 0, name: "起跑直道" },
+    { n: 18, curve: 3.6, name: "1号右弯" },
+    { n: 10, curve: 0, name: "短直道" },
+    { n: 18, curve: -2.8, name: "2号左弯" },
+    { n: 14, curve: 2.2, name: "3号右弯" },
+    { n: 16, curve: -4.8, name: "发卡左弯" },
+    { n: 24, curve: 0, name: "后直道" },
+    { n: 16, curve: 3.1, name: "5号右弯" },
+    { n: 14, curve: -2.4, name: "6号左弯" },
+    { n: 22, curve: 0, name: "终点直道" },
+  ];
+  const built: Segment[] = [];
+  for (const piece of pieces) {
+    for (let k = 0; k < piece.n; k += 1) {
+      const edge = Math.min(k, piece.n - 1 - k, 7) / 7;
+      const index = built.length;
+      const point = (): Point => ({
+        world: { x: 0, y: 0, z: 0 },
+        screen: { x: 0, y: 0, w: 0 },
+      });
+      built.push({
+        index,
+        curve: piece.curve * (piece.curve === 0 ? 1 : edge),
+        name: piece.name,
+        p1: point(),
+        p2: point(),
+      });
     }
-    if (step % 3 === 0) rail(ctx, width, height, progress, nearD, cameraLane);
-    if (step % 4 === 0) prop(ctx, width, height, progress, nearD, 1.55, "#2f6b34", cameraLane);
   }
-
-  const drawn = cars
-    .filter((car) => !car.mine)
-    .map((car) => ({ car, point: project(width, height, progress, car.progress, car.lateral, cameraLane) }))
-    .filter((item): item is { car: CarSprite; point: { x: number; y: number; scale: number } } => item.point !== null)
-    .sort((a, b) => a.point.scale - b.point.scale);
-  for (const item of drawn) {
-    drawCar(ctx, item.point.x, item.point.y, Math.min(1.25, Math.max(0.34, item.point.scale / 34)), item.car.color, 0);
+  for (const segment of built) {
+    segment.p1.world.z = segment.index * SEGMENT_LENGTH;
+    segment.p2.world.z = (segment.index + 1) * SEGMENT_LENGTH;
   }
-  const mine = cars.find((car) => car.mine);
-  if (mine) {
-    const anchor = project(width, height, progress, progress + 2.6, mine.lateral, cameraLane);
-    if (anchor) drawCar(ctx, anchor.x, Math.min(height - 36, anchor.y), 2.45, mine.color, steer * -0.12);
-  }
-
-  ctx.fillStyle = "rgba(10, 18, 28, .72)";
-  ctx.fillRect(18, 16, 150, 64);
-  ctx.fillStyle = "#f4efe4";
-  ctx.font = "600 28px sans-serif";
-  ctx.fillText(`${place} / 3`, 32, 58);
-  ctx.font = "12px sans-serif";
-  ctx.fillText("FOREST ASCENT", 32, 34);
-
-  ctx.textAlign = "right";
-  ctx.fillStyle = "rgba(10, 18, 28, .72)";
-  ctx.fillRect(width - 230, 16, 212, 42);
-  ctx.fillStyle = "#f4efe4";
-  ctx.font = "600 16px sans-serif";
-  ctx.fillText(bendLabel(progress + 50), width - 28, 44);
-  ctx.textAlign = "left";
-
-  drawGauge(ctx, width - 92, height - 92, kmh);
+  return built;
 }
 
-function quad(
-  ctx: CanvasRenderingContext2D,
-  a: { x: number; y: number },
-  b: { x: number; y: number },
-  c: { x: number; y: number },
-  d: { x: number; y: number },
-): void {
+function segmentAt(z: number): Segment {
+  const index = clamp(Math.floor(z / SEGMENT_LENGTH), 0, segments.length - 1);
+  return segments[index];
+}
+
+function toKmh(speed: number): number {
+  return (speed / SEGMENT_LENGTH) * 10 * 3.6;
+}
+
+interface Scene {
+  z: number;
+  x: number;
+  speed: number;
+  steer: number;
+  place: number;
+  rivals: Rival[];
+}
+
+function paint(ctx: CanvasRenderingContext2D | null, scene: Scene): void {
+  if (!ctx) return;
+  const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT * 0.62);
+  sky.addColorStop(0, "#5eabe6");
+  sky.addColorStop(0.55, "#b7def6");
+  sky.addColorStop(1, "#d5efc8");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  ctx.fillStyle = "#7ea86a";
   ctx.beginPath();
-  ctx.moveTo(a.x, a.y);
-  ctx.lineTo(b.x, b.y);
-  ctx.lineTo(c.x, c.y);
-  ctx.lineTo(d.x, d.y);
-  ctx.closePath();
+  ctx.moveTo(0, HEIGHT * 0.46);
+  ctx.quadraticCurveTo(WIDTH * 0.28, HEIGHT * 0.36, WIDTH * 0.55, HEIGHT * 0.44);
+  ctx.quadraticCurveTo(WIDTH * 0.8, HEIGHT * 0.5, WIDTH, HEIGHT * 0.38);
+  ctx.lineTo(WIDTH, HEIGHT);
+  ctx.lineTo(0, HEIGHT);
   ctx.fill();
+  ctx.fillStyle = "#3f8f46";
+  ctx.fillRect(0, HEIGHT * 0.5, WIDTH, HEIGHT);
+
+  const base = segmentAt(scene.z);
+  const percent = (scene.z % SEGMENT_LENGTH) / SEGMENT_LENGTH;
+  let x = 0;
+  let dx = -base.curve * percent;
+  const sprites: { x: number; y: number; scale: number; side: number; kind: "tree" | "post" }[] = [];
+
+  for (let n = 0; n < DRAW_DISTANCE; n += 1) {
+    const index = base.index + n;
+    if (index >= segments.length) break;
+    const segment = segments[index];
+    segment.p1.screen.w = 0;
+    segment.p2.screen.w = 0;
+    const cameraX = scene.x * ROAD_WIDTH;
+    const p1 = project(segment.p1.world.z, cameraX - x, scene.z);
+    const p2 = project(segment.p2.world.z, cameraX - x - dx, scene.z);
+    x += dx;
+    dx += segment.curve;
+    if (!p1 || !p2 || p2.y >= HEIGHT || p2.y >= p1.y) continue;
+    segment.p1.screen = p1;
+    segment.p2.screen = p2;
+    const fog = clamp((n - 28) / 50, 0, 1);
+    grass(ctx, p1, p2, segment.index % 6 < 3 ? "#3c8c44" : "#4c9d52", fog);
+    band(ctx, p1, p2, 1.08, 1.28, fogColor(segment.index % 8 < 4 ? "#c6b48a" : "#b7a47c", fog));
+    band(ctx, p1, p2, 1, 1.08, fogColor(segment.index % 3 === 0 ? "#f2f2f2" : "#d6453c", fog));
+    band(ctx, p1, p2, 0, 1, fogColor(segment.index % 4 < 2 ? "#3c424b" : "#4a515b", fog));
+    if (segment.index >= segments.length - 4) checker(ctx, p1, p2);
+    else {
+      stripe(ctx, p1, p2, 0.98, fogColor("#f4f6f8", fog), 7);
+      stripe(ctx, p1, p2, -0.98, fogColor("#f4f6f8", fog), 7);
+      if (segment.index % 5 < 2) stripe(ctx, p1, p2, 0, fogColor("#f7f7f7", fog), 4);
+    }
+    band(ctx, p1, p2, 1.3, 1.38, fogColor("#8d9298", fog));
+    band(ctx, p1, p2, -1.38, -1.3, fogColor("#8d9298", fog));
+    if (segment.index % 5 === 0) sprites.push({ x: p2.x + p2.w * 1.7, y: p2.y, scale: p2.w / 420, side: 1, kind: "tree" });
+    if (segment.index % 5 === 2) sprites.push({ x: p2.x - p2.w * 1.7, y: p2.y, scale: p2.w / 420, side: -1, kind: "tree" });
+    if (segment.index % 7 === 0) sprites.push({ x: p2.x - p2.w * 1.34, y: p2.y, scale: p2.w / 500, side: -1, kind: "post" });
+  }
+
+  for (let i = sprites.length - 1; i >= 0; i -= 1) drawSprite(ctx, sprites[i]);
+
+  const cars = scene.rivals
+    .map((car) => ({ car, point: carPoint(car) }))
+    .filter((item): item is { car: Rival; point: { x: number; y: number; scale: number } } => item.point !== null)
+    .sort((a, b) => a.point.scale - b.point.scale);
+  for (const item of cars) drawF1(ctx, item.point.x, item.point.y, item.point.scale, item.car.color, 0);
+  drawF1(ctx, WIDTH / 2 + scene.steer * 16, HEIGHT * 0.84, 1.35, "#e10600", scene.steer * -0.16);
+
+  drawHud(ctx, scene);
+}
+
+function project(worldZ: number, cameraX: number, cameraZ: number): { x: number; y: number; w: number } | null {
+  const z = worldZ - cameraZ;
+  if (z <= 1) return null;
+  const scale = CAMERA_DEPTH / z;
+  return {
+    x: WIDTH / 2 + scale * -cameraX * WIDTH / 2,
+    y: HEIGHT / 2 + scale * CAMERA_HEIGHT * HEIGHT / 2,
+    w: scale * ROAD_WIDTH * WIDTH / 2,
+  };
+}
+
+function grass(
+  ctx: CanvasRenderingContext2D,
+  p1: { x: number; y: number; w: number },
+  p2: { x: number; y: number; w: number },
+  color: string,
+  fog: number,
+): void {
+  band(ctx, p1, p2, -18, 18, fogColor(color, fog));
 }
 
 function band(
   ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  camera: number,
-  nearD: number,
-  farD: number,
+  p1: { x: number; y: number; w: number },
+  p2: { x: number; y: number; w: number },
   inner: number,
   outer: number,
-  cameraLane: number,
-): void {
-  const a = project(width, height, camera, nearD, inner, cameraLane);
-  const b = project(width, height, camera, nearD, outer, cameraLane);
-  const c = project(width, height, camera, farD, outer, cameraLane);
-  const d = project(width, height, camera, farD, inner, cameraLane);
-  if (!a || !b || !c || !d) return;
-  quad(ctx, a, b, c, d);
-}
-
-function edge(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  camera: number,
-  nearD: number,
-  farD: number,
-  lane: number,
-  cameraLane: number,
-): void {
-  const near = project(width, height, camera, nearD, lane, cameraLane);
-  const far = project(width, height, camera, farD, lane, cameraLane);
-  if (!near || !far) return;
-  ctx.beginPath();
-  ctx.moveTo(near.x, near.y);
-  ctx.lineTo(far.x, far.y);
-  ctx.stroke();
-}
-
-function rail(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  camera: number,
-  distance: number,
-  cameraLane: number,
-): void {
-  const here = project(width, height, camera, distance, -1.42, cameraLane);
-  const next = project(width, height, camera, distance + 7.5, -1.42, cameraLane);
-  if (!here) return;
-  const post = Math.max(6, here.scale * 0.42);
-  ctx.strokeStyle = "#d5dbe3";
-  ctx.lineWidth = Math.max(1.5, here.scale * 0.035);
-  ctx.beginPath();
-  ctx.moveTo(here.x, here.y);
-  ctx.lineTo(here.x, here.y - post);
-  ctx.stroke();
-  if (!next) return;
-  ctx.beginPath();
-  ctx.moveTo(here.x, here.y - post * 0.72);
-  ctx.lineTo(next.x, next.y - Math.max(6, next.scale * 0.42) * 0.72);
-  ctx.stroke();
-}
-
-function prop(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  camera: number,
-  distance: number,
-  lane: number,
   color: string,
-  cameraLane: number,
 ): void {
-  const point = project(width, height, camera, distance, lane, cameraLane);
-  if (!point) return;
-  const size = Math.max(4, point.scale * 0.35);
-  ctx.fillStyle = "#6d645b";
-  ctx.fillRect(point.x - size * 0.15, point.y - size * 1.6, size * 0.3, size * 1.6);
   ctx.fillStyle = color;
   ctx.beginPath();
-  ctx.arc(point.x, point.y - size * 2, size, 0, Math.PI * 2);
+  ctx.moveTo(p1.x + p1.w * inner, p1.y);
+  ctx.lineTo(p1.x + p1.w * outer, p1.y);
+  ctx.lineTo(p2.x + p2.w * outer, p2.y);
+  ctx.lineTo(p2.x + p2.w * inner, p2.y);
+  ctx.closePath();
   ctx.fill();
 }
 
-function drawCar(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, body: string, yaw: number): void {
-  const deck = body === "#f4f6f8" ? "#c5ccd4" : body === "#143a86" ? "#0c2458" : "#9a1208";
+function stripe(
+  ctx: CanvasRenderingContext2D,
+  p1: { x: number; y: number; w: number },
+  p2: { x: number; y: number; w: number },
+  lane: number,
+  color: string,
+  width: number,
+): void {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1.5, Math.min(width, (p1.w + p2.w) * 0.012));
+  ctx.beginPath();
+  ctx.moveTo(p1.x + p1.w * lane, p1.y);
+  ctx.lineTo(p2.x + p2.w * lane, p2.y);
+  ctx.stroke();
+}
+
+function checker(ctx: CanvasRenderingContext2D, p1: { x: number; y: number; w: number }, p2: { x: number; y: number; w: number }): void {
+  for (let lane = -4; lane < 4; lane += 1) {
+    band(ctx, p1, p2, lane / 4, (lane + 1) / 4, Math.abs(lane) % 2 === 0 ? "#f4f4f4" : "#1a1a1a");
+  }
+}
+
+function fogColor(hex: string, fog: number): string {
+  const value = parseInt(hex.slice(1), 16);
+  const r = (value >> 16) & 255;
+  const g = (value >> 8) & 255;
+  const b = value & 255;
+  const mix = (channel: number, sky: number) => Math.round(channel + (sky - channel) * fog);
+  return `rgb(${mix(r, 186)}, ${mix(g, 214)}, ${mix(b, 228)})`;
+}
+
+function drawSprite(
+  ctx: CanvasRenderingContext2D,
+  sprite: { x: number; y: number; scale: number; kind: "tree" | "post" },
+): void {
+  if (sprite.scale < 0.04 || sprite.y < 40 || sprite.y > HEIGHT) return;
+  const s = sprite.scale;
+  if (sprite.kind === "post") {
+    ctx.strokeStyle = "#d5dbe3";
+    ctx.lineWidth = Math.max(1, 8 * s);
+    ctx.beginPath();
+    ctx.moveTo(sprite.x, sprite.y);
+    ctx.lineTo(sprite.x, sprite.y - 70 * s);
+    ctx.stroke();
+    return;
+  }
+  ctx.fillStyle = "#6a4b32";
+  ctx.fillRect(sprite.x - 6 * s, sprite.y - 46 * s, 12 * s, 46 * s);
+  ctx.fillStyle = "#1d6b30";
+  ctx.beginPath();
+  ctx.arc(sprite.x, sprite.y - 78 * s, 34 * s, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#2f8d3e";
+  ctx.beginPath();
+  ctx.arc(sprite.x - 12 * s, sprite.y - 96 * s, 22 * s, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function carPoint(car: Rival): { x: number; y: number; scale: number } | null {
+  const index = Math.floor(car.z / SEGMENT_LENGTH);
+  const segment = segments[index];
+  if (!segment || segment.p2.screen.w < 8) return null;
+  const t = (car.z % SEGMENT_LENGTH) / SEGMENT_LENGTH;
+  const x = lerp(segment.p1.screen.x, segment.p2.screen.x, t) + car.x * lerp(segment.p1.screen.w, segment.p2.screen.w, t);
+  const y = lerp(segment.p1.screen.y, segment.p2.screen.y, t);
+  const w = lerp(segment.p1.screen.w, segment.p2.screen.w, t);
+  if (y > HEIGHT * 0.62 || y < HEIGHT * 0.28) return null;
+  return { x, y, scale: clamp(w / 760, 0.16, 0.72) };
+}
+
+function drawF1(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, color: string, yaw: number): void {
+  const deck = color === "#f4f6f8" ? "#c5ced8" : color === "#143a86" ? "#091833" : "#8d100c";
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(yaw);
   ctx.scale(scale, scale);
-  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.fillStyle = "rgba(0,0,0,.32)";
   ctx.beginPath();
-  ctx.ellipse(0, 20, 48, 10, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 18, 96, 16, 0, 0, Math.PI * 2);
   ctx.fill();
-  tyre(ctx, -40, -28, 14, 16);
-  tyre(ctx, 26, -28, 14, 16);
-  tyre(ctx, -48, -2, 18, 30);
-  tyre(ctx, 30, -2, 18, 30);
-  round(ctx, -24, -46, 48, 26, 8, deck);
-  round(ctx, -18, -40, 36, 16, 4, "#1b2836");
-  ctx.fillStyle = "rgba(255,255,255,.4)";
-  ctx.fillRect(-12, -36, 10, 3);
-  round(ctx, -38, -22, 76, 40, 8, body);
-  ctx.fillStyle = "rgba(0,0,0,.16)";
-  ctx.fillRect(-38, -4, 76, 4);
-  round(ctx, -38, 10, 76, 14, 4, deck);
-  ctx.fillStyle = "#141414";
-  ctx.fillRect(-10, -24, 5, 10);
-  ctx.fillRect(5, -24, 5, 10);
-  round(ctx, -44, -28, 88, 7, 2, "#141414");
-  round(ctx, -34, 0, 18, 8, 2, "#ff2a2a");
-  round(ctx, 16, 0, 18, 8, 2, "#ff2a2a");
-  ctx.fillStyle = "#ffd36a";
-  ctx.fillRect(-30, 2, 10, 3);
-  ctx.fillRect(20, 2, 10, 3);
-  round(ctx, -9, 12, 18, 8, 1, "#f4efe4");
-  round(ctx, -34, -36, 10, 6, 2, body);
-  round(ctx, 24, -36, 10, 6, 2, body);
+
+  tyre(ctx, -46, -58, 18, 22);
+  tyre(ctx, 28, -58, 18, 22);
+  round(ctx, -58, -74, 116, 7, 2, "#161616");
+  round(ctx, -58, -74, 7, 16, 2, "#161616");
+  round(ctx, 51, -74, 7, 16, 2, "#161616");
+  round(ctx, -50, -70, 100, 5, 1, color);
+  round(ctx, -8, -68, 16, 22, 4, color);
+
+  ctx.strokeStyle = "#222";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(0, -40, 13, Math.PI * 1.08, Math.PI * 1.92);
+  ctx.stroke();
+  round(ctx, -13, -50, 26, 20, 7, "#101820");
+  ctx.fillStyle = "rgba(190,225,255,.45)";
+  ctx.fillRect(-7, -46, 8, 3);
+
+  round(ctx, -36, -36, 72, 48, 8, color);
+  round(ctx, -36, -8, 14, 16, 3, deck);
+  round(ctx, 22, -8, 14, 16, 3, deck);
+  round(ctx, -12, -30, 24, 22, 6, deck);
+
+  tyre(ctx, -62, -16, 28, 42);
+  tyre(ctx, 34, -16, 28, 42);
+
+  round(ctx, -28, 8, 56, 10, 2, "#1a1a1a");
+  ctx.fillStyle = "#333";
+  for (let vane = -2; vane <= 2; vane += 1) ctx.fillRect(vane * 8 - 1, 10, 2, 6);
+
+  round(ctx, -74, -4, 9, 40, 2, "#111");
+  round(ctx, 65, -4, 9, 40, 2, "#111");
+  ctx.fillStyle = color;
+  ctx.fillRect(-73, 6, 6, 14);
+  ctx.fillRect(67, 6, 6, 14);
+  round(ctx, -70, 16, 140, 8, 2, "#141414");
+  round(ctx, -64, 8, 128, 5, 1, "#2c2c2c");
+  ctx.fillStyle = "#ff2d2d";
+  ctx.fillRect(-7, 14, 14, 4);
   ctx.restore();
 }
 
 function tyre(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
-  round(ctx, x, y, w, h, 4, "#141414");
-  round(ctx, x + 3, y + 4, w - 6, h - 8, 2, "#3c3c3c");
+  round(ctx, x, y, w, h, 5, "#101010");
+  round(ctx, x + 5, y + 6, w - 10, h - 12, 3, "#3a3a3a");
+}
+
+function drawHud(ctx: CanvasRenderingContext2D, scene: Scene): void {
+  ctx.fillStyle = "rgba(8, 16, 28, .78)";
+  ctx.fillRect(16, 16, 168, 58);
+  ctx.fillStyle = "#f4efe4";
+  ctx.font = "700 28px sans-serif";
+  ctx.fillText(`P${scene.place}`, 30, 56);
+  ctx.font = "12px sans-serif";
+  ctx.fillText("GRAND PRIX", 78, 40);
+  ctx.fillText(segmentAt(scene.z + SEGMENT_LENGTH * 8).name, 78, 58);
+
+  const kmh = toKmh(scene.speed);
+  ctx.save();
+  ctx.translate(WIDTH - 88, HEIGHT - 86);
+  ctx.fillStyle = "rgba(8, 16, 28, .84)";
+  ctx.beginPath();
+  ctx.arc(0, 0, 64, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#d5deea";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(0, 0, 50, Math.PI * 0.75, Math.PI * 2.25);
+  ctx.stroke();
+  const angle = Math.PI * 0.75 + clamp(kmh / 320, 0, 1) * Math.PI * 1.5;
+  ctx.strokeStyle = "#e10600";
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(Math.cos(angle) * 40, Math.sin(angle) * 40);
+  ctx.stroke();
+  ctx.fillStyle = "#f4efe4";
+  ctx.textAlign = "center";
+  ctx.font = "700 22px sans-serif";
+  ctx.fillText(String(Math.round(kmh)).padStart(3, "0"), 0, 6);
+  ctx.font = "11px sans-serif";
+  ctx.fillText("km/h", 0, 22);
+  ctx.restore();
+
+  drawMap(ctx, scene.z);
+}
+
+function drawMap(ctx: CanvasRenderingContext2D, z: number): void {
+  const pts: { x: number; y: number }[] = [];
+  let x = 0;
+  let dx = 0;
+  for (const segment of segments) {
+    pts.push({ x, y: segment.index });
+    x += dx;
+    dx += segment.curve;
+  }
+  const minX = Math.min(...pts.map((p) => p.x));
+  const maxX = Math.max(...pts.map((p) => p.x));
+  const minY = 0;
+  const maxY = segments.length;
+  ctx.save();
+  ctx.translate(18, HEIGHT - 108);
+  ctx.fillStyle = "rgba(8, 16, 28, .72)";
+  round(ctx, 0, 0, 132, 92, 10, "rgba(8, 16, 28, .72)");
+  ctx.beginPath();
+  pts.forEach((p, index) => {
+    const px = 16 + ((p.x - minX) / (maxX - minX || 1)) * 100;
+    const py = 12 + ((p.y - minY) / (maxY - minY || 1)) * 68;
+    if (index === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  });
+  ctx.strokeStyle = "#d7deea";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  const at = segmentAt(z).index / Math.max(1, segments.length - 1);
+  const dot = pts[segmentAt(z).index];
+  const dx2 = 16 + ((dot.x - minX) / (maxX - minX || 1)) * 100;
+  const dy2 = 12 + at * 68;
+  ctx.fillStyle = "#e10600";
+  ctx.beginPath();
+  ctx.arc(dx2, dy2, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 function round(
@@ -461,30 +583,10 @@ function round(
   ctx.fill();
 }
 
-function drawGauge(ctx: CanvasRenderingContext2D, x: number, y: number, kmh: number): void {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.fillStyle = "rgba(8, 16, 28, .82)";
-  ctx.beginPath();
-  ctx.arc(0, 0, 62, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#d7deea";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(0, 0, 50, Math.PI * 0.75, Math.PI * 2.25);
-  ctx.stroke();
-  const t = Math.max(0, Math.min(1, kmh / 260));
-  const angle = Math.PI * 0.75 + t * Math.PI * 1.5;
-  ctx.strokeStyle = "#e10600";
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(Math.cos(angle) * 40, Math.sin(angle) * 40);
-  ctx.stroke();
-  ctx.fillStyle = "#f4efe4";
-  ctx.textAlign = "center";
-  ctx.font = "700 22px sans-serif";
-  ctx.fillText(String(Math.round(kmh)).padStart(3, "0"), 0, 8);
-  ctx.font = "11px sans-serif";
-  ctx.fillText("km/h", 0, 24);
-  ctx.restore();
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
 }
