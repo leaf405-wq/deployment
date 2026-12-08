@@ -1,6 +1,7 @@
 export const RACE_STAKE = 100;
 export const SEGMENT_LENGTH = 200;
-export const MAX_SPEED = 1750;
+export const MAX_SPEED = 3500;
+export const RACE_DRIFT = 0.0002;
 
 /** Champion returns the stake plus 100. Anyone else loses the stake. */
 export function raceReturn(champion: boolean): number {
@@ -52,7 +53,7 @@ export function raceSegment(z: number): RaceSegment {
 }
 
 export function raceKmh(speed: number): number {
-  return (speed / SEGMENT_LENGTH) * 10 * 3.6;
+  return (speed / SEGMENT_LENGTH) * 5 * 3.6;
 }
 
 /** How fast this part of the lap can be taken without leaving the asphalt. */
@@ -61,19 +62,19 @@ export function raceCornerLimit(z: number): number {
   for (let step = 2; step <= 12; step += 2) {
     sharp = Math.max(sharp, Math.abs(raceSegment(z + step * SEGMENT_LENGTH).curve));
   }
-  if (sharp > 4) return 640;
-  if (sharp > 2.4) return 920;
-  if (sharp > 1.2) return 1240;
+  if (sharp > 4) return 1280;
+  if (sharp > 2.4) return 1840;
+  if (sharp > 1.2) return 2480;
   return MAX_SPEED;
 }
 
 export function stepPlayer(car: RaceCar, steer: number, throttle: "up" | "down" | "coast", dt: number): void {
   const curve = raceSegment(car.z).curve;
   car.x += steer * 1.05 * dt * (0.45 + car.speed / MAX_SPEED);
-  car.x -= curve * car.speed * 0.00026 * dt;
+  car.x -= curve * car.speed * RACE_DRIFT * dt;
   car.x = clamp(car.x, -1.8, 1.8);
   const off = Math.abs(car.x) > 1;
-  const target = off ? 260 : throttle === "up" ? MAX_SPEED : throttle === "down" ? 90 : 560;
+  const target = off ? 520 : throttle === "up" ? MAX_SPEED : throttle === "down" ? 180 : 1120;
   car.speed += (target - car.speed) * (off || throttle === "down" ? 2.4 : 0.9) * dt;
   car.z += car.speed * dt;
 }

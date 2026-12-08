@@ -16,7 +16,7 @@ import { mountShell, refillButton, settleStake } from "./shell";
 const WIDTH = 960;
 const HEIGHT = 540;
 const ROAD_WIDTH = 1800;
-const CAMERA_HEIGHT = 1100;
+const CAMERA_HEIGHT = 780;
 const CAMERA_DEPTH = 0.84;
 const DRAW_DISTANCE = 90;
 
@@ -40,6 +40,15 @@ interface Rival {
   skill: number;
   color: string;
 }
+
+const FIELD: Rival[] = [
+  { z: 1400, x: 0.46, speed: 1600, skill: 0.74, color: "#f2c14e" },
+  { z: 2500, x: -0.4, speed: 1800, skill: 0.78, color: "#f4f6f8" },
+  { z: 3700, x: 0.16, speed: 1900, skill: 0.82, color: "#1f8a4c" },
+  { z: 5000, x: -0.24, speed: 2100, skill: 0.86, color: "#143a86" },
+  { z: 6400, x: 0.42, speed: 2300, skill: 0.9, color: "#e07a2f" },
+  { z: 7900, x: -0.08, speed: 2500, skill: 0.94, color: "#d7dde6" },
+];
 
 const segments: Segment[] = RACE_SEGMENTS.map((segment) => ({
   index: segment.index,
@@ -85,7 +94,7 @@ export function mountRace(root: HTMLElement): () => void {
     table.stage.innerHTML = `
       <div class="race-hero">
         <p class="race-kicker">GRAND PRIX</p>
-        <p>红车是你的 F1。白车和蓝车会自己减速过弯。↑ 加速，↓ 刹车，← → 顺着弯走。</p>
+        <p>红车是你的 F1，前面 6 辆是 NPC。↑ 加速，↓ 刹车，← → 顺着弯走。</p>
         <div class="race-stage">
           <canvas class="race-canvas" width="${WIDTH}" height="${HEIGHT}" aria-label="赛车"></canvas>
           <button type="button" class="primary race-start" data-start>START</button>
@@ -108,11 +117,8 @@ export function mountRace(root: HTMLElement): () => void {
         x: 0.34,
         speed: 0,
         steer: 0.4,
-        place: 3,
-        rivals: [
-          { z: 6200, x: -0.32, speed: 0, skill: 0.86, color: "#f4f6f8" },
-          { z: 7800, x: 0.2, speed: 0, skill: 0.92, color: "#143a86" },
-        ],
+        place: racePlace(3900, FIELD.map((car) => car.z)),
+        rivals: FIELD.map((car) => ({ ...car, speed: 0 })),
       });
     }
   };
@@ -176,11 +182,8 @@ export function mountRace(root: HTMLElement): () => void {
   function startRace(canvas: HTMLCanvasElement, done: (champion: boolean, kmh: number) => void) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const player = { z: 80, x: 0.28, speed: 360, steer: 0 };
-    const rivals: Rival[] = [
-      { z: 1800, x: -0.32, speed: 900, skill: 0.86, color: "#f4f6f8" },
-      { z: 3200, x: 0.12, speed: 980, skill: 0.92, color: "#143a86" },
-    ];
+    const player = { z: 80, x: 0.28, speed: 720, steer: 0 };
+    const rivals = FIELD.map((car) => ({ ...car }));
     let last = performance.now();
     const tick = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
@@ -197,7 +200,7 @@ export function mountRace(root: HTMLElement): () => void {
       const next = raceSegment(player.z + SEGMENT_LENGTH * 6).name;
       const corner = here === next ? here : `${here} · 前方${next}`;
       paint(ctx, { z: Math.min(player.z, TRACK_LENGTH - 1), x: player.x, speed: player.speed, steer: player.steer, place, rivals });
-      table.note.textContent = `${corner} · 第 ${place} 名 · ${Math.round(kmh)} km/h · 弯前松油，←→顺着弯走`;
+      table.note.textContent = `${corner} · 第 ${place}/${rivals.length + 1} 名 · ${Math.round(kmh)} km/h · 弯前松油，←→顺着弯走`;
       const leader = Math.max(player.z, ...rivals.map((car) => car.z));
       if (leader >= TRACK_LENGTH) {
         done(player.z >= leader - 1, kmh);
@@ -277,13 +280,16 @@ function paint(ctx: CanvasRenderingContext2D | null, scene: Scene): void {
     else {
       stripe(ctx, p1, p2, 0.98, fogColor("#f4f6f8", fog), 7);
       stripe(ctx, p1, p2, -0.98, fogColor("#f4f6f8", fog), 7);
-      if (segment.index % 5 < 2) stripe(ctx, p1, p2, 0, fogColor("#f7f7f7", fog), 4);
+      if (segment.index % 2 === 0) stripe(ctx, p1, p2, 0, fogColor("#f7f7f7", fog), 4);
     }
     band(ctx, p1, p2, 1.3, 1.38, fogColor("#8d9298", fog));
     band(ctx, p1, p2, -1.38, -1.3, fogColor("#8d9298", fog));
-    if (segment.index % 5 === 0) sprites.push({ x: p2.x + p2.w * 1.7, y: p2.y, scale: p2.w / 420, side: 1, kind: "tree" });
-    if (segment.index % 5 === 2) sprites.push({ x: p2.x - p2.w * 1.7, y: p2.y, scale: p2.w / 420, side: -1, kind: "tree" });
-    if (segment.index % 7 === 0) sprites.push({ x: p2.x - p2.w * 1.34, y: p2.y, scale: p2.w / 500, side: -1, kind: "post" });
+    const marker = p1.y < HEIGHT ? p1 : p2;
+    if (segment.index % 2 === 0) {
+      const side = segment.index % 4 === 0 ? 1 : -1;
+      sprites.push({ x: marker.x + marker.w * 1.16 * side, y: marker.y, scale: marker.w / 220, side, kind: "tree" });
+    }
+    if (segment.index % 3 === 0) sprites.push({ x: marker.x - marker.w * 1.28, y: marker.y, scale: marker.w / 340, side: -1, kind: "post" });
   }
 
   for (let i = sprites.length - 1; i >= 0; i -= 1) drawSprite(ctx, sprites[i]);
@@ -372,7 +378,8 @@ function drawSprite(
   ctx: CanvasRenderingContext2D,
   sprite: { x: number; y: number; scale: number; kind: "tree" | "post" },
 ): void {
-  if (sprite.scale < 0.04 || sprite.y < 40 || sprite.y > HEIGHT) return;
+  if (sprite.scale < 0.05 || sprite.y < 36 || sprite.y > HEIGHT + 8) return;
+  if (sprite.x < -140 || sprite.x > WIDTH + 140) return;
   const s = sprite.scale;
   if (sprite.kind === "post") {
     ctx.strokeStyle = "#d5dbe3";
@@ -403,12 +410,13 @@ function carPoint(car: Rival): { x: number; y: number; scale: number } | null {
   const x = lerp(segment.p1.screen.x, segment.p2.screen.x, t) + car.x * lerp(segment.p1.screen.w, segment.p2.screen.w, t);
   const y = lerp(segment.p1.screen.y, segment.p2.screen.y, t);
   const w = lerp(segment.p1.screen.w, segment.p2.screen.w, t);
-  if (y > HEIGHT * 0.62 || y < HEIGHT * 0.28) return null;
-  return { x, y, scale: clamp(w / 760, 0.16, 0.72) };
+  if (y > HEIGHT * 0.74 || y < HEIGHT * 0.33) return null;
+  return { x, y, scale: clamp(w / 820, 0.1, 0.7) };
 }
 
 function drawF1(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, color: string, yaw: number): void {
-  const deck = color === "#f4f6f8" ? "#c5ced8" : color === "#143a86" ? "#091833" : "#8d100c";
+  const light = color === "#f4f6f8" || color === "#d7dde6";
+  const deck = light ? "#c5ced8" : color === "#143a86" ? "#091833" : "#24140f";
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(yaw);
@@ -466,13 +474,13 @@ function tyre(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h:
 
 function drawHud(ctx: CanvasRenderingContext2D, scene: Scene): void {
   ctx.fillStyle = "rgba(8, 16, 28, .78)";
-  ctx.fillRect(16, 16, 168, 58);
+  ctx.fillRect(16, 16, 176, 58);
   ctx.fillStyle = "#f4efe4";
-  ctx.font = "700 28px sans-serif";
-  ctx.fillText(`P${scene.place}`, 30, 56);
+  ctx.font = "700 26px sans-serif";
+  ctx.fillText(`P${scene.place}/${scene.rivals.length + 1}`, 28, 56);
   ctx.font = "12px sans-serif";
-  ctx.fillText("GRAND PRIX", 78, 40);
-  ctx.fillText(raceSegment(scene.z).name, 78, 58);
+  ctx.fillText("GRAND PRIX", 112, 40);
+  ctx.fillText(raceSegment(scene.z).name, 112, 58);
 
   const kmh = raceKmh(scene.speed);
   ctx.save();

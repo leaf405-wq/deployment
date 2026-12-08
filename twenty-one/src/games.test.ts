@@ -6,6 +6,8 @@ import { fpcReturn } from "./games/fpc.ts";
 import { answer, beats, dealClimb, openClimb, readCombo, starter, type ClimbCard } from "./games/climb.ts";
 import { drawLotteryReveal, lotteryHits, lotteryReturn } from "./games/lottery.ts";
 import {
+  MAX_SPEED,
+  RACE_DRIFT,
   SEGMENT_LENGTH,
   TRACK_LENGTH,
   raceCornerLimit,
@@ -182,11 +184,11 @@ assert.equal(lotteryReturn(10, 1), 0);
 
 assert.equal(raceReturn(true), 200);
 assert.equal(raceReturn(false), 0);
-assert.ok(raceKmh(1750) > 300 && raceKmh(1750) < 330);
+assert.ok(raceKmh(MAX_SPEED) > 300 && raceKmh(MAX_SPEED) < 330);
 assert.ok(raceCornerLimit(0) > raceCornerLimit(SEGMENT_LENGTH * 80));
 
 {
-  const rival: RaceCar = { z: 400, x: 0, speed: 900 };
+  const rival: RaceCar = { z: 400, x: 0, speed: 1800 };
   let farthest = 0;
   for (let step = 0; step < 4000 && rival.z < TRACK_LENGTH; step += 1) {
     stepRival(rival, 0.9, 0.05);
@@ -197,7 +199,7 @@ assert.ok(raceCornerLimit(0) > raceCornerLimit(SEGMENT_LENGTH * 80));
 }
 
 {
-  const player: RaceCar = { z: 80, x: 0.2, speed: 360 };
+  const player: RaceCar = { z: 80, x: 0.2, speed: 720 };
   let off = false;
   for (let step = 0; step < 2500 && player.z < TRACK_LENGTH; step += 1) {
     stepPlayer(player, 0, "up", 0.05);
@@ -207,11 +209,11 @@ assert.ok(raceCornerLimit(0) > raceCornerLimit(SEGMENT_LENGTH * 80));
 }
 
 {
-  const player: RaceCar = { z: 80, x: 0.2, speed: 360 };
+  const player: RaceCar = { z: 80, x: 0.2, speed: 720 };
   let widest = 0;
   for (let step = 0; step < 5000 && player.z < TRACK_LENGTH; step += 1) {
     const curve = raceSegment(player.z).curve;
-    const hold = (curve * player.speed * 0.00026) / (1.05 * (0.45 + player.speed / 1750));
+    const hold = (curve * player.speed * RACE_DRIFT) / (1.05 * (0.45 + player.speed / MAX_SPEED));
     const steer = Math.max(-1, Math.min(1, hold + (curve * 0.08 - player.x) * 0.9));
     const throttle = player.speed > raceCornerLimit(player.z) ? "down" : "up";
     stepPlayer(player, steer, throttle, 0.05);
