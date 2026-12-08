@@ -489,6 +489,17 @@ input {
 .race-kicker { letter-spacing: 0.28em; color: var(--brass); }
 .race-canvas { width: min(960px, 100%); height: auto; border-radius: 16px; background: #102033; }
 
+.race-pad {
+  display: grid;
+  grid-template-columns: 64px 64px 64px;
+  gap: 8px;
+  justify-content: center;
+  margin: 12px auto 0;
+  width: max-content;
+}
+
+.race-pad button { min-width: 64px; min-height: 48px; }
+
 button:disabled { opacity: 0.45; }
 
 @media (prefers-reduced-motion: reduce) {
