@@ -30,7 +30,7 @@ export function mountRace(root: HTMLElement): () => void {
     table.stage.innerHTML = `
       <div class="race-hero">
         <p class="race-kicker">FOREST ASCENT</p>
-        <p>红车是你的 F1。白车和蓝车是 NPC。↑ 加速，↓ 刹车，← → 贴着赛道走。</p>
+        <p>红车是你的。白车和蓝车是 NPC。↑ 加速，↓ 刹车，← → 贴着赛道走。</p>
         <canvas class="race-canvas" width="960" height="540" aria-label="赛车"></canvas>
         <div class="race-pad" aria-label="方向">
           <span></span>
@@ -272,12 +272,12 @@ function drawScene(
     .filter((item): item is { car: CarSprite; point: { x: number; y: number; scale: number } } => item.point !== null)
     .sort((a, b) => a.point.scale - b.point.scale);
   for (const item of drawn) {
-    drawF1(ctx, item.point.x, item.point.y, Math.min(1.15, Math.max(0.18, item.point.scale / 70)), item.car.color, 0);
+    drawCar(ctx, item.point.x, item.point.y, Math.min(1.25, Math.max(0.34, item.point.scale / 34)), item.car.color, 0);
   }
   const mine = cars.find((car) => car.mine);
   if (mine) {
     const anchor = project(width, height, progress, progress + 2.6, mine.lateral, cameraLane);
-    if (anchor) drawF1(ctx, anchor.x, Math.min(height - 28, anchor.y), 2.05, mine.color, steer * -0.12);
+    if (anchor) drawCar(ctx, anchor.x, Math.min(height - 36, anchor.y), 2.45, mine.color, steer * -0.12);
   }
 
   ctx.fillStyle = "rgba(10, 18, 28, .72)";
@@ -399,56 +399,46 @@ function prop(
   ctx.fill();
 }
 
-function drawF1(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, body: string, yaw: number): void {
+function drawCar(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, body: string, yaw: number): void {
+  const deck = body === "#f4f6f8" ? "#c5ccd4" : body === "#143a86" ? "#0c2458" : "#9a1208";
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(yaw);
   ctx.scale(scale, scale);
-  ctx.fillStyle = "rgba(0,0,0,.28)";
+  ctx.fillStyle = "rgba(0,0,0,.3)";
   ctx.beginPath();
-  ctx.ellipse(0, 16, 36, 8, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 20, 48, 10, 0, 0, Math.PI * 2);
   ctx.fill();
+  tyre(ctx, -40, -28, 14, 16);
+  tyre(ctx, 26, -28, 14, 16);
+  tyre(ctx, -48, -2, 18, 30);
+  tyre(ctx, 30, -2, 18, 30);
+  round(ctx, -24, -46, 48, 26, 8, deck);
+  round(ctx, -18, -40, 36, 16, 4, "#1b2836");
+  ctx.fillStyle = "rgba(255,255,255,.4)";
+  ctx.fillRect(-12, -36, 10, 3);
+  round(ctx, -38, -22, 76, 40, 8, body);
+  ctx.fillStyle = "rgba(0,0,0,.16)";
+  ctx.fillRect(-38, -4, 76, 4);
+  round(ctx, -38, 10, 76, 14, 4, deck);
   ctx.fillStyle = "#141414";
-  ctx.fillRect(-40, 6, 80, 7);
-  ctx.fillRect(-40, -2, 5, 16);
-  ctx.fillRect(35, -2, 5, 16);
-  round(ctx, -34, -8, 14, 28, 3, "#161616");
-  round(ctx, 20, -8, 14, 28, 3, "#161616");
-  ctx.fillStyle = body;
-  ctx.beginPath();
-  ctx.moveTo(-18, 12);
-  ctx.lineTo(18, 12);
-  ctx.lineTo(12, -30);
-  ctx.lineTo(-12, -30);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillRect(-24, -6, 12, 16);
-  ctx.fillRect(12, -6, 12, 16);
-  ctx.fillStyle = "#101820";
-  ctx.beginPath();
-  ctx.ellipse(0, -8, 8, 11, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#2a2a2a";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(0, -10, 9, Math.PI * 1.05, Math.PI * 1.95);
-  ctx.stroke();
-  ctx.fillStyle = body;
-  ctx.beginPath();
-  ctx.moveTo(-5, -28);
-  ctx.lineTo(5, -28);
-  ctx.lineTo(2, -52);
-  ctx.lineTo(-2, -52);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = "#141414";
-  ctx.fillRect(-24, -56, 48, 5);
-  round(ctx, -20, -50, 9, 16, 2, "#161616");
-  round(ctx, 11, -50, 9, 16, 2, "#161616");
-  ctx.fillStyle = body === "#f4f6f8" ? "#c9ced6" : "#ffd36a";
-  ctx.fillRect(-16, 10, 8, 3);
-  ctx.fillRect(8, 10, 8, 3);
+  ctx.fillRect(-10, -24, 5, 10);
+  ctx.fillRect(5, -24, 5, 10);
+  round(ctx, -44, -28, 88, 7, 2, "#141414");
+  round(ctx, -34, 0, 18, 8, 2, "#ff2a2a");
+  round(ctx, 16, 0, 18, 8, 2, "#ff2a2a");
+  ctx.fillStyle = "#ffd36a";
+  ctx.fillRect(-30, 2, 10, 3);
+  ctx.fillRect(20, 2, 10, 3);
+  round(ctx, -9, 12, 18, 8, 1, "#f4efe4");
+  round(ctx, -34, -36, 10, 6, 2, body);
+  round(ctx, 24, -36, 10, 6, 2, body);
   ctx.restore();
+}
+
+function tyre(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  round(ctx, x, y, w, h, 4, "#141414");
+  round(ctx, x + 3, y + 4, w - 6, h - 8, 2, "#3c3c3c");
 }
 
 function round(
