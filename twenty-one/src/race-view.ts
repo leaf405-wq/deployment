@@ -48,6 +48,10 @@ export function mountRace(root: HTMLElement): () => void {
 
   const onKey = (event: KeyboardEvent) => {
     const drive = driveKey(event.key);
+    if (event.key === "Enter" && event.type === "keydown") {
+      root.querySelector<HTMLButtonElement>(".race-start")?.click();
+      return;
+    }
     if (!drive) return;
     event.preventDefault();
     if (event.type === "keydown") keys.add(drive);
@@ -61,7 +65,10 @@ export function mountRace(root: HTMLElement): () => void {
       <div class="race-hero">
         <p class="race-kicker">GRAND PRIX</p>
         <p>红车是你的 F1，跟在车尾。白车和蓝车是 NPC。↑ 加速，↓ 刹车，← → 过弯。</p>
-        <canvas class="race-canvas" width="${WIDTH}" height="${HEIGHT}" aria-label="赛车"></canvas>
+        <div class="race-stage">
+          <canvas class="race-canvas" width="${WIDTH}" height="${HEIGHT}" aria-label="赛车"></canvas>
+          <button type="button" class="primary race-start" data-start>START</button>
+        </div>
         <div class="race-pad" aria-label="方向">
           <span></span>
           <button type="button" data-hold="up">↑</button>
@@ -72,7 +79,7 @@ export function mountRace(root: HTMLElement): () => void {
         </div>
       </div>
     `;
-    table.actions.innerHTML = `<button type="button" class="primary" data-start>发车 · ${RACE_STAKE}</button>`;
+    table.actions.innerHTML = "";
     const canvas = table.stage.querySelector("canvas");
     if (canvas) {
       paint(canvas.getContext("2d"), {
@@ -103,8 +110,8 @@ export function mountRace(root: HTMLElement): () => void {
   table.stage.addEventListener("pointercancel", (event) => hold(event, false));
 
   root.addEventListener("click", (event) => {
-    const target = event.target as HTMLElement;
-    if (target.dataset.start === undefined || running) return;
+    const target = (event.target as HTMLElement).closest<HTMLElement>("[data-start]");
+    if (!target || running) return;
     if (getChips() < RACE_STAKE) {
       table.note.textContent = `筹码不够 ${RACE_STAKE}。先领一笔新的娱乐筹码。`;
       refillButton(table.actions);
@@ -112,6 +119,7 @@ export function mountRace(root: HTMLElement): () => void {
     }
     if (!spend(RACE_STAKE)) return;
     running = true;
+    table.stage.querySelector(".race-start")?.remove();
     table.actions.innerHTML = "";
     const canvas = table.stage.querySelector<HTMLCanvasElement>("canvas");
     if (!canvas) return;
@@ -127,10 +135,10 @@ export function mountRace(root: HTMLElement): () => void {
       refillButton(table.actions);
       const again = document.createElement("button");
       again.type = "button";
-      again.className = "primary";
+      again.className = "primary race-start";
       again.dataset.start = "1";
-      again.textContent = `再赛一场 · ${RACE_STAKE}`;
-      table.actions.append(again);
+      again.textContent = "START";
+      table.stage.querySelector(".race-stage")?.append(again);
     });
   });
 

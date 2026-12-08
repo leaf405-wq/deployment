@@ -487,7 +487,21 @@ input {
 
 .race-hero { text-align: center; }
 .race-kicker { letter-spacing: 0.28em; color: var(--brass); }
-.race-canvas { width: min(960px, 100%); height: auto; border-radius: 16px; background: #102033; }
+.race-stage { position: relative; width: min(960px, 100%); margin: 0 auto; }
+.race-canvas { width: 100%; height: auto; border-radius: 16px; background: #102033; display: block; }
+.race-start {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  min-width: 210px;
+  padding: 18px 42px;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+}
 
 .race-pad {
   display: grid;
