@@ -250,6 +250,16 @@ body,
   font-size: 0.82rem;
 }
 
+.side-game {
+  color: var(--muted);
+  font-size: 0.82rem;
+  letter-spacing: 0.08em;
+}
+
+.side-game:hover {
+  color: var(--ink);
+}
+
 .banner {
   position: absolute;
   inset: 0;

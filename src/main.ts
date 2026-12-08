@@ -46,6 +46,7 @@ app.innerHTML = `
         <div class="menu-actions">
           <button type="button" class="play-btn" data-play>▶ Play 开始游戏</button>
           <p class="hint">点关卡卡片可选难度 · 再点 Play（或双击关卡）开局 · 方向键 / WASD</p>
+          <a class="side-game" href="${import.meta.env.BASE_URL}blackjack.html">游戏大乐园</a>
         </div>
       </section>
 
