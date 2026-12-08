@@ -5,7 +5,18 @@ import { compareDragon, dragonReturn } from "./games/dragon.ts";
 import { fpcReturn } from "./games/fpc.ts";
 import { answer, beats, dealClimb, openClimb, readCombo, starter, type ClimbCard } from "./games/climb.ts";
 import { drawLotteryReveal, lotteryHits, lotteryReturn } from "./games/lottery.ts";
-import { raceReturn } from "./games/race.ts";
+import {
+  SEGMENT_LENGTH,
+  TRACK_LENGTH,
+  raceCornerLimit,
+  raceKmh,
+  racePlace,
+  raceReturn,
+  raceSegment,
+  stepPlayer,
+  stepRival,
+  type RaceCar,
+} from "./games/race.ts";
 import { compareScore, handName, scoreFive, scoreGold } from "./games/poker.ts";
 import { pocketColor, rouletteReturn } from "./games/roulette.ts";
 import { sicboReturn } from "./games/sicbo.ts";
@@ -171,5 +182,45 @@ assert.equal(lotteryReturn(10, 1), 0);
 
 assert.equal(raceReturn(true), 200);
 assert.equal(raceReturn(false), 0);
+assert.ok(raceKmh(1750) > 300 && raceKmh(1750) < 330);
+assert.ok(raceCornerLimit(0) > raceCornerLimit(SEGMENT_LENGTH * 80));
+
+{
+  const rival: RaceCar = { z: 400, x: 0, speed: 900 };
+  let farthest = 0;
+  for (let step = 0; step < 4000 && rival.z < TRACK_LENGTH; step += 1) {
+    stepRival(rival, 0.9, 0.05);
+    farthest = Math.max(farthest, Math.abs(rival.x));
+  }
+  assert.ok(rival.z >= TRACK_LENGTH, "rival finishes the lap");
+  assert.ok(farthest <= 0.75, "rival stays on the asphalt");
+}
+
+{
+  const player: RaceCar = { z: 80, x: 0.2, speed: 360 };
+  let off = false;
+  for (let step = 0; step < 2500 && player.z < TRACK_LENGTH; step += 1) {
+    stepPlayer(player, 0, "up", 0.05);
+    if (Math.abs(player.x) > 1) off = true;
+  }
+  assert.ok(off, "full throttle with no steering leaves the track");
+}
+
+{
+  const player: RaceCar = { z: 80, x: 0.2, speed: 360 };
+  let widest = 0;
+  for (let step = 0; step < 5000 && player.z < TRACK_LENGTH; step += 1) {
+    const curve = raceSegment(player.z).curve;
+    const hold = (curve * player.speed * 0.00026) / (1.05 * (0.45 + player.speed / 1750));
+    const steer = Math.max(-1, Math.min(1, hold + (curve * 0.08 - player.x) * 0.9));
+    const throttle = player.speed > raceCornerLimit(player.z) ? "down" : "up";
+    stepPlayer(player, steer, throttle, 0.05);
+    widest = Math.max(widest, Math.abs(player.x));
+  }
+  assert.ok(player.z >= TRACK_LENGTH, "lifting for corners finishes the lap");
+  assert.ok(widest < 1, "a cornered lap stays on the asphalt");
+  const ahead = racePlace(100, [40, 180]);
+  assert.equal(ahead, 2);
+}
 
 console.log("paradise games ok");

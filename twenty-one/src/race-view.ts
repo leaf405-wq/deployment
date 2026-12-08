@@ -1,15 +1,24 @@
 import { getChips, spend } from "./bank";
-import { RACE_STAKE, raceReturn } from "./games/race";
+import {
+  RACE_SEGMENTS,
+  RACE_STAKE,
+  SEGMENT_LENGTH,
+  TRACK_LENGTH,
+  raceKmh,
+  racePlace,
+  raceReturn,
+  raceSegment,
+  stepPlayer,
+  stepRival,
+} from "./games/race";
 import { mountShell, refillButton, settleStake } from "./shell";
 
 const WIDTH = 960;
 const HEIGHT = 540;
-const SEGMENT_LENGTH = 200;
 const ROAD_WIDTH = 1800;
 const CAMERA_HEIGHT = 1100;
 const CAMERA_DEPTH = 0.84;
 const DRAW_DISTANCE = 90;
-const MAX_SPEED = 1750;
 
 interface Point {
   world: { x: number; y: number; z: number };
@@ -27,19 +36,31 @@ interface Segment {
 interface Rival {
   z: number;
   x: number;
-  pace: number;
+  speed: number;
+  skill: number;
   color: string;
 }
 
-const segments = buildTrack();
-const TRACK_LENGTH = segments.length * SEGMENT_LENGTH;
+const segments: Segment[] = RACE_SEGMENTS.map((segment) => ({
+  index: segment.index,
+  curve: segment.curve,
+  name: segment.name,
+  p1: {
+    world: { x: 0, y: 0, z: segment.index * SEGMENT_LENGTH },
+    screen: { x: 0, y: 0, w: 0 },
+  },
+  p2: {
+    world: { x: 0, y: 0, z: (segment.index + 1) * SEGMENT_LENGTH },
+    screen: { x: 0, y: 0, w: 0 },
+  },
+}));
 
 export function mountRace(root: HTMLElement): () => void {
   const table = mountShell(
     root,
     "赛车",
     "机台与竞猜",
-    "↑ 加速，↓ 刹车，← → 转向。弯道不打方向会冲出赛道。先到终点的是冠军。",
+    "↑ 加速，↓ 刹车，← → 顺着弯打方向。弯前不松油会冲出赛道。先到终点的是冠军。",
     `入场 ${RACE_STAKE}。冠军再得 ${RACE_STAKE}，不是冠军扣掉这 ${RACE_STAKE}。只在这局里计算。`,
   );
   let frame = 0;
@@ -64,7 +85,7 @@ export function mountRace(root: HTMLElement): () => void {
     table.stage.innerHTML = `
       <div class="race-hero">
         <p class="race-kicker">GRAND PRIX</p>
-        <p>红车是你的 F1，跟在车尾。白车和蓝车是 NPC。↑ 加速，↓ 刹车，← → 过弯。</p>
+        <p>红车是你的 F1。白车和蓝车会自己减速过弯。↑ 加速，↓ 刹车，← → 顺着弯走。</p>
         <div class="race-stage">
           <canvas class="race-canvas" width="${WIDTH}" height="${HEIGHT}" aria-label="赛车"></canvas>
           <button type="button" class="primary race-start" data-start>START</button>
@@ -89,8 +110,8 @@ export function mountRace(root: HTMLElement): () => void {
         steer: 0.4,
         place: 3,
         rivals: [
-          { z: 6200, x: -0.32, pace: 0, color: "#f4f6f8" },
-          { z: 7800, x: 0.2, pace: 0, color: "#143a86" },
+          { z: 6200, x: -0.32, speed: 0, skill: 0.86, color: "#f4f6f8" },
+          { z: 7800, x: 0.2, speed: 0, skill: 0.92, color: "#143a86" },
         ],
       });
     }
@@ -155,10 +176,10 @@ export function mountRace(root: HTMLElement): () => void {
   function startRace(canvas: HTMLCanvasElement, done: (champion: boolean, kmh: number) => void) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const player = { z: 80, x: 0.34, speed: 360, steer: 0 };
+    const player = { z: 80, x: 0.28, speed: 360, steer: 0 };
     const rivals: Rival[] = [
-      { z: 2400, x: -0.32, pace: 1280, color: "#f4f6f8" },
-      { z: 4200, x: 0.08, pace: 1420, color: "#143a86" },
+      { z: 1800, x: -0.32, speed: 900, skill: 0.86, color: "#f4f6f8" },
+      { z: 3200, x: 0.12, speed: 980, skill: 0.92, color: "#143a86" },
     ];
     let last = performance.now();
     const tick = (now: number) => {
@@ -167,23 +188,16 @@ export function mountRace(root: HTMLElement): () => void {
       const up = keys.has("up");
       const down = keys.has("down");
       player.steer = (keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0);
-      const curve = segmentAt(player.z).curve;
-      const off = Math.abs(player.x) > 1;
-      player.x += player.steer * 1.05 * dt * (0.45 + player.speed / MAX_SPEED);
-      player.x -= curve * player.speed * 0.0001 * dt;
-      player.x = clamp(player.x, -1.8, 1.8);
-      const target = off ? 260 : up ? MAX_SPEED : down ? 90 : 560;
-      player.speed += (target - player.speed) * (off || down ? 2.4 : 0.9) * dt;
-      player.z += player.speed * dt;
-      for (const car of rivals) {
-        car.z += car.pace * dt;
-        const aim = clamp(-segmentAt(car.z).curve * 0.14, -0.62, 0.62);
-        car.x += (aim - car.x) * dt * 1.6;
-      }
-      const place = 1 + rivals.filter((car) => car.z > player.z).length;
-      const kmh = toKmh(player.speed);
-      paint(ctx, { z: player.z, x: player.x, speed: player.speed, steer: player.steer, place, rivals });
-      table.note.textContent = `${segmentAt(player.z + SEGMENT_LENGTH * 8).name} · 第 ${place} 名 · ${Math.round(kmh)} km/h · ↑加速 ↓刹车 ←→转向`;
+      const throttle = down ? "down" : up ? "up" : "coast";
+      stepPlayer(player, player.steer, throttle, dt);
+      for (const car of rivals) stepRival(car, car.skill, dt);
+      const place = racePlace(player.z, rivals.map((car) => car.z));
+      const kmh = raceKmh(player.speed);
+      const here = raceSegment(player.z).name;
+      const next = raceSegment(player.z + SEGMENT_LENGTH * 6).name;
+      const corner = here === next ? here : `${here} · 前方${next}`;
+      paint(ctx, { z: Math.min(player.z, TRACK_LENGTH - 1), x: player.x, speed: player.speed, steer: player.steer, place, rivals });
+      table.note.textContent = `${corner} · 第 ${place} 名 · ${Math.round(kmh)} km/h · 弯前松油，←→顺着弯走`;
       const leader = Math.max(player.z, ...rivals.map((car) => car.z));
       if (leader >= TRACK_LENGTH) {
         done(player.z >= leader - 1, kmh);
@@ -201,53 +215,6 @@ function driveKey(key: string): string | null {
   if (key === "ArrowLeft" || key === "a" || key === "A") return "left";
   if (key === "ArrowRight" || key === "d" || key === "D") return "right";
   return null;
-}
-
-function buildTrack(): Segment[] {
-  const pieces: { n: number; curve: number; name: string }[] = [
-    { n: 22, curve: 0, name: "起跑直道" },
-    { n: 18, curve: 3.6, name: "1号右弯" },
-    { n: 10, curve: 0, name: "短直道" },
-    { n: 18, curve: -2.8, name: "2号左弯" },
-    { n: 14, curve: 2.2, name: "3号右弯" },
-    { n: 16, curve: -4.8, name: "发卡左弯" },
-    { n: 24, curve: 0, name: "后直道" },
-    { n: 16, curve: 3.1, name: "5号右弯" },
-    { n: 14, curve: -2.4, name: "6号左弯" },
-    { n: 22, curve: 0, name: "终点直道" },
-  ];
-  const built: Segment[] = [];
-  for (const piece of pieces) {
-    for (let k = 0; k < piece.n; k += 1) {
-      const edge = Math.min(k, piece.n - 1 - k, 7) / 7;
-      const index = built.length;
-      const point = (): Point => ({
-        world: { x: 0, y: 0, z: 0 },
-        screen: { x: 0, y: 0, w: 0 },
-      });
-      built.push({
-        index,
-        curve: piece.curve * (piece.curve === 0 ? 1 : edge),
-        name: piece.name,
-        p1: point(),
-        p2: point(),
-      });
-    }
-  }
-  for (const segment of built) {
-    segment.p1.world.z = segment.index * SEGMENT_LENGTH;
-    segment.p2.world.z = (segment.index + 1) * SEGMENT_LENGTH;
-  }
-  return built;
-}
-
-function segmentAt(z: number): Segment {
-  const index = clamp(Math.floor(z / SEGMENT_LENGTH), 0, segments.length - 1);
-  return segments[index];
-}
-
-function toKmh(speed: number): number {
-  return (speed / SEGMENT_LENGTH) * 10 * 3.6;
 }
 
 interface Scene {
@@ -278,21 +245,24 @@ function paint(ctx: CanvasRenderingContext2D | null, scene: Scene): void {
   ctx.fillStyle = "#3f8f46";
   ctx.fillRect(0, HEIGHT * 0.5, WIDTH, HEIGHT);
 
-  const base = segmentAt(scene.z);
+  for (const segment of segments) {
+    segment.p1.screen.w = 0;
+    segment.p2.screen.w = 0;
+  }
+  const base = raceSegment(scene.z);
   const percent = (scene.z % SEGMENT_LENGTH) / SEGMENT_LENGTH;
   let x = 0;
   let dx = -base.curve * percent;
   const sprites: { x: number; y: number; scale: number; side: number; kind: "tree" | "post" }[] = [];
 
   for (let n = 0; n < DRAW_DISTANCE; n += 1) {
-    const index = base.index + n;
-    if (index >= segments.length) break;
+    const index = (base.index + n) % segments.length;
+    const looped = base.index + n >= segments.length;
     const segment = segments[index];
-    segment.p1.screen.w = 0;
-    segment.p2.screen.w = 0;
+    const ahead = looped ? TRACK_LENGTH : 0;
     const cameraX = scene.x * ROAD_WIDTH;
-    const p1 = project(segment.p1.world.z, cameraX - x, scene.z);
-    const p2 = project(segment.p2.world.z, cameraX - x - dx, scene.z);
+    const p1 = project(segment.p1.world.z + ahead, cameraX - x, scene.z);
+    const p2 = project(segment.p2.world.z + ahead, cameraX - x - dx, scene.z);
     x += dx;
     dx += segment.curve;
     if (!p1 || !p2 || p2.y >= HEIGHT || p2.y >= p1.y) continue;
@@ -426,9 +396,9 @@ function drawSprite(
 }
 
 function carPoint(car: Rival): { x: number; y: number; scale: number } | null {
-  const index = Math.floor(car.z / SEGMENT_LENGTH);
+  const index = ((Math.floor(car.z / SEGMENT_LENGTH) % segments.length) + segments.length) % segments.length;
   const segment = segments[index];
-  if (!segment || segment.p2.screen.w < 8) return null;
+  if (segment.p2.screen.w < 8) return null;
   const t = (car.z % SEGMENT_LENGTH) / SEGMENT_LENGTH;
   const x = lerp(segment.p1.screen.x, segment.p2.screen.x, t) + car.x * lerp(segment.p1.screen.w, segment.p2.screen.w, t);
   const y = lerp(segment.p1.screen.y, segment.p2.screen.y, t);
@@ -502,9 +472,9 @@ function drawHud(ctx: CanvasRenderingContext2D, scene: Scene): void {
   ctx.fillText(`P${scene.place}`, 30, 56);
   ctx.font = "12px sans-serif";
   ctx.fillText("GRAND PRIX", 78, 40);
-  ctx.fillText(segmentAt(scene.z + SEGMENT_LENGTH * 8).name, 78, 58);
+  ctx.fillText(raceSegment(scene.z).name, 78, 58);
 
-  const kmh = toKmh(scene.speed);
+  const kmh = raceKmh(scene.speed);
   ctx.save();
   ctx.translate(WIDTH - 88, HEIGHT - 86);
   ctx.fillStyle = "rgba(8, 16, 28, .84)";
@@ -560,8 +530,8 @@ function drawMap(ctx: CanvasRenderingContext2D, z: number): void {
   ctx.strokeStyle = "#d7deea";
   ctx.lineWidth = 3;
   ctx.stroke();
-  const at = segmentAt(z).index / Math.max(1, segments.length - 1);
-  const dot = pts[segmentAt(z).index];
+  const at = raceSegment(z).index / Math.max(1, segments.length - 1);
+  const dot = pts[raceSegment(z).index];
   const dx2 = 16 + ((dot.x - minX) / (maxX - minX || 1)) * 100;
   const dy2 = 12 + at * 68;
   ctx.fillStyle = "#e10600";
