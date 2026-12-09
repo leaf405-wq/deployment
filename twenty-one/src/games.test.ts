@@ -7,7 +7,7 @@ import { answer, beats, dealClimb, openClimb, readCombo, starter, type ClimbCard
 import { drawLotteryReveal, lotteryHits, lotteryReturn } from "./games/lottery.ts";
 import {
   MAX_SPEED,
-  RACE_DRIFT,
+  RACE_SEGMENTS,
   SEGMENT_LENGTH,
   TRACK_LENGTH,
   raceBraking,
@@ -19,7 +19,6 @@ import {
   raceGear,
   racePlace,
   raceReturn,
-  raceSegment,
   stepPlayer,
   stepRival,
   type RaceCar,
@@ -201,20 +200,23 @@ assert.equal(raceGapMeters(900, [100, 400]), null);
   assert.ok(Math.abs(back.x - front.x) > 0.2, "the cars are pushed apart");
 }
 assert.ok(raceKmh(MAX_SPEED) > 300 && raceKmh(MAX_SPEED) < 330);
-assert.ok(raceCornerLimit(0) > raceCornerLimit(SEGMENT_LENGTH * 80));
+{
+  const hairpin = RACE_SEGMENTS.find((segment) => Math.abs(segment.curve) >= 4);
+  assert.ok(hairpin, "the lap has a hairpin");
+  assert.ok(raceCornerLimit(0) > raceCornerLimit(hairpin.index * SEGMENT_LENGTH));
+  assert.equal(raceBraking(MAX_SPEED, hairpin.index * SEGMENT_LENGTH), true);
+}
 {
   const loop = trackClosure();
   assert.ok(Math.hypot(loop.x, loop.y) < 1.5, "the lap returns to the start");
   assert.ok(Math.abs(loop.turn - Math.PI * 2) < 0.001, "the lap turns a full circle");
 }
 assert.equal(raceBraking(MAX_SPEED, 0), false);
-assert.equal(raceBraking(MAX_SPEED, SEGMENT_LENGTH * 80), true);
-assert.equal(raceBraking(1200, SEGMENT_LENGTH * 100), true);
 
 {
   const rival: RaceCar = { z: 400, x: 0, speed: 1800 };
   let farthest = 0;
-  for (let step = 0; step < 4000 && rival.z < TRACK_LENGTH; step += 1) {
+  for (let step = 0; step < 8000 && rival.z < TRACK_LENGTH; step += 1) {
     stepRival(rival, 0.9, 0.05);
     farthest = Math.max(farthest, Math.abs(rival.x));
   }
@@ -224,27 +226,17 @@ assert.equal(raceBraking(1200, SEGMENT_LENGTH * 100), true);
 
 {
   const player: RaceCar = { z: 80, x: 0.2, speed: 720 };
-  let off = false;
-  for (let step = 0; step < 2500 && player.z < TRACK_LENGTH; step += 1) {
+  let braked = false;
+  for (let step = 0; step < 8000 && player.z < TRACK_LENGTH; step += 1) {
     stepPlayer(player, 0, "up", 0.05);
-    if (Math.abs(player.x) > 1) off = true;
+    if (raceBraking(player.speed, player.z)) braked = true;
   }
-  assert.ok(off, "full throttle with no steering leaves the track");
-}
-
-{
-  const player: RaceCar = { z: 80, x: 0.2, speed: 720 };
-  let widest = 0;
-  for (let step = 0; step < 5000 && player.z < TRACK_LENGTH; step += 1) {
-    const curve = raceSegment(player.z).curve;
-    const hold = (curve * player.speed * RACE_DRIFT) / (1.05 * (0.45 + player.speed / MAX_SPEED));
-    const steer = Math.max(-1, Math.min(1, hold + (curve * 0.08 - player.x) * 0.9));
-    const throttle = player.speed > raceCornerLimit(player.z) ? "down" : "up";
-    stepPlayer(player, steer, throttle, 0.05);
-    widest = Math.max(widest, Math.abs(player.x));
-  }
-  assert.ok(player.z >= TRACK_LENGTH, "lifting for corners finishes the lap");
-  assert.ok(widest < 1, "a cornered lap stays on the asphalt");
+  assert.ok(player.z >= TRACK_LENGTH, "the car finishes the lap without steering");
+  assert.ok(Math.abs(player.x - 0.2) < 0.02, "the car stays in its lane through the corners");
+  assert.ok(braked, "corners still light the brakes");
+  const shoved: RaceCar = { z: 80, x: 0, speed: 2000 };
+  for (let step = 0; step < 80; step += 1) stepPlayer(shoved, 1, "up", 0.05);
+  assert.ok(Math.abs(shoved.x) > 1, "holding the wheel still changes lane");
   const ahead = racePlace(100, [40, 180]);
   assert.equal(ahead, 2);
 }

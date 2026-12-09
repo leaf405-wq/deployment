@@ -13,7 +13,7 @@ export interface RaceSegment {
   index: number;
   curve: number;
   name: string;
-  /** Heading change for this segment. Four right-angles close the lap. */
+  /** Heading change for this segment. The whole lap turns one full circle. */
   turn: number;
   /** The braking zone into the next corner. */
   slow: boolean;
@@ -25,16 +25,33 @@ export interface RaceCar {
   speed: number;
 }
 
-const RIGHT = Math.PI / 2;
 const PIECES: { n: number; curve: number; name: string; turn: number }[] = [
-  { n: 90, curve: 0, name: "起跑直道", turn: 0 },
-  { n: 30, curve: 2.2, name: "1号右弯", turn: RIGHT },
-  { n: 60, curve: 0, name: "东直道", turn: 0 },
-  { n: 30, curve: 2.2, name: "2号右弯", turn: RIGHT },
-  { n: 90, curve: 0, name: "对向直道", turn: 0 },
-  { n: 30, curve: 3.4, name: "3号右弯", turn: RIGHT },
-  { n: 60, curve: 0, name: "西直道", turn: 0 },
-  { n: 30, curve: 2.6, name: "4号右弯", turn: RIGHT },
+  { n: 192, curve: 0, name: "起跑直道", turn: 0 },
+  { n: 8, curve: 2.2, name: "1号右弯", turn: 1.165905 },
+  { n: 54, curve: 0, name: "出弯直道", turn: 0 },
+  { n: 17, curve: 4.4, name: "2号右发卡", turn: 2.38058 },
+  { n: 49, curve: 0, name: "连接直道", turn: 0 },
+  { n: 13, curve: -3.2, name: "3号左弯", turn: -1.851333 },
+  { n: 60, curve: 0, name: "上坡直道", turn: 0 },
+  { n: 14, curve: 3.2, name: "4号右弯", turn: 1.986861 },
+  { n: 37, curve: 0, name: "河谷直道", turn: 0 },
+  { n: 14, curve: -3.2, name: "5号左弯", turn: -1.969319 },
+  { n: 49, curve: 0, name: "大直道", turn: 0 },
+  { n: 14, curve: 3.2, name: "6号右弯", turn: 1.969319 },
+  { n: 37, curve: 0, name: "桥下直道", turn: 0 },
+  { n: 14, curve: -3.2, name: "7号左弯", turn: -1.969319 },
+  { n: 49, curve: 0, name: "林间直道", turn: 0 },
+  { n: 14, curve: 3.2, name: "8号右弯", turn: 1.969319 },
+  { n: 42, curve: 0, name: "海岸直道", turn: 0 },
+  { n: 9, curve: 3.2, name: "9号右弯", turn: 1.275355 },
+  { n: 73, curve: 0, name: "回正直道", turn: 0 },
+  { n: 8, curve: -2.2, name: "10号左弯", turn: -1.172274 },
+  { n: 40, curve: 0, name: "内场直道", turn: 0 },
+  { n: 9, curve: 3.2, name: "11号右弯", turn: 1.307802 },
+  { n: 45, curve: 0, name: "外场直道", turn: 0 },
+  { n: 6, curve: 2.2, name: "12号右快弯", turn: 0.726642 },
+  { n: 16, curve: 0, name: "收尾直道", turn: 0 },
+  { n: 6, curve: 1.6, name: "13号右快弯", turn: 0.463648 },
 ];
 
 const DRAWN: RaceSegment[] = PIECES.flatMap((piece) =>
@@ -129,9 +146,7 @@ export function raceGear(kmh: number): number {
 }
 
 export function stepPlayer(car: RaceCar, steer: number, throttle: "up" | "down" | "coast", dt: number, draft = 1): void {
-  const curve = raceSegment(car.z).curve;
   car.x += steer * 1.05 * dt * (0.45 + car.speed / MAX_SPEED);
-  car.x -= curve * car.speed * RACE_DRIFT * dt;
   car.x = clamp(car.x, -1.8, 1.8);
   const off = Math.abs(car.x) > 1;
   const drive = throttle === "up" ? MAX_SPEED * draft : throttle === "down" ? 180 : 1120;
@@ -149,10 +164,9 @@ export function stepRival(car: RaceCar, skill: number, dt: number, draft = 1): v
   const braking = car.speed > limit + 40;
   car.speed += (limit - car.speed) * (braking ? 2.8 : 1.4) * dt;
   car.z += car.speed * dt;
-  const weave = Math.sin(car.z / 1600) * 0.16;
-  const aim = clamp(raceSegment(car.z).curve * 0.1 + weave, -0.6, 0.6);
+  const aim = Math.sin(car.z / 1600) * 0.12;
   car.x += (aim - car.x) * 2.2 * dt;
-  car.x = clamp(car.x, -0.75, 0.75);
+  car.x = clamp(car.x, -0.55, 0.55);
 }
 
 export function inDraft(car: RaceCar, others: RaceCar[]): boolean {

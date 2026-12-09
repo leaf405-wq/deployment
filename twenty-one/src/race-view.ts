@@ -79,7 +79,7 @@ export function mountRace(root: HTMLElement): () => void {
     root,
     "赛车",
     "机台与竞猜",
-    "一圈闭环，跑三圈。进弯会踩刹车，车速掉下来，还要顺着弯打方向。先跑完的是冠军。",
+    "这一圈有发卡和左右连续弯，跑三圈回到起点。不用自己掰方向，车顺着车道走。进弯会刹车，左右只用来变道。",
     `入场 ${RACE_STAKE}。冠军再得 ${RACE_STAKE}，不是冠军扣掉这 ${RACE_STAKE}。只在这局里计算。`,
   );
   let frame = 0;
@@ -104,7 +104,7 @@ export function mountRace(root: HTMLElement): () => void {
     table.stage.innerHTML = `
       <div class="race-hero">
         <p class="race-kicker">GRAND PRIX</p>
-        <p>红灯熄灭再走。这是一条绕回起点的赛道。进弯刹车灯会亮，车速会掉下来。</p>
+        <p>红灯熄灭再走。这一圈左右弯、快弯都有，跑完回到起点。进弯会自己减速，刹车灯会亮。</p>
         <div class="race-stage">
           <canvas class="race-canvas" width="${WIDTH}" height="${HEIGHT}" aria-label="赛车"></canvas>
           <button type="button" class="primary race-start" data-start>START</button>
