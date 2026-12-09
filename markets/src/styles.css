@@ -118,6 +118,42 @@ h1 { font-size: 52px; line-height: 0.95; letter-spacing: 1px; }
 .chip b { margin-left: 6px; font-family: Fredoka, sans-serif; }
 .belt:hover .belt-track { animation-play-state: paused; }
 
+.wire {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 22px 0;
+  padding: 8px 12px;
+  border: 2.5px solid var(--ink);
+  border-radius: 18px;
+  background: #fffdf8;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.wire-label {
+  flex: none;
+  background: #ffd56a;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  padding: 2px 8px;
+  transform: rotate(-4deg);
+}
+.wire-window { flex: 1; min-width: 0; overflow: hidden; }
+.wire-track { display: flex; width: max-content; animation: march 80s linear infinite; }
+.wire-set { display: flex; gap: 28px; padding-right: 28px; }
+.wire-item {
+  white-space: nowrap;
+  color: var(--ink);
+  text-decoration: none;
+  font-family: "PingFang SC", "Noto Sans SC", "WenQuanYi Micro Hei", sans-serif;
+  font-size: 15px;
+}
+a.wire-item,
+a.wire-item:visited { color: var(--ink); }
+a.wire-item:hover { color: var(--up); }
+.wire-item time { margin-left: 8px; color: #8a7460; font-size: 12px; }
+.wire-wait { color: #8a7460; font-size: 14px; }
+.wire:hover .wire-track { animation-play-state: paused; }
+
 .tools {
   display: flex;
   flex-wrap: wrap;
@@ -368,6 +404,7 @@ footer p + p { margin-top: 6px; }
 }
 @media (max-width: 720px) {
   .table { padding: 12px 8px 28px; }
+  .wire { margin: 12px 12px 0; }
   .top, .section-head { grid-template-columns: 1fr; display: flex; flex-direction: column; align-items: flex-start; }
   .status, .section-pills { justify-content: flex-start; align-items: flex-start; }
   .hero-grid, .dessert-grid { grid-template-columns: 1fr; }

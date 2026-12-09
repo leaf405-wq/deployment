@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "start": "node scripts/start.mjs",
     "server": "node server/index.mjs",
-    "test": "node --test server/parse.test.mjs"
+    "test": "node --test server/parse.test.mjs server/news.test.mjs"
   },
   "dependencies": {
     "iconv-lite": "^0.6.3",

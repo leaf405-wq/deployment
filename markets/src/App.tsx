@@ -3,7 +3,7 @@ import { QuoteCard } from "./components/QuoteCard";
 import { Mascot, type Mood } from "./components/Mascot";
 import { ago, arrange, matches, nextLook, toneOf } from "./format";
 import { sessionLabel, shanghaiClock } from "./session";
-import type { Board, Quote, SortMode } from "./types";
+import type { Board, Headline, Quote, SortMode } from "./types";
 
 const DESSERT = ["crypto-btc", "g-hf_XAU", "g-hf_CL", "g-hf_OIL"];
 
@@ -141,6 +141,8 @@ export function App() {
           </div>
         </div>
 
+        <NewsWire headlines={board?.headlines ?? []} />
+
         <div className="tools">
           <label className="search">
             <span>搜</span>
@@ -261,13 +263,68 @@ export function App() {
         <footer>
           <p>
             红涨绿跌。A股、港股、美股和国内期货大约每 3 秒看一次，亚太、欧洲、汇率和加密货币大约每 10 秒看一次。
-            报价来自腾讯行情、新浪期货和 Yahoo Finance，卡片上的「报价」是源站给的时间，页头时钟是上海时间。数据可能延迟，只是看一看，不是投资建议。
+            报价来自腾讯行情、新浪期货和 Yahoo Finance。要闻标题来自华尔街见闻和新浪财经，大约每分钟换一批。卡片上的「报价」是源站给的时间，页头时钟是上海时间。数据可能延迟，只是看一看，不是投资建议。
           </p>
           <p>本地打开：在 markets 目录运行 npm install，再 npm run dev，然后访问本机 45323 端口。</p>
         </footer>
       </div>
     </div>
   );
+}
+
+function NewsWire({ headlines }: { headlines: Headline[] }) {
+  const rows = headlines.length ? headlines : [];
+  return (
+    <section className="wire" aria-label="全球要闻">
+      <span className="wire-label">要闻</span>
+      <div className="wire-window">
+        {rows.length === 0 ? (
+          <p className="wire-wait">要闻还在夹，稍等。</p>
+        ) : (
+          <div className="wire-track">
+            {[0, 1].map((copy) => (
+              <div className="wire-set" key={copy} aria-hidden={copy === 1}>
+                {rows.map((item) => (
+                  <HeadlineItem key={`${copy}-${item.id}`} item={item} />
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function HeadlineItem({ item }: { item: Headline }) {
+  const when = headlineClock(item.time);
+  const body = (
+    <>
+      {item.title}
+      <time>
+        {item.source}
+        {when ? ` ${when}` : ""}
+      </time>
+    </>
+  );
+  if (!item.url) return <span className="wire-item">{body}</span>;
+  return (
+    <a className="wire-item" href={item.url} target="_blank" rel="noreferrer">
+      {body}
+    </a>
+  );
+}
+
+function headlineClock(time: number | null): string {
+  if (!time) return "";
+  return new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(time));
 }
 
 function Jump({ id, label, count }: { id: string; label: string; count: number }) {

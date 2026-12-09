@@ -19,7 +19,7 @@ export const groups = [
     id: "us",
     title: "美股",
     sign: "美",
-    note: "道琼斯、标普、纳斯达克、罗素和波动率。",
+    note: "道琼斯、标普、纳斯达克、费城半导体、罗素和恐慌指数。",
     refreshSec: 3,
     session: "us",
   },
@@ -243,6 +243,16 @@ const us = [
     seal: "💯",
   }),
   item({
+    id: "us-sox",
+    name: "费城半导体指数",
+    symbol: "^SOX",
+    venue: "费城",
+    group: "us",
+    primary: "yahoo",
+    code: "^SOX",
+    seal: "💾",
+  }),
+  item({
     id: "us-rut",
     name: "罗素2000",
     symbol: "^RUT",
@@ -254,13 +264,13 @@ const us = [
   }),
   item({
     id: "us-vix",
-    name: "VIX 波动率",
+    name: "恐慌指数",
     symbol: "^VIX",
     venue: "芝加哥",
     group: "us",
     primary: "yahoo",
     code: "^VIX",
-    seal: "💨",
+    seal: "恐",
   }),
 ];
 

@@ -33,6 +33,14 @@ export type Group = {
   session: string;
 };
 
+export type Headline = {
+  id: string;
+  title: string;
+  source: string;
+  url: string | null;
+  time: number | null;
+};
+
 export type Board = {
   now: number;
   refreshed: {
@@ -44,6 +52,7 @@ export type Board = {
   errors: string[];
   groups: Group[];
   quotes: Quote[];
+  headlines?: Headline[];
 };
 
 export type Tone = "up" | "down" | "flat" | "wait";

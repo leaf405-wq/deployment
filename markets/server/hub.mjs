@@ -1,5 +1,6 @@
 import iconv from "iconv-lite";
 import { catalog, groups } from "./catalog.mjs";
+import { fetchHeadlines } from "./news.mjs";
 import {
   chooseDigits,
   parseSinaDocument,
@@ -16,6 +17,7 @@ const trails = new Map();
 const refreshed = { fast: null, world: null, futures: null, minute: null };
 const problems = new Map();
 const busy = new Set();
+let headlines = [];
 let started = false;
 
 function sourceLabel(primary) {
@@ -202,6 +204,15 @@ async function pollFutures() {
   }
 }
 
+async function pollNews() {
+  try {
+    const next = await fetchHeadlines();
+    if (next.length) headlines = next;
+  } catch (error) {
+    console.error("[market:news]", String(error?.message || error));
+  }
+}
+
 async function pollMinute() {
   const entries = catalog.filter((entry) => entry.minute);
   await Promise.all(
@@ -245,6 +256,7 @@ export function startHub() {
   schedule("futures", 3000, pollFutures);
   schedule("world", 10000, pollWorld);
   schedule("minute", 15000, pollMinute);
+  schedule("news", 60000, pollNews);
 }
 
 export function getBoard() {
@@ -265,5 +277,6 @@ export function getBoard() {
     errors: [...problems.values()],
     groups,
     quotes: list,
+    headlines,
   };
 }
