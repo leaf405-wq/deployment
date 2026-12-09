@@ -10,8 +10,10 @@ import {
   RACE_DRIFT,
   SEGMENT_LENGTH,
   TRACK_LENGTH,
+  raceBraking,
   raceCornerLimit,
   raceKmh,
+  trackClosure,
   raceBump,
   raceGapMeters,
   raceGear,
@@ -200,6 +202,14 @@ assert.equal(raceGapMeters(900, [100, 400]), null);
 }
 assert.ok(raceKmh(MAX_SPEED) > 300 && raceKmh(MAX_SPEED) < 330);
 assert.ok(raceCornerLimit(0) > raceCornerLimit(SEGMENT_LENGTH * 80));
+{
+  const loop = trackClosure();
+  assert.ok(Math.hypot(loop.x, loop.y) < 1.5, "the lap returns to the start");
+  assert.ok(Math.abs(loop.turn - Math.PI * 2) < 0.001, "the lap turns a full circle");
+}
+assert.equal(raceBraking(MAX_SPEED, 0), false);
+assert.equal(raceBraking(MAX_SPEED, SEGMENT_LENGTH * 80), true);
+assert.equal(raceBraking(1200, SEGMENT_LENGTH * 100), true);
 
 {
   const rival: RaceCar = { z: 400, x: 0, speed: 1800 };
