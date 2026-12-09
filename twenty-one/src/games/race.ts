@@ -144,6 +144,9 @@ export function raceGear(kmh: number): number {
 }
 
 export function stepPlayer(car: RaceCar, steer: number, throttle: "up" | "down" | "coast", dt: number, draft = 1): void {
+  const curve = raceSegment(car.z).curve;
+  const excess = Math.max(0, car.speed - raceCornerLimit(car.z));
+  car.x -= curve * excess * 0.000032 * dt;
   car.x += steer * 1.05 * dt * (0.45 + car.speed / MAX_SPEED);
   car.x = clamp(car.x, -1.8, 1.8);
   const off = Math.abs(car.x) > 1;

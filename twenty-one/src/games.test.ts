@@ -224,15 +224,18 @@ assert.equal(raceBraking(MAX_SPEED, 0), false);
 }
 
 {
-  const player: RaceCar = { z: 80, x: 0.2, speed: MAX_SPEED };
-  let slowest = player.speed;
-  for (let step = 0; step < 8000 && player.z < TRACK_LENGTH; step += 1) {
-    stepPlayer(player, 0, "up", 0.05);
-    slowest = Math.min(slowest, player.speed);
-  }
-  assert.ok(player.z >= TRACK_LENGTH, "the car finishes the lap without steering");
-  assert.ok(Math.abs(player.x - 0.2) < 0.02, "the car stays in its lane through the corners");
-  assert.ok(slowest > 3000, "corners do not slow the car");
+  const straight: RaceCar = { z: 80, x: 0.2, speed: MAX_SPEED };
+  for (let step = 0; step < 40; step += 1) stepPlayer(straight, 0, "up", 0.05);
+  assert.ok(Math.abs(straight.x - 0.2) < 0.02, "a fast straight does not pull the car off line");
+  assert.ok(straight.speed > 3400, "the straight does not brake");
+  const hairpin = RACE_SEGMENTS.find((segment) => Math.abs(segment.curve) >= 4)!;
+  const sliding: RaceCar = { z: hairpin.index * SEGMENT_LENGTH, x: 0, speed: MAX_SPEED };
+  for (let step = 0; step < 10; step += 1) stepPlayer(sliding, 0, "coast", 0.05);
+  assert.equal(sliding.speed, MAX_SPEED, "a fast corner does not brake");
+  assert.ok(Math.abs(sliding.x) > 0.08 && Math.abs(sliding.x) < 0.45, "too much speed eases off the center line");
+  const planted: RaceCar = { z: hairpin.index * SEGMENT_LENGTH, x: 0, speed: 500 };
+  for (let step = 0; step < 10; step += 1) stepPlayer(planted, 0, "coast", 0.05);
+  assert.ok(Math.abs(planted.x) < 0.02, "a slow corner stays on the center line");
   const braking: RaceCar = { z: 80, x: 0, speed: MAX_SPEED };
   stepPlayer(braking, 0, "down", 0.05);
   assert.ok(braking.speed < MAX_SPEED, "down trims speed");
