@@ -24,6 +24,7 @@ const ROAD_WIDTH = 1800;
 const CAMERA_HEIGHT = 780;
 const CAMERA_DEPTH = 0.84;
 const DRAW_DISTANCE = 90;
+const CURVE_LOOK = 10;
 
 interface Point {
   world: { x: number; y: number; z: number };
@@ -74,7 +75,7 @@ export function mountRace(root: HTMLElement): () => void {
     root,
     "赛车",
     "机台与竞猜",
-    "三圈。↑ 加速，↓ 刹车，← → 顺着弯走。贴前车借尾流，撞上会减速。先跑完三圈的是冠军。",
+    "三圈。弯道会把车速压下来，还要顺着弯打方向。贴前车借尾流，撞上会减速。先跑完三圈的是冠军。",
     `入场 ${RACE_STAKE}。冠军再得 ${RACE_STAKE}，不是冠军扣掉这 ${RACE_STAKE}。只在这局里计算。`,
   );
   let frame = 0;
@@ -99,7 +100,7 @@ export function mountRace(root: HTMLElement): () => void {
     table.stage.innerHTML = `
       <div class="race-hero">
         <p class="race-kicker">GRAND PRIX</p>
-        <p>红灯熄灭再走。三圈，前面 6 辆要绕开。贴着车尾能更快。</p>
+        <p>红灯熄灭再走。弯道会把车速压下来，顺着树和路打方向。贴着车尾能更快。</p>
         <div class="race-stage">
           <canvas class="race-canvas" width="${WIDTH}" height="${HEIGHT}" aria-label="赛车"></canvas>
           <button type="button" class="primary race-start" data-start>START</button>
@@ -118,13 +119,13 @@ export function mountRace(root: HTMLElement): () => void {
     const canvas = table.stage.querySelector("canvas");
     if (canvas) {
       paint(canvas.getContext("2d"), {
-        z: 3900,
-        travel: 3900,
-        x: 0.34,
+        z: 80,
+        travel: 80,
+        x: 0,
         speed: 0,
-        steer: 0.4,
-        place: racePlace(3900, FIELD.map((car) => car.z)),
-        rivals: visibleCars(3900, FIELD.map((car) => ({ ...car, speed: 0 }))),
+        steer: 0,
+        place: racePlace(80, FIELD.map((car) => car.z)),
+        rivals: visibleCars(80, FIELD.map((car) => ({ ...car, speed: 0 }))),
         lights: -1,
         braking: false,
         draft: false,
@@ -317,7 +318,7 @@ function paint(ctx: CanvasRenderingContext2D | null, scene: Scene): void {
   const base = raceSegment(scene.z);
   const percent = (scene.z % SEGMENT_LENGTH) / SEGMENT_LENGTH;
   let x = 0;
-  let dx = -base.curve * percent;
+  let dx = -base.curve * CURVE_LOOK * percent;
   const sprites: { x: number; y: number; scale: number; side: number; kind: "tree" | "post" }[] = [];
 
   for (let n = 0; n < DRAW_DISTANCE; n += 1) {
@@ -329,8 +330,8 @@ function paint(ctx: CanvasRenderingContext2D | null, scene: Scene): void {
     const p1 = project(segment.p1.world.z + ahead, cameraX - x, scene.z);
     const p2 = project(segment.p2.world.z + ahead, cameraX - x - dx, scene.z);
     x += dx;
-    dx += segment.curve;
-    if (!p1 || !p2 || p2.y >= HEIGHT || p2.y >= p1.y) continue;
+    dx += segment.curve * CURVE_LOOK;
+    if (!p1 || !p2 || p2.y >= p1.y || (p1.y >= HEIGHT && p2.y >= HEIGHT)) continue;
     segment.p1.screen = p1;
     segment.p2.screen = p2;
     const fog = clamp((n - 28) / 50, 0, 1);
@@ -348,8 +349,8 @@ function paint(ctx: CanvasRenderingContext2D | null, scene: Scene): void {
     band(ctx, p1, p2, -1.38, -1.3, fogColor("#8d9298", fog));
     const marker = p1.y < HEIGHT ? p1 : p2;
     if (segment.index % 2 === 0) {
-      const side = segment.index % 4 === 0 ? 1 : -1;
-      sprites.push({ x: marker.x + marker.w * 1.16 * side, y: marker.y, scale: marker.w / 220, side, kind: "tree" });
+      sprites.push({ x: marker.x + marker.w * 1.32, y: marker.y, scale: marker.w / 220, side: 1, kind: "tree" });
+      sprites.push({ x: marker.x - marker.w * 1.32, y: marker.y, scale: marker.w / 220, side: -1, kind: "tree" });
     }
     if (segment.index % 3 === 0) sprites.push({ x: marker.x - marker.w * 1.28, y: marker.y, scale: marker.w / 340, side: -1, kind: "post" });
   }
@@ -614,7 +615,7 @@ function drawMap(ctx: CanvasRenderingContext2D, markers: { z: number; color: str
   for (const segment of segments) {
     pts.push({ x, y: segment.index });
     x += dx;
-    dx += segment.curve;
+    dx += segment.curve * CURVE_LOOK;
   }
   const minX = Math.min(...pts.map((p) => p.x));
   const maxX = Math.max(...pts.map((p) => p.x));

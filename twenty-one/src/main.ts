@@ -53,7 +53,7 @@ function mountHall(root: HTMLElement): () => void {
           <div><dt>筹码</dt><dd data-bank>${getChips()}</dd></div>
         </dl>
       </header>
-      <p class="rule hall-rule">选一个分类进桌。每注 ${STAKE} 点娱乐筹码，不能兑换。二十一点沿用原来的牌桌。</p>
+      <p class="rule hall-rule">选一个分类进桌。每注 ${STAKE} 点娱乐筹码，不能兑换。二十一点沿用原来的牌桌，每局赢 +10、输 −10。</p>
       <button type="button" class="ghost refill" data-refill ${canStake() ? "hidden" : ""}>再领 1000 筹码</button>
       ${categories
         .map(

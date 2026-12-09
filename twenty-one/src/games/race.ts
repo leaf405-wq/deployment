@@ -36,7 +36,7 @@ const PIECES: { n: number; curve: number; name: string }[] = [
 
 export const RACE_SEGMENTS: RaceSegment[] = PIECES.flatMap((piece) =>
   Array.from({ length: piece.n }, (_, k) => {
-    const edge = Math.min(k, piece.n - 1 - k, 7) / 7;
+    const edge = Math.min(k, piece.n - 1 - k, 3) / 3;
     return {
       index: 0,
       curve: piece.curve * (piece.curve === 0 ? 1 : edge),
@@ -63,9 +63,9 @@ export function raceCornerLimit(z: number): number {
   for (let step = 2; step <= 12; step += 2) {
     sharp = Math.max(sharp, Math.abs(raceSegment(z + step * SEGMENT_LENGTH).curve));
   }
-  if (sharp > 4) return 1280;
-  if (sharp > 2.4) return 1840;
-  if (sharp > 1.2) return 2480;
+  if (sharp > 4) return 720;
+  if (sharp > 2.4) return 1000;
+  if (sharp > 1.2) return 1400;
   return MAX_SPEED;
 }
 
@@ -86,9 +86,11 @@ export function stepPlayer(car: RaceCar, steer: number, throttle: "up" | "down" 
   car.x = clamp(car.x, -1.8, 1.8);
   const off = Math.abs(car.x) > 1;
   const drive = throttle === "up" ? MAX_SPEED * draft : throttle === "down" ? 180 : 1120;
-  const target = off ? 520 : drive;
+  const corner = raceCornerLimit(car.z);
+  const target = off ? 520 : Math.min(drive, corner);
   const launch = 0.7 + (1 - car.speed / MAX_SPEED) * 1.3;
-  car.speed += (target - car.speed) * (off || throttle === "down" ? 2.6 : launch) * dt;
+  const braking = off || throttle === "down" || car.speed > corner + 40;
+  car.speed += (target - car.speed) * (braking ? 2.6 : launch) * dt;
   car.z += car.speed * dt;
 }
 
