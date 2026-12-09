@@ -12,6 +12,9 @@ import {
   TRACK_LENGTH,
   raceCornerLimit,
   raceKmh,
+  raceBump,
+  raceGapMeters,
+  raceGear,
   racePlace,
   raceReturn,
   raceSegment,
@@ -184,6 +187,17 @@ assert.equal(lotteryReturn(10, 1), 0);
 
 assert.equal(raceReturn(true), 200);
 assert.equal(raceReturn(false), 0);
+assert.equal(raceGear(40), 1);
+assert.equal(raceGear(300), 7);
+assert.equal(raceGapMeters(100, [80, 500]), ((500 - 100) / 200) * 5);
+assert.equal(raceGapMeters(900, [100, 400]), null);
+{
+  const back: RaceCar = { z: 1000, x: 0, speed: 2200 };
+  const front: RaceCar = { z: 1120, x: 0.05, speed: 1400 };
+  raceBump(back, front);
+  assert.ok(back.speed < 2200, "running into a car sheds speed");
+  assert.ok(Math.abs(back.x - front.x) > 0.2, "the cars are pushed apart");
+}
 assert.ok(raceKmh(MAX_SPEED) > 300 && raceKmh(MAX_SPEED) < 330);
 assert.ok(raceCornerLimit(0) > raceCornerLimit(SEGMENT_LENGTH * 80));
 
