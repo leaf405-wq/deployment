@@ -99,11 +99,9 @@ export function raceCornerLimit(z: number): number {
   return MAX_SPEED;
 }
 
-/** Brake lights stay on through a corner, and whenever the driver is on the pedal. */
-export function raceBraking(speed: number, z: number, pedal = false): boolean {
-  if (pedal) return true;
-  const corner = raceCornerLimit(z);
-  return corner < MAX_SPEED && speed > corner * 0.72;
+/** Brake lights only while the driver is holding the brake and the car is still moving. */
+export function raceBraking(speed: number, _z = 0, pedal = false): boolean {
+  return pedal && speed > 40;
 }
 
 /** Top-down lap. Opposite straights match, so the line returns to the start. */
@@ -149,20 +147,22 @@ export function stepPlayer(car: RaceCar, steer: number, throttle: "up" | "down" 
   car.x += steer * 1.05 * dt * (0.45 + car.speed / MAX_SPEED);
   car.x = clamp(car.x, -1.8, 1.8);
   const off = Math.abs(car.x) > 1;
-  const drive = throttle === "up" ? MAX_SPEED * draft : throttle === "down" ? 180 : 1120;
-  const corner = raceCornerLimit(car.z);
-  const target = off ? 520 : Math.min(drive, corner);
-  const launch = 0.7 + (1 - car.speed / MAX_SPEED) * 1.3;
-  const braking = off || throttle === "down" || car.speed > corner + 40;
-  car.speed += (target - car.speed) * (braking ? 3.4 : launch) * dt;
+  if (off) {
+    car.speed += (520 - car.speed) * 2.2 * dt;
+  } else if (throttle === "down") {
+    car.speed = Math.max(140, car.speed - 900 * dt);
+  } else if (throttle === "up") {
+    const target = MAX_SPEED * draft;
+    const launch = 0.7 + (1 - car.speed / MAX_SPEED) * 1.3;
+    car.speed += (target - car.speed) * launch * dt;
+  }
   car.z += car.speed * dt;
 }
 
-/** Rivals brake for corners, leave a lane to pass, and stay on the asphalt. */
+/** Rivals hold a steady pace, leave a lane to pass, and stay on the asphalt. */
 export function stepRival(car: RaceCar, skill: number, dt: number, draft = 1): void {
-  const limit = raceCornerLimit(car.z) * skill * draft;
-  const braking = car.speed > limit + 40;
-  car.speed += (limit - car.speed) * (braking ? 2.8 : 1.4) * dt;
+  const limit = MAX_SPEED * skill * draft;
+  car.speed += (limit - car.speed) * 1.4 * dt;
   car.z += car.speed * dt;
   const aim = Math.sin(car.z / 1600) * 0.12;
   car.x += (aim - car.x) * 2.2 * dt;
