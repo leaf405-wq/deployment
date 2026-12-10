@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "tsc --noEmit && vite build",
+    "build:pages": "tsc --noEmit && vite build --outDir ../docs/market --emptyOutDir",
     "start": "node scripts/start.mjs",
     "server": "node server/index.mjs",
     "test": "node --test server/parse.test.mjs server/news.test.mjs"
