@@ -1,8 +1,15 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-export default defineConfig({
+// Local: http://127.0.0.1:45323/
+// GitHub Pages: https://leaf405-wq.github.io/deployment/market/
+export default defineConfig(({ command }) => ({
   plugins: [react()],
+  base: command === "build" ? "./" : "/",
+  build: {
+    outDir: "../docs/market",
+    emptyOutDir: true,
+  },
   server: {
     host: "127.0.0.1",
     port: 45323,
@@ -17,4 +24,4 @@ export default defineConfig({
       "/api": "http://127.0.0.1:45324",
     },
   },
-});
+}));

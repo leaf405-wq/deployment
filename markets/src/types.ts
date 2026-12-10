@@ -53,6 +53,7 @@ export type Board = {
   groups: Group[];
   quotes: Quote[];
   headlines?: Headline[];
+  notice?: string;
 };
 
 export type Tone = "up" | "down" | "flat" | "wait";

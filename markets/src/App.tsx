@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { QuoteCard } from "./components/QuoteCard";
 import { Mascot, type Mood } from "./components/Mascot";
 import { ago, arrange, matches, nextLook, toneOf } from "./format";
+import { loadPublicBoard } from "./publicBoard";
 import { sessionLabel, shanghaiClock } from "./session";
 import type { Board, Headline, Quote, SortMode } from "./types";
 
@@ -21,8 +22,19 @@ export function App() {
     async function pull() {
       try {
         const response = await fetch("/api/board");
-        if (!response.ok) throw new Error("board");
-        const data = (await response.json()) as Board;
+        if (response.ok) {
+          const data = (await response.json()) as Board;
+          if (!stop && data.quotes?.length) {
+            setBoard(data);
+            setOffline(false);
+            return;
+          }
+        }
+      } catch {
+        // The public site has no local kitchen, so the browser reads quotes itself.
+      }
+      try {
+        const data = await loadPublicBoard();
         if (!stop) {
           setBoard(data);
           setOffline(false);
@@ -265,6 +277,7 @@ export function App() {
             红涨绿跌。A股、港股、美股和国内期货大约每 3 秒看一次，亚太、欧洲、汇率和加密货币大约每 10 秒看一次。
             报价来自腾讯行情、新浪期货和 Yahoo Finance。要闻标题来自华尔街见闻和新浪财经，大约每分钟换一批。卡片上的「报价」是源站给的时间，页头时钟是上海时间。数据可能延迟，只是看一看，不是投资建议。
           </p>
+          {board?.notice && <p>{board.notice}</p>}
           <p>本地打开：在 markets 目录运行 npm install，再 npm run dev，然后访问本机 45323 端口。</p>
         </footer>
       </div>
