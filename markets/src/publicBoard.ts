@@ -31,6 +31,8 @@ const EASTMONEY: Record<string, string> = {
   "am-mxx": "100.MXX",
   "fx-dxy": "100.UDI",
   "fx-usdkrw": "119.USDKRW",
+  "g-hf_NQ": "103.NQ00Y",
+  "g-hf_YM": "103.YM00Y",
 };
 
 const TENCENT_BY_ID: Record<string, string> = {
@@ -46,12 +48,12 @@ const TENCENT_BY_ID: Record<string, string> = {
 };
 
 const COINS: Record<string, string> = {
-  "crypto-btc": "bitcoin",
-  "crypto-eth": "ethereum",
-  "crypto-sol": "solana",
-  "crypto-bnb": "binancecoin",
-  "crypto-xrp": "ripple",
-  "crypto-doge": "dogecoin",
+  "crypto-btc": "BTC-USDT",
+  "crypto-eth": "ETH-USDT",
+  "crypto-sol": "SOL-USDT",
+  "crypto-bnb": "BNB-USDT",
+  "crypto-xrp": "XRP-USDT",
+  "crypto-doge": "DOGE-USDT",
 };
 
 const FUTURES: Array<[string, string, string, string, string, string]> = [
@@ -106,7 +108,13 @@ async function buildPublicBoard(): Promise<Board> {
     ...catalog.filter((entry) => entry.primary === "tencent").map((entry) => entry.code),
     ...Object.values(TENCENT_BY_ID),
   ];
-  const tencentRows = await fetchTencent([...new Set(tencentCodes)]);
+  const secidToId = new Map<string, string>(Object.entries(EASTMONEY).map(([id, secid]) => [secid, id]));
+  for (const row of FUTURES) secidToId.set(row[5], row[0]);
+  const [tencentRows, emRows] = await Promise.all([
+    fetchTencent([...new Set(tencentCodes)]),
+    fetchEastMoney([...secidToId.keys()]),
+    fillCoins(quotes),
+  ]);
   const byCode = new Map(tencentRows.map((row) => [row.code, row]));
   for (const entry of catalog) {
     if (entry.primary !== "tencent") continue;
@@ -118,10 +126,6 @@ async function buildPublicBoard(): Promise<Board> {
     const quote = quotes.get(id);
     if (row?.price != null && quote && quote.price == null) fill(quote, row, "腾讯行情");
   }
-
-  const secidToId = new Map<string, string>(Object.entries(EASTMONEY).map(([id, secid]) => [secid, id]));
-  for (const row of FUTURES) secidToId.set(row[5], row[0]);
-  const emRows = await fetchEastMoney([...secidToId.keys()]);
   for (const row of emRows) {
     const secid = `${row.f13}.${row.f12}`;
     const id = secidToId.get(secid);
@@ -164,8 +168,6 @@ async function buildPublicBoard(): Promise<Board> {
     if (id === "eu-omx") quote.name = "瑞典OMXSPI";
   }
 
-  await fillCoins(quotes);
-
   const visible: Quote[] = [];
   for (const entry of catalog) {
     const quote = quotes.get(entry.id);
@@ -186,7 +188,7 @@ async function buildPublicBoard(): Promise<Board> {
     quotes: visible,
     headlines: await fetchNews(),
     notice:
-      "这是公网页面，行情直接来自腾讯、东方财富和 CoinGecko，要闻来自华尔街见闻。国内期货展示的是主连。",
+      "这是公网页面。欧洲指数来自东方财富，比特币来自 OKX，外盘股指期货含纳斯达克100和道琼斯。国内期货展示的是主连。",
   };
 }
 
@@ -269,71 +271,112 @@ async function fetchTencent(codes: string[]) {
 }
 
 async function fetchEastMoney(secids: string[]) {
-  const chunks: string[][] = [];
-  for (let index = 0; index < secids.length; index += 8) chunks.push(secids.slice(index, index + 8));
   const rows: Array<Record<string, unknown>> = [];
-  await Promise.all(
-    chunks.map(async (chunk) => {
-      const url = `https://push2delay.eastmoney.com/api/qt/ulist.np/get?fltt=2&secids=${chunk.join(",")}&fields=f2,f3,f4,f12,f13,f14,f15,f16,f17,f18`;
-      for (let attempt = 0; attempt < 4; attempt += 1) {
-        try {
-          const data = (await jsonp(url, 4500)) as { data?: { diff?: Array<Record<string, unknown>> } };
-          const diff = data.data?.diff;
-          if (diff?.length) {
-            rows.push(...diff);
-            return;
-          }
-        } catch {
-          // This host often answers 502. A script tag still works on the next try.
-        }
-      }
-    }),
-  );
-  return rows;
+  let cursor = 0;
+  async function worker() {
+    while (cursor < secids.length) {
+      const secid = secids[cursor];
+      cursor += 1;
+      const row = await fetchEastMoneyOne(secid);
+      if (row) rows.push(row);
+    }
+  }
+  const done = Promise.all(Array.from({ length: 6 }, () => worker())).then(() => rows);
+  const capped = new Promise<Array<Record<string, unknown>>>((resolve) => {
+    setTimeout(() => resolve(rows), 8000);
+  });
+  return Promise.race([done, capped]);
 }
 
-function jsonp(url: string, ms: number): Promise<unknown> {
-  const callback = `em_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-  return new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    const timer = window.setTimeout(() => finish(new Error("timeout")), ms);
-    const finish = (error?: Error, data?: unknown) => {
-      window.clearTimeout(timer);
-      delete (window as unknown as Record<string, unknown>)[callback];
-      script.remove();
-      if (error) reject(error);
-      else resolve(data);
-    };
-    (window as unknown as Record<string, (data: unknown) => void>)[callback] = (data) => finish(undefined, data);
-    script.src = `${url}&cb=${callback}`;
-    script.onerror = () => finish(new Error("script"));
-    document.head.appendChild(script);
-  });
+async function fetchEastMoneyOne(secid: string) {
+  const url = `https://push2delay.eastmoney.com/api/qt/ulist.np/get?fltt=2&secids=${secid}&fields=f2,f3,f4,f12,f13,f14,f15,f16,f17,f18`;
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(2500) });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { data?: { diff?: Array<Record<string, unknown>> } };
+    const row = data.data?.diff?.[0];
+    if (!row || row.f2 == null || row.f2 === "-") return null;
+    const [market, code] = secid.split(".");
+    return { ...row, f12: code, f13: Number(market) };
+  } catch {
+    return null;
+  }
 }
 
 async function fillCoins(quotes: Map<string, Quote>) {
-  const ids = [...new Set(Object.values(COINS))].join(",");
-  try {
-    const response = await fetch(
-      `https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd&include_24hr_change=true`,
-    );
-    if (!response.ok) return;
-    const data = (await response.json()) as Record<string, { usd?: number; usd_24h_change?: number }>;
-    for (const [id, coin] of Object.entries(COINS)) {
+  await Promise.all(
+    Object.entries(COINS).map(async ([id, inst]) => {
       const quote = quotes.get(id);
-      const row = data[coin];
-      if (!quote || quote.price != null || !row || row.usd == null) continue;
-      const pct = row.usd_24h_change ?? null;
-      const prev = pct == null ? null : row.usd / (1 + pct / 100);
-      quote.price = row.usd;
-      quote.changePercent = pct;
-      quote.change = prev == null ? null : row.usd - prev;
-      quote.digits = chooseDigits("crypto", row.usd);
-      quote.source = "CoinGecko";
-    }
+      if (!quote) return;
+      const okx = await readOkx(inst);
+      if (okx) {
+        writeCoin(quote, okx, "OKX");
+        return;
+      }
+      const gate = await readGate(inst.replace("-", "_"));
+      if (gate) writeCoin(quote, gate, "Gate");
+    }),
+  );
+}
+
+async function readOkx(inst: string) {
+  try {
+    const response = await fetch(`https://www.okx.com/api/v5/market/ticker?instId=${inst}`);
+    if (!response.ok) return null;
+    const data = (await response.json()) as { data?: Array<Record<string, string>> };
+    const row = data.data?.[0];
+    const price = asNum(row?.last);
+    const open = asNum(row?.open24h);
+    if (price == null) return null;
+    return {
+      price,
+      open,
+      high: asNum(row?.high24h),
+      low: asNum(row?.low24h),
+      change: open == null ? null : price - open,
+      changePercent: open ? ((price - open) / open) * 100 : null,
+    };
   } catch {
-    // Crypto is optional on the public page.
+    return null;
   }
+}
+
+async function readGate(pair: string) {
+  try {
+    const response = await fetch(`https://api.gateio.ws/api/v4/spot/tickers?currency_pair=${pair}`);
+    if (!response.ok) return null;
+    const data = (await response.json()) as Array<Record<string, string>>;
+    const row = data[0];
+    const price = asNum(row?.last);
+    const changePercent = asNum(row?.change_percentage);
+    if (price == null) return null;
+    const prev = changePercent == null ? null : price / (1 + changePercent / 100);
+    return {
+      price,
+      changePercent,
+      change: prev == null ? null : price - prev,
+      high: asNum(row?.high_24h),
+      low: asNum(row?.low_24h),
+      open: null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCoin(
+  quote: Quote,
+  row: { price: number; change: number | null; changePercent: number | null; open?: number | null; high: number | null; low: number | null },
+  source: string,
+) {
+  quote.price = row.price;
+  quote.change = row.change;
+  quote.changePercent = row.changePercent;
+  quote.open = row.open ?? null;
+  quote.high = row.high;
+  quote.low = row.low;
+  quote.digits = chooseDigits("crypto", row.price);
+  quote.source = source;
 }
 
 async function fetchNews(): Promise<Headline[]> {

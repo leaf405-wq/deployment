@@ -40,9 +40,12 @@ test("sina commodity and index futures", () => {
     'var hq_str_nf_AU0="黄金连续,220404,813.000,814.300,811.260,0,813.360,813.420,813.380,0,810.580,1,9,166006,38755,沪,黄金,2026-12-09,1";',
     'var hq_str_nf_IF0="3978.800,3988.400,3960.000,3974.800,50768,201866554,122550,3974.800,0,4398.6,3599,0,0,3995.000,3998.8,130107,3976.2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2026-12-09,15:00:00,0,1,0,0,0,0,0,0,0,0,3976.256,沪深300指数期货连续";',
     'var hq_str_nf_EMPTY="";',
+    'var hq_str_b_DAX="德国DAX指数,25710.6406,-264.62,-1.02,9/26/2025,2025-09-26,2026-12-10,23:56:57,25913.4395,25975.2598,25952.2402,25663.3691,0";',
+    'var hq_str_b_BFX="";',
+    'var hq_str_hf_NQ="26417.590,,26426.000,26427.000,27058.000,26323.750,23:58:07,26884.250,27014.500,0,1,2,2026-12-10,纳斯达克指数期货,0";',
   ].join("");
   const rows = parseSinaDocument(text);
-  assert.equal(rows.length, 2);
+  assert.equal(rows.length, 4);
   assert.equal(rows[0].feedName, "黄金");
   assert.equal(rows[0].price, 813.38);
   assert.equal(rows[0].prev, 810.58);
@@ -52,6 +55,14 @@ test("sina commodity and index futures", () => {
   assert.equal(rows[1].price, 3974.8);
   assert.equal(rows[1].prev, 3995);
   assert.equal(rows[1].time, "12-09 15:00:00");
+  const dax = rows.find((row) => row.code === "b_DAX");
+  assert.equal(dax.price, 25710.6406);
+  assert.equal(dax.changePercent, -1.02);
+  assert.equal(dax.time, "12-10 23:56:57");
+  const nq = rows.find((row) => row.code === "hf_NQ");
+  assert.equal(nq.feedName, "纳斯达克指数期货");
+  assert.equal(nq.price, 26417.59);
+  assert.equal(nq.prev, 26884.25);
 });
 
 test("yahoo spark payload and minute rows", () => {

@@ -3,6 +3,7 @@ import { catalog, groups } from "./catalog.mjs";
 import { fetchHeadlines } from "./news.mjs";
 import {
   chooseDigits,
+  num,
   parseSinaDocument,
   parseTencentDocument,
   parseYahooPayload,
@@ -20,9 +21,25 @@ const busy = new Set();
 let headlines = [];
 let started = false;
 
-function sourceLabel(primary) {
-  if (primary === "sina") return "新浪期货";
-  if (primary === "yahoo") return "Yahoo Finance";
+const EUROPE_EASTMONEY = {
+  "eu-stoxx": "100.SX5E",
+  "eu-dax": "100.GDAXI",
+  "eu-cac": "100.FCHI",
+  "eu-ftse": "100.FTSE",
+  "eu-aex": "100.AEX",
+  "eu-smi": "100.SSMI",
+  "eu-ibex": "100.IBEX",
+  "eu-omx": "100.OMXSPI",
+  "eu-bfx": "100.BFX",
+  "eu-atx": "100.ATX",
+  "eu-mib": "100.MIB",
+};
+
+function sourceLabel(entry) {
+  if (entry.primary === "okx") return "OKX";
+  if (entry.primary === "sina" && String(entry.code).startsWith("b_")) return "新浪财经";
+  if (entry.primary === "sina") return "新浪期货";
+  if (entry.primary === "yahoo") return "Yahoo Finance";
   return "腾讯行情";
 }
 
@@ -50,7 +67,7 @@ function blank(entry) {
     time: null,
     spark: [],
     sparkKind: "none",
-    source: sourceLabel(entry.primary),
+    source: sourceLabel(entry),
   };
 }
 
@@ -84,7 +101,7 @@ function apply(entry, patch, { sparkOnly = false } = {}) {
       if (patch[key] != null) next[key] = patch[key];
     }
     if (patch.price != null) next.digits = chooseDigits(entry.group, patch.price);
-    next.source = sourceLabel(entry.primary);
+    next.source = sourceLabel(entry);
   }
   if (patch.spark?.length) {
     next.spark = patch.spark;
@@ -191,17 +208,127 @@ async function pollWorld() {
   }
 }
 
+async function eastMoneyQuote(secid) {
+  const url = `https://push2delay.eastmoney.com/api/qt/ulist.np/get?fltt=2&secids=${secid}&fields=f2,f3,f4,f15,f16,f17,f18`;
+  const data = JSON.parse(await getText(url));
+  const row = data?.data?.diff?.[0];
+  const price = num(row?.f2);
+  if (price == null) return null;
+  return {
+    price,
+    change: num(row.f4),
+    changePercent: num(row.f3),
+    open: num(row.f17),
+    high: num(row.f15),
+    low: num(row.f16),
+    prev: num(row.f18),
+  };
+}
+
+async function fillEuropeFromEastMoney() {
+  const pending = catalog.filter(
+    (entry) => entry.group === "europe" && quotes.get(entry.id)?.price == null && EUROPE_EASTMONEY[entry.id],
+  );
+  await Promise.all(
+    pending.map(async (entry) => {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          const row = await eastMoneyQuote(EUROPE_EASTMONEY[entry.id]);
+          if (!row) continue;
+          apply(entry, row);
+          quotes.get(entry.id).source = "东方财富";
+          return;
+        } catch {
+          // Sina already covers most of Europe. This fills the ones Sina leaves blank.
+        }
+      }
+    }),
+  );
+}
+
 async function pollFutures() {
   const entries = catalog.filter((entry) => entry.primary === "sina");
   const url = `https://hq.sinajs.cn/list=${entries.map((entry) => entry.code).join(",")}`;
-  const text = await getText(url, { gbk: true, referer: "https://finance.sina.com.cn" });
-  const parsed = parseSinaDocument(text);
-  if (!parsed.length) throw new Error("empty sina");
-  const byCode = new Map(parsed.map((row) => [row.code, row]));
-  for (const entry of entries) {
-    const row = byCode.get(entry.code);
-    if (row) apply(entry, row);
+  let parsed = [];
+  try {
+    const text = await getText(url, { gbk: true, referer: "https://finance.sina.com.cn" });
+    parsed = parseSinaDocument(text);
+    const byCode = new Map(parsed.map((row) => [row.code, row]));
+    for (const entry of entries) {
+      const row = byCode.get(entry.code);
+      if (row) apply(entry, row);
+    }
+  } catch (error) {
+    await fillEuropeFromEastMoney();
+    if (![...quotes.values()].some((quote) => quote.group === "europe" && quote.price != null)) throw error;
+    return;
   }
+  await fillEuropeFromEastMoney();
+  if (!parsed.length && ![...quotes.values()].some((quote) => quote.group === "europe" && quote.price != null)) {
+    throw new Error("empty sina");
+  }
+}
+
+async function okxTicker(instId) {
+  const data = JSON.parse(await getText(`https://www.okx.com/api/v5/market/ticker?instId=${instId}`));
+  const row = data?.data?.[0];
+  const price = num(row?.last);
+  const open = num(row?.open24h);
+  if (price == null) return null;
+  return {
+    price,
+    open,
+    high: num(row.high24h),
+    low: num(row.low24h),
+    change: open == null ? null : price - open,
+    changePercent: open ? ((price - open) / open) * 100 : null,
+  };
+}
+
+async function gateTicker(pair) {
+  const data = JSON.parse(await getText(`https://api.gateio.ws/api/v4/spot/tickers?currency_pair=${pair}`));
+  const row = Array.isArray(data) ? data[0] : null;
+  const price = num(row?.last);
+  const changePercent = num(row?.change_percentage);
+  if (price == null) return null;
+  const prev = changePercent == null ? null : price / (1 + changePercent / 100);
+  return {
+    price,
+    changePercent,
+    change: prev == null ? null : price - prev,
+    high: num(row.high_24h),
+    low: num(row.low_24h),
+  };
+}
+
+async function pollCrypto() {
+  const entries = catalog.filter((entry) => entry.primary === "okx");
+  let got = 0;
+  await Promise.all(
+    entries.map(async (entry) => {
+      let row = null;
+      let source = "OKX";
+      try {
+        row = await okxTicker(entry.code);
+      } catch {
+        row = null;
+      }
+      if (!row) {
+        try {
+          row = await gateTicker(entry.code.replace("-", "_"));
+          source = "Gate";
+        } catch {
+          row = null;
+        }
+      }
+      if (!row) return;
+      apply(entry, row);
+      const quote = quotes.get(entry.id);
+      if (quote) quote.source = source;
+      got += 1;
+    }),
+  );
+  if (!got) throw new Error("empty crypto");
 }
 
 async function pollNews() {
@@ -255,6 +382,7 @@ export function startHub() {
   schedule("fast", 3000, pollFast);
   schedule("futures", 3000, pollFutures);
   schedule("world", 10000, pollWorld);
+  schedule("crypto", 10000, pollCrypto);
   schedule("minute", 15000, pollMinute);
   schedule("news", 60000, pollNews);
 }

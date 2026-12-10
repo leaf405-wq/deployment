@@ -76,7 +76,7 @@ export const groups = [
     id: "global-idx",
     title: "外盘股指期货",
     sign: "指",
-    note: "标普500期货和恒生期货。",
+    note: "标普500、纳斯达克100、道琼斯和恒生的股指期货。",
     refreshSec: 3,
     session: "global",
   },
@@ -303,18 +303,32 @@ const asia = [
   yahoo("asia-klse", "富时马来西亚", "^KLSE", "吉隆坡", "asia", "🇲🇾"),
 ];
 
+function sinaIndex(id, name, symbol, code, venue, seal) {
+  return item({
+    id,
+    name,
+    symbol,
+    venue,
+    group: "europe",
+    primary: "sina",
+    code,
+    seal,
+    hideUntilPrice: true,
+  });
+}
+
 const europe = [
-  yahoo("eu-stoxx", "欧洲斯托克50", "^STOXX50E", "泛欧", "europe", "🇪🇺"),
-  yahoo("eu-dax", "德国DAX", "^GDAXI", "法兰克福", "europe", "🇩🇪"),
-  yahoo("eu-cac", "法国CAC40", "^FCHI", "巴黎", "europe", "🇫🇷"),
-  yahoo("eu-ftse", "英国富时100", "^FTSE", "伦敦", "europe", "🇬🇧"),
-  yahoo("eu-aex", "荷兰AEX", "^AEX", "阿姆斯特丹", "europe", "🇳🇱"),
-  yahoo("eu-smi", "瑞士SMI", "^SSMI", "苏黎世", "europe", "🇨🇭"),
-  yahoo("eu-ibex", "西班牙IBEX", "^IBEX", "马德里", "europe", "🇪🇸"),
-  yahoo("eu-omx", "瑞典OMX30", "^OMXS30", "斯德哥尔摩", "europe", "🇸🇪"),
-  yahoo("eu-bfx", "比利时BEL20", "^BFX", "布鲁塞尔", "europe", "🇧🇪"),
-  yahoo("eu-atx", "奥地利ATX", "^ATX", "维也纳", "europe", "🇦🇹"),
-  yahoo("eu-mib", "意大利富时MIB", "FTSEMIB.MI", "米兰", "europe", "🇮🇹", { hideUntilPrice: true }),
+  sinaIndex("eu-stoxx", "欧洲斯托克50", "^STOXX50E", "b_SX5E", "泛欧", "🇪🇺"),
+  sinaIndex("eu-dax", "德国DAX", "^GDAXI", "b_DAX", "法兰克福", "🇩🇪"),
+  sinaIndex("eu-cac", "法国CAC40", "^FCHI", "b_CAC", "巴黎", "🇫🇷"),
+  sinaIndex("eu-ftse", "英国富时100", "^FTSE", "b_UKX", "伦敦", "🇬🇧"),
+  sinaIndex("eu-aex", "荷兰AEX", "^AEX", "b_AEX", "阿姆斯特丹", "🇳🇱"),
+  sinaIndex("eu-smi", "瑞士SMI", "^SSMI", "b_SMI", "苏黎世", "🇨🇭"),
+  sinaIndex("eu-ibex", "西班牙IBEX", "^IBEX", "b_IBEX", "马德里", "🇪🇸"),
+  sinaIndex("eu-omx", "瑞典OMX30", "^OMXS30", "b_OMX", "斯德哥尔摩", "🇸🇪"),
+  sinaIndex("eu-bfx", "比利时BEL20", "^BFX", "b_BFX", "布鲁塞尔", "🇧🇪"),
+  sinaIndex("eu-atx", "奥地利ATX", "^ATX", "b_ATX", "维也纳", "🇦🇹"),
+  sinaIndex("eu-mib", "意大利富时MIB", "FTSEMIB.MI", "b_MIB", "米兰", "🇮🇹"),
 ];
 
 const americas = [
@@ -336,13 +350,28 @@ const fx = [
   yahoo("fx-audusd", "澳元/美元", "AUDUSD=X", "悉尼", "fx", "🇦🇺"),
 ];
 
+function okxCoin(id, name, symbol, seal, extra = {}) {
+  return item({
+    id,
+    name,
+    symbol,
+    venue: "美元",
+    group: "crypto",
+    primary: "okx",
+    code: `${symbol}-USDT`,
+    seal,
+    hideUntilPrice: true,
+    ...extra,
+  });
+}
+
 const crypto = [
-  yahoo("crypto-btc", "比特币", "BTC-USD", "美元", "crypto", "₿", { featured: true }),
-  yahoo("crypto-eth", "以太坊", "ETH-USD", "美元", "crypto", "◆"),
-  yahoo("crypto-sol", "Solana", "SOL-USD", "美元", "crypto", "◎"),
-  yahoo("crypto-bnb", "BNB", "BNB-USD", "美元", "crypto", "🔶"),
-  yahoo("crypto-xrp", "XRP", "XRP-USD", "美元", "crypto", "✕"),
-  yahoo("crypto-doge", "狗狗币", "DOGE-USD", "美元", "crypto", "🐶"),
+  okxCoin("crypto-btc", "比特币", "BTC", "₿", { featured: true }),
+  okxCoin("crypto-eth", "以太坊", "ETH", "◆"),
+  okxCoin("crypto-sol", "Solana", "SOL", "◎"),
+  okxCoin("crypto-bnb", "BNB", "BNB", "🔶"),
+  okxCoin("crypto-xrp", "XRP", "XRP", "✕"),
+  okxCoin("crypto-doge", "狗狗币", "DOGE", "🐶"),
 ];
 
 const globalCom = [
@@ -380,16 +409,18 @@ const globalCom = [
 );
 
 const globalIdx = [
-  ["hf_ES", "标普500期货", "CME"],
-  ["hf_HSI", "恒生指数期货", "香港"],
-].map(([code, name, venue]) =>
+  ["hf_ES", "标普500期货", "CME", "tencent"],
+  ["hf_NQ", "纳斯达克100期货", "CME", "sina"],
+  ["hf_YM", "道琼斯期货", "CME", "sina"],
+  ["hf_HSI", "恒生指数期货", "香港", "tencent"],
+].map(([code, name, venue, primary]) =>
   item({
     id: `g-${code}`,
     name,
     symbol: code.replace("hf_", ""),
     venue,
     group: "global-idx",
-    primary: "tencent",
+    primary,
     code,
     hideUntilPrice: true,
   }),

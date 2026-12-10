@@ -63,7 +63,7 @@ export function parseTencentBlock(code, raw) {
       high: num(f[4]),
       low: num(f[5]),
       change: prev == null ? null : price - prev,
-      changePercent: num(f[1]),
+      changePercent: num(f[1]) ?? (prev ? ((price - prev) / prev) * 100 : null),
       time: prettyTime(`${f[12] || ""} ${f[6] || ""}`.trim()),
     };
   }
@@ -186,6 +186,25 @@ export function parseSinaBlock(code, raw) {
   };
 }
 
+function parseSinaWorld(code, raw) {
+  if (!raw) return null;
+  const f = raw.split(",");
+  const price = num(f[1]);
+  if (price == null || price === 0) return null;
+  return {
+    code,
+    feedName: (f[0] || "").trim() || null,
+    price,
+    change: num(f[2]),
+    changePercent: num(f[3]),
+    open: num(f[8]),
+    prev: num(f[9]),
+    high: num(f[10]),
+    low: num(f[11]),
+    time: prettyTime(`${f[6] || ""} ${f[7] || ""}`.trim()),
+  };
+}
+
 export function parseSinaDocument(text) {
   const out = [];
   for (const line of String(text).split(";")) {
@@ -198,7 +217,10 @@ export function parseSinaDocument(text) {
     if (at >= 0) key = key.slice(at + mark.length);
     let raw = trimmed.slice(eq + 1).trim();
     if (raw.startsWith('"') && raw.endsWith('"')) raw = raw.slice(1, -1);
-    const quote = parseSinaBlock(key, raw);
+    let quote = null;
+    if (key.startsWith("b_")) quote = parseSinaWorld(key, raw);
+    else if (key.startsWith("hf_")) quote = parseTencentBlock(key, raw);
+    else quote = parseSinaBlock(key, raw);
     if (quote) out.push(quote);
   }
   return out;
