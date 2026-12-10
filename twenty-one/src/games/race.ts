@@ -13,6 +13,10 @@ export interface RaceSegment {
   index: number;
   curve: number;
   name: string;
+  /** Heading change for this segment. The whole lap turns one full circle. */
+  turn: number;
+  /** The braking zone into the next corner. */
+  slow: boolean;
 }
 
 export interface RaceCar {
@@ -21,29 +25,55 @@ export interface RaceCar {
   speed: number;
 }
 
-const PIECES: { n: number; curve: number; name: string }[] = [
-  { n: 22, curve: 0, name: "起跑直道" },
-  { n: 18, curve: 3.6, name: "1号右弯" },
-  { n: 10, curve: 0, name: "短直道" },
-  { n: 18, curve: -2.8, name: "2号左弯" },
-  { n: 14, curve: 2.2, name: "3号右弯" },
-  { n: 16, curve: -4.8, name: "发卡左弯" },
-  { n: 24, curve: 0, name: "后直道" },
-  { n: 16, curve: 3.1, name: "5号右弯" },
-  { n: 14, curve: -2.4, name: "6号左弯" },
-  { n: 22, curve: 0, name: "终点直道" },
+const PIECES: { n: number; curve: number; name: string; turn: number }[] = [
+  { n: 192, curve: 0, name: "起跑直道", turn: 0 },
+  { n: 8, curve: 2.2, name: "1号右弯", turn: 1.165905 },
+  { n: 54, curve: 0, name: "出弯直道", turn: 0 },
+  { n: 17, curve: 4.4, name: "2号右发卡", turn: 2.38058 },
+  { n: 49, curve: 0, name: "连接直道", turn: 0 },
+  { n: 13, curve: -3.2, name: "3号左弯", turn: -1.851333 },
+  { n: 60, curve: 0, name: "上坡直道", turn: 0 },
+  { n: 14, curve: 3.2, name: "4号右弯", turn: 1.986861 },
+  { n: 37, curve: 0, name: "河谷直道", turn: 0 },
+  { n: 14, curve: -3.2, name: "5号左弯", turn: -1.969319 },
+  { n: 49, curve: 0, name: "大直道", turn: 0 },
+  { n: 14, curve: 3.2, name: "6号右弯", turn: 1.969319 },
+  { n: 37, curve: 0, name: "桥下直道", turn: 0 },
+  { n: 14, curve: -3.2, name: "7号左弯", turn: -1.969319 },
+  { n: 49, curve: 0, name: "林间直道", turn: 0 },
+  { n: 14, curve: 3.2, name: "8号右弯", turn: 1.969319 },
+  { n: 42, curve: 0, name: "海岸直道", turn: 0 },
+  { n: 9, curve: 3.2, name: "9号右弯", turn: 1.275355 },
+  { n: 73, curve: 0, name: "回正直道", turn: 0 },
+  { n: 8, curve: -2.2, name: "10号左弯", turn: -1.172274 },
+  { n: 40, curve: 0, name: "内场直道", turn: 0 },
+  { n: 9, curve: 3.2, name: "11号右弯", turn: 1.307802 },
+  { n: 45, curve: 0, name: "外场直道", turn: 0 },
+  { n: 6, curve: 2.2, name: "12号右快弯", turn: 0.726642 },
+  { n: 16, curve: 0, name: "收尾直道", turn: 0 },
+  { n: 6, curve: 1.6, name: "13号右快弯", turn: 0.463648 },
 ];
 
-export const RACE_SEGMENTS: RaceSegment[] = PIECES.flatMap((piece) =>
+const DRAWN: RaceSegment[] = PIECES.flatMap((piece) =>
   Array.from({ length: piece.n }, (_, k) => {
-    const edge = Math.min(k, piece.n - 1 - k, 7) / 7;
+    const edge = piece.curve === 0 ? 1 : Math.min(k, piece.n - 1 - k, 3) / 3;
     return {
       index: 0,
-      curve: piece.curve * (piece.curve === 0 ? 1 : edge),
+      curve: piece.curve * edge,
       name: piece.name,
+      turn: piece.turn / piece.n,
+      slow: false,
     };
   }),
 ).map((segment, index) => ({ ...segment, index }));
+
+export const RACE_SEGMENTS: RaceSegment[] = DRAWN.map((segment, index) => {
+  let slow = Math.abs(segment.curve) > 1.2;
+  for (let step = 1; step <= 18 && !slow; step += 1) {
+    if (Math.abs(DRAWN[(index + step) % DRAWN.length].curve) > 1.2) slow = true;
+  }
+  return { ...segment, slow };
+});
 
 export const TRACK_LENGTH = RACE_SEGMENTS.length * SEGMENT_LENGTH;
 
@@ -60,13 +90,47 @@ export function raceKmh(speed: number): number {
 /** How fast this part of the lap can be taken without leaving the asphalt. */
 export function raceCornerLimit(z: number): number {
   let sharp = 0;
-  for (let step = 2; step <= 12; step += 2) {
+  for (let step = 2; step <= 22; step += 4) {
     sharp = Math.max(sharp, Math.abs(raceSegment(z + step * SEGMENT_LENGTH).curve));
   }
-  if (sharp > 4) return 1280;
-  if (sharp > 2.4) return 1840;
-  if (sharp > 1.2) return 2480;
+  if (sharp > 3) return 780;
+  if (sharp > 2.4) return 980;
+  if (sharp > 1.2) return 1320;
   return MAX_SPEED;
+}
+
+/** Brake lights only while the driver is holding the brake and the car is still moving. */
+export function raceBraking(speed: number, _z = 0, pedal = false): boolean {
+  return pedal && speed > 40;
+}
+
+/** Top-down lap. Opposite straights match, so the line returns to the start. */
+export function trackClosure(): { x: number; y: number; turn: number } {
+  let x = 0;
+  let y = 0;
+  let heading = -Math.PI / 2;
+  let turn = 0;
+  for (const segment of RACE_SEGMENTS) {
+    x += Math.cos(heading);
+    y += Math.sin(heading);
+    heading += segment.turn;
+    turn += segment.turn;
+  }
+  return { x, y, turn };
+}
+
+export function trackOutline(): { x: number; y: number }[] {
+  const points: { x: number; y: number }[] = [];
+  let x = 0;
+  let y = 0;
+  let heading = -Math.PI / 2;
+  for (const segment of RACE_SEGMENTS) {
+    points.push({ x, y });
+    x += Math.cos(heading);
+    y += Math.sin(heading);
+    heading += segment.turn;
+  }
+  return points;
 }
 
 export function raceGear(kmh: number): number {
@@ -81,26 +145,31 @@ export function raceGear(kmh: number): number {
 
 export function stepPlayer(car: RaceCar, steer: number, throttle: "up" | "down" | "coast", dt: number, draft = 1): void {
   const curve = raceSegment(car.z).curve;
+  const excess = Math.max(0, car.speed - raceCornerLimit(car.z));
+  car.x -= curve * excess * 0.000032 * dt;
   car.x += steer * 1.05 * dt * (0.45 + car.speed / MAX_SPEED);
-  car.x -= curve * car.speed * RACE_DRIFT * dt;
   car.x = clamp(car.x, -1.8, 1.8);
   const off = Math.abs(car.x) > 1;
-  const drive = throttle === "up" ? MAX_SPEED * draft : throttle === "down" ? 180 : 1120;
-  const target = off ? 520 : drive;
-  const launch = 0.7 + (1 - car.speed / MAX_SPEED) * 1.3;
-  car.speed += (target - car.speed) * (off || throttle === "down" ? 2.6 : launch) * dt;
+  if (off) {
+    car.speed += (520 - car.speed) * 2.2 * dt;
+  } else if (throttle === "down") {
+    car.speed = Math.max(140, car.speed - 900 * dt);
+  } else if (throttle === "up") {
+    const target = MAX_SPEED * draft;
+    const launch = 0.7 + (1 - car.speed / MAX_SPEED) * 1.3;
+    car.speed += (target - car.speed) * launch * dt;
+  }
   car.z += car.speed * dt;
 }
 
-/** Rivals brake for corners, leave a lane to pass, and stay on the asphalt. */
+/** Rivals hold a steady pace, leave a lane to pass, and stay on the asphalt. */
 export function stepRival(car: RaceCar, skill: number, dt: number, draft = 1): void {
-  const limit = raceCornerLimit(car.z) * skill * draft;
-  car.speed += (limit - car.speed) * 1.6 * dt;
+  const limit = MAX_SPEED * skill * draft;
+  car.speed += (limit - car.speed) * 1.4 * dt;
   car.z += car.speed * dt;
-  const weave = Math.sin(car.z / 1600) * 0.16;
-  const aim = clamp(raceSegment(car.z).curve * 0.1 + weave, -0.6, 0.6);
+  const aim = Math.sin(car.z / 1600) * 0.12;
   car.x += (aim - car.x) * 2.2 * dt;
-  car.x = clamp(car.x, -0.75, 0.75);
+  car.x = clamp(car.x, -0.55, 0.55);
 }
 
 export function inDraft(car: RaceCar, others: RaceCar[]): boolean {

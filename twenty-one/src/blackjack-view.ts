@@ -1,3 +1,4 @@
+import { addChips, getChips, onChips, refill, spend, STAKE } from "./bank";
 import {
   freshRound,
   hit,
@@ -31,6 +32,7 @@ export function mountBlackjack(root: HTMLElement): () => void {
         </div>
         <button type="button" class="ghost tiny" data-back>返回乐园</button>
         <dl class="score">
+          <div><dt>筹码</dt><dd data-bank>${getChips()}</dd></div>
           <div><dt>你</dt><dd data-wins>0</dd></div>
           <div><dt>平</dt><dd data-pushes>0</dd></div>
           <div><dt>庄家</dt><dd data-losses>0</dd></div>
@@ -54,7 +56,7 @@ export function mountBlackjack(root: HTMLElement): () => void {
         <button type="button" class="ghost" data-stand>停牌 <kbd>S</kbd></button>
         <button type="button" class="primary" data-again hidden>再来一局 <kbd>回车</kbd></button>
       </div>
-      <p class="rule">比谁更接近 21，超过 21 这局判负。庄家不到 17 必须要牌，到 17 停牌。起手两张凑成 21 是黑杰克。</p>
+      <p class="rule">每局 ${STAKE} 点筹码。你赢 +${STAKE}，平局不输不赢，你输 -${STAKE}。比谁更接近 21，超过 21 这局判负。庄家不到 17 必须要牌。</p>
     </div>
   `;
 
@@ -69,12 +71,18 @@ export function mountBlackjack(root: HTMLElement): () => void {
   const elHit = root.querySelector<HTMLButtonElement>("[data-hit]")!;
   const elStand = root.querySelector<HTMLButtonElement>("[data-stand]")!;
   const elAgain = root.querySelector<HTMLButtonElement>("[data-again]")!;
+  const elBank = root.querySelector<HTMLElement>("[data-bank]")!;
+  const elActions = root.querySelector<HTMLElement>(".actions")!;
 
   let round: Round = freshRound();
   let wins = 0;
   let pushes = 0;
   let losses = 0;
   let scored = false;
+  let chipNote = "";
+  const stopChips = onChips(() => {
+    elBank.textContent = String(getChips());
+  });
 
   function cardFace(card: Card, fresh: boolean): string {
     const red = card.suit === "H" || card.suit === "D" ? " red" : "";
@@ -105,7 +113,7 @@ export function mountBlackjack(root: HTMLElement): () => void {
     elDealerTotal.textContent = playing ? `明牌 ${upcardTotal(round)}` : upcardTotal(round);
     renderCards(elPlayer, round.player, false);
     renderCards(elDealer, round.dealer, playing);
-    elVerdict.textContent = round.message;
+    elVerdict.textContent = chipNote && round.phase === "done" ? `${round.message}，${chipNote}` : round.message;
     elVerdict.dataset.outcome = round.outcome ?? "";
     elHit.hidden = !playing;
     elStand.hidden = !playing;
@@ -120,9 +128,46 @@ export function mountBlackjack(root: HTMLElement): () => void {
   function scoreRound() {
     if (round.phase !== "done" || scored) return;
     scored = true;
-    if (round.outcome === "player") wins += 1;
-    else if (round.outcome === "push") pushes += 1;
-    else if (round.outcome === "dealer") losses += 1;
+    let returned = 0;
+    if (round.outcome === "player") {
+      wins += 1;
+      returned = STAKE * 2;
+    } else if (round.outcome === "push") {
+      pushes += 1;
+      returned = STAKE;
+    } else if (round.outcome === "dealer") {
+      losses += 1;
+    }
+    if (returned > 0) addChips(returned);
+    chipNote = returned > STAKE ? `筹码 +${returned - STAKE}` : returned === STAKE ? "筹码不输不赢" : `筹码 -${STAKE}`;
+  }
+
+  function beginHand() {
+    chipNote = "";
+    if (!spend(STAKE)) {
+      elHit.hidden = true;
+      elStand.hidden = true;
+      elAgain.hidden = true;
+      elVerdict.textContent = `筹码不够 ${STAKE}。先领一笔新的娱乐筹码。`;
+      if (!elActions.querySelector("[data-refill]")) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "ghost";
+        button.dataset.refill = "1";
+        button.textContent = "再领 1000 筹码";
+        button.addEventListener("click", () => {
+          refill();
+          button.remove();
+          beginHand();
+        });
+        elActions.append(button);
+      }
+      return;
+    }
+    round = freshRound();
+    scored = false;
+    scoreRound();
+    paint();
   }
 
   function onHit() {
@@ -138,10 +183,7 @@ export function mountBlackjack(root: HTMLElement): () => void {
   }
 
   function onAgain() {
-    round = freshRound();
-    scored = false;
-    scoreRound();
-    paint();
+    beginHand();
   }
 
   function onKey(event: KeyboardEvent) {
@@ -166,7 +208,9 @@ export function mountBlackjack(root: HTMLElement): () => void {
     location.hash = "#/";
   });
   window.addEventListener("keydown", onKey);
-  scoreRound();
-  paint();
-  return () => window.removeEventListener("keydown", onKey);
+  beginHand();
+  return () => {
+    stopChips();
+    window.removeEventListener("keydown", onKey);
+  };
 }

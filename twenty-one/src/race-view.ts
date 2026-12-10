@@ -7,6 +7,7 @@ import {
   TRACK_LENGTH,
   inDraft,
   raceBump,
+  raceBraking,
   raceGapMeters,
   raceGear,
   raceKmh,
@@ -15,6 +16,7 @@ import {
   raceSegment,
   stepPlayer,
   stepRival,
+  trackOutline,
 } from "./games/race";
 import { mountShell, refillButton, settleStake } from "./shell";
 
@@ -23,7 +25,8 @@ const HEIGHT = 540;
 const ROAD_WIDTH = 1800;
 const CAMERA_HEIGHT = 780;
 const CAMERA_DEPTH = 0.84;
-const DRAW_DISTANCE = 90;
+const DRAW_DISTANCE = 110;
+const CURVE_LOOK = 9;
 
 interface Point {
   world: { x: number; y: number; z: number };
@@ -34,6 +37,7 @@ interface Segment {
   index: number;
   curve: number;
   name: string;
+  slow: boolean;
   p1: Point;
   p2: Point;
 }
@@ -47,18 +51,19 @@ interface Rival {
 }
 
 const FIELD: Rival[] = [
-  { z: 1400, x: 0.46, speed: 1600, skill: 0.72, color: "#f2c14e" },
-  { z: 2500, x: -0.4, speed: 1800, skill: 0.76, color: "#f4f6f8" },
-  { z: 3700, x: 0.16, speed: 1900, skill: 0.8, color: "#1f8a4c" },
-  { z: 5000, x: -0.24, speed: 2100, skill: 0.84, color: "#143a86" },
-  { z: 6400, x: 0.42, speed: 2200, skill: 0.87, color: "#e07a2f" },
-  { z: 7900, x: -0.08, speed: 2400, skill: 0.9, color: "#d7dde6" },
+  { z: 2200, x: 0.18, speed: 1600, skill: 0.72, color: "#f2c14e" },
+  { z: 4200, x: -0.18, speed: 1800, skill: 0.76, color: "#f4f6f8" },
+  { z: 6400, x: 0.1, speed: 1900, skill: 0.8, color: "#1f8a4c" },
+  { z: 8800, x: -0.14, speed: 2100, skill: 0.84, color: "#143a86" },
+  { z: 11200, x: 0.16, speed: 2200, skill: 0.87, color: "#e07a2f" },
+  { z: 13800, x: -0.08, speed: 2400, skill: 0.9, color: "#d7dde6" },
 ];
 
 const segments: Segment[] = RACE_SEGMENTS.map((segment) => ({
   index: segment.index,
   curve: segment.curve,
   name: segment.name,
+  slow: segment.slow,
   p1: {
     world: { x: 0, y: 0, z: segment.index * SEGMENT_LENGTH },
     screen: { x: 0, y: 0, w: 0 },
@@ -74,7 +79,7 @@ export function mountRace(root: HTMLElement): () => void {
     root,
     "赛车",
     "机台与竞猜",
-    "三圈。↑ 加速，↓ 刹车，← → 顺着弯走。贴前车借尾流，撞上会减速。先跑完三圈的是冠军。",
+    "这一圈有发卡和左右连续弯。弯道不会替你刹车。速度太快会慢慢离开中线，要减速就自己按住 ↓。",
     `入场 ${RACE_STAKE}。冠军再得 ${RACE_STAKE}，不是冠军扣掉这 ${RACE_STAKE}。只在这局里计算。`,
   );
   let frame = 0;
@@ -99,7 +104,7 @@ export function mountRace(root: HTMLElement): () => void {
     table.stage.innerHTML = `
       <div class="race-hero">
         <p class="race-kicker">GRAND PRIX</p>
-        <p>红灯熄灭再走。三圈，前面 6 辆要绕开。贴着车尾能更快。</p>
+        <p>红灯熄灭再走。速度太快会慢慢离开中线。要减速，自己按住 ↓。</p>
         <div class="race-stage">
           <canvas class="race-canvas" width="${WIDTH}" height="${HEIGHT}" aria-label="赛车"></canvas>
           <button type="button" class="primary race-start" data-start>START</button>
@@ -118,13 +123,13 @@ export function mountRace(root: HTMLElement): () => void {
     const canvas = table.stage.querySelector("canvas");
     if (canvas) {
       paint(canvas.getContext("2d"), {
-        z: 3900,
-        travel: 3900,
-        x: 0.34,
+        z: 80,
+        travel: 80,
+        x: 0,
         speed: 0,
-        steer: 0.4,
-        place: racePlace(3900, FIELD.map((car) => car.z)),
-        rivals: visibleCars(3900, FIELD.map((car) => ({ ...car, speed: 0 }))),
+        steer: 0,
+        place: racePlace(80, FIELD.map((car) => car.z)),
+        rivals: visibleCars(80, FIELD.map((car) => ({ ...car, speed: 0 }))),
         lights: -1,
         braking: false,
         draft: false,
@@ -194,7 +199,7 @@ export function mountRace(root: HTMLElement): () => void {
   function startRace(canvas: HTMLCanvasElement, done: (champion: boolean, kmh: number) => void) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const player = { z: 80, x: 0.28, speed: 0, steer: 0 };
+    const player = { z: 80, x: 0, speed: 0, steer: 0 };
     const rivals = FIELD.map((car) => ({ ...car, speed: 0 }));
     let gate = 3;
     let last = performance.now();
@@ -237,14 +242,15 @@ export function mountRace(root: HTMLElement): () => void {
         place,
         rivals: visibleCars(player.z, rivals),
         lights: gate,
-        braking: down || Math.abs(player.x) > 1,
+        braking: raceBraking(player.speed, player.z, down),
         draft: inDraft(player, rivals),
         lap,
         gap,
         markers: [{ z: player.z, color: "#e10600" }, ...rivals.map((car) => ({ z: car.z, color: car.color }))],
       });
       const light = gate > 2 ? "红灯 3" : gate > 1 ? "红灯 2" : gate > 0 ? "红灯 1" : gate > -0.45 ? "GO" : corner;
-      table.note.textContent = `${light} · 第 ${lap}/${RACE_LAPS} 圈 · 第 ${place}/${rivals.length + 1} 名 · ${gap} · ${Math.round(kmh)} km/h`;
+      const brake = gate <= 0 && raceBraking(player.speed, player.z, down) ? " · 刹车" : "";
+      table.note.textContent = `${light} · 第 ${lap}/${RACE_LAPS} 圈 · 第 ${place}/${rivals.length + 1} 名 · ${gap} · ${Math.round(kmh)} km/h${brake}`;
       const leader = Math.max(player.z, ...rivals.map((car) => car.z));
       if (leader >= TRACK_LENGTH * RACE_LAPS) {
         done(player.z >= leader - 1, kmh);
@@ -286,7 +292,7 @@ function visibleCars(cameraTravel: number, cars: Rival[]): Rival[] {
     let delta = car.z - cameraTravel;
     delta = ((delta % TRACK_LENGTH) + TRACK_LENGTH) % TRACK_LENGTH;
     if (delta > TRACK_LENGTH / 2) delta -= TRACK_LENGTH;
-    if (delta < 160 || delta > 8200) return [];
+    if (delta < 160 || delta > 16000) return [];
     return [{ ...car, z: cam + delta }];
   });
 }
@@ -317,7 +323,7 @@ function paint(ctx: CanvasRenderingContext2D | null, scene: Scene): void {
   const base = raceSegment(scene.z);
   const percent = (scene.z % SEGMENT_LENGTH) / SEGMENT_LENGTH;
   let x = 0;
-  let dx = -base.curve * percent;
+  let dx = -base.curve * CURVE_LOOK * percent;
   const sprites: { x: number; y: number; scale: number; side: number; kind: "tree" | "post" }[] = [];
 
   for (let n = 0; n < DRAW_DISTANCE; n += 1) {
@@ -329,29 +335,32 @@ function paint(ctx: CanvasRenderingContext2D | null, scene: Scene): void {
     const p1 = project(segment.p1.world.z + ahead, cameraX - x, scene.z);
     const p2 = project(segment.p2.world.z + ahead, cameraX - x - dx, scene.z);
     x += dx;
-    dx += segment.curve;
-    if (!p1 || !p2 || p2.y >= HEIGHT || p2.y >= p1.y) continue;
+    dx += segment.curve * CURVE_LOOK;
+    if (!p1 || !p2 || p2.y >= p1.y || (p1.y >= HEIGHT && p2.y >= HEIGHT)) continue;
     segment.p1.screen = p1;
     segment.p2.screen = p2;
     const fog = clamp((n - 28) / 50, 0, 1);
+    const curb = segment.slow ? (segment.index % 2 === 0 ? "#ffd8d4" : "#ff2d2d") : segment.index % 3 === 0 ? "#f2f2f2" : "#d6453c";
     grass(ctx, p1, p2, segment.index % 6 < 3 ? "#3c8c44" : "#4c9d52", fog);
-    band(ctx, p1, p2, 1.08, 1.28, fogColor(segment.index % 8 < 4 ? "#c6b48a" : "#b7a47c", fog));
-    band(ctx, p1, p2, 1, 1.08, fogColor(segment.index % 3 === 0 ? "#f2f2f2" : "#d6453c", fog));
-    band(ctx, p1, p2, 0, 1, fogColor(segment.index % 4 < 2 ? "#3c424b" : "#4a515b", fog));
-    if (segment.index >= segments.length - 4) checker(ctx, p1, p2);
+    band(ctx, p1, p2, 1.1, 1.28, fogColor(segment.index % 8 < 4 ? "#c6b48a" : "#b7a47c", fog));
+    band(ctx, p1, p2, -1.28, -1.1, fogColor(segment.index % 8 < 4 ? "#c6b48a" : "#b7a47c", fog));
+    band(ctx, p1, p2, 1, 1.1, fogColor(curb, fog));
+    band(ctx, p1, p2, -1.1, -1, fogColor(curb, fog));
+    band(ctx, p1, p2, -1, 1, fogColor(segment.index % 4 < 2 ? "#3c424b" : "#4a515b", fog));
+    if (segment.index < 6) checker(ctx, p1, p2);
     else {
       stripe(ctx, p1, p2, 0.98, fogColor("#f4f6f8", fog), 7);
       stripe(ctx, p1, p2, -0.98, fogColor("#f4f6f8", fog), 7);
       if (segment.index % 2 === 0) stripe(ctx, p1, p2, 0, fogColor("#f7f7f7", fog), 4);
     }
-    band(ctx, p1, p2, 1.3, 1.38, fogColor("#8d9298", fog));
-    band(ctx, p1, p2, -1.38, -1.3, fogColor("#8d9298", fog));
+    band(ctx, p1, p2, 1.32, 1.4, fogColor("#8d9298", fog));
+    band(ctx, p1, p2, -1.4, -1.32, fogColor("#8d9298", fog));
     const marker = p1.y < HEIGHT ? p1 : p2;
-    if (segment.index % 2 === 0) {
-      const side = segment.index % 4 === 0 ? 1 : -1;
-      sprites.push({ x: marker.x + marker.w * 1.16 * side, y: marker.y, scale: marker.w / 220, side, kind: "tree" });
+    if (segment.index % 3 === 0) {
+      sprites.push({ x: marker.x + marker.w * 1.55, y: marker.y, scale: marker.w / 240, side: 1, kind: "tree" });
+      sprites.push({ x: marker.x - marker.w * 1.55, y: marker.y, scale: marker.w / 240, side: -1, kind: "tree" });
     }
-    if (segment.index % 3 === 0) sprites.push({ x: marker.x - marker.w * 1.28, y: marker.y, scale: marker.w / 340, side: -1, kind: "post" });
+    if (segment.index % 5 === 0) sprites.push({ x: marker.x + marker.w * 1.46, y: marker.y, scale: marker.w / 340, side: 1, kind: "post" });
   }
 
   for (let i = sprites.length - 1; i >= 0; i -= 1) drawSprite(ctx, sprites[i]);
@@ -360,7 +369,10 @@ function paint(ctx: CanvasRenderingContext2D | null, scene: Scene): void {
     .map((car) => ({ car, point: carPoint(car) }))
     .filter((item): item is { car: Rival; point: { x: number; y: number; scale: number } } => item.point !== null)
     .sort((a, b) => a.point.scale - b.point.scale);
-  for (const item of cars) drawF1(ctx, item.point.x, item.point.y, item.point.scale, item.car.color, 0, false);
+  for (const item of cars) {
+    const slowing = raceBraking(item.car.speed, item.car.z);
+    drawF1(ctx, item.point.x, item.point.y, item.point.scale, item.car.color, 0, slowing);
+  }
   const nose = WIDTH / 2 + scene.steer * 26;
   const tail = HEIGHT * 0.84;
   if (Math.abs(scene.x) > 1) drawDust(ctx, nose, tail);
@@ -476,7 +488,7 @@ function carPoint(car: Rival): { x: number; y: number; scale: number } | null {
   const y = lerp(segment.p1.screen.y, segment.p2.screen.y, t);
   const w = lerp(segment.p1.screen.w, segment.p2.screen.w, t);
   if (y > HEIGHT * 0.74 || y < HEIGHT * 0.33) return null;
-  return { x, y, scale: clamp(w / 820, 0.1, 0.7) };
+  return { x, y, scale: clamp(w / 980, 0.08, 0.48) };
 }
 
 function drawDust(ctx: CanvasRenderingContext2D, x: number, y: number): void {
@@ -556,8 +568,23 @@ function drawF1(
   ctx.fillRect(67, 6, 6, 14);
   round(ctx, -70, 16, 140, 8, 2, "#141414");
   round(ctx, -64, 8, 128, 5, 1, "#2c2c2c");
-  ctx.fillStyle = braking ? "#ff3b3b" : "#9a1c1c";
-  ctx.fillRect(braking ? -12 : -7, 13, braking ? 24 : 14, braking ? 6 : 4);
+  ctx.fillStyle = braking ? "#ff2a1a" : "#6e1414";
+  ctx.beginPath();
+  ctx.arc(-46, 6, braking ? 11 : 5, 0, Math.PI * 2);
+  ctx.arc(46, 6, braking ? 11 : 5, 0, Math.PI * 2);
+  ctx.fill();
+  if (braking) {
+    ctx.fillStyle = "rgba(255, 48, 32, .5)";
+    ctx.beginPath();
+    ctx.arc(-46, 6, 20, 0, Math.PI * 2);
+    ctx.arc(46, 6, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#fff4c8";
+    ctx.beginPath();
+    ctx.arc(-46, 6, 5, 0, Math.PI * 2);
+    ctx.arc(46, 6, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -602,46 +629,50 @@ function drawHud(ctx: CanvasRenderingContext2D, scene: Scene): void {
   ctx.fillText("km/h", 0, 22);
   ctx.font = "700 13px sans-serif";
   ctx.fillText(`${raceGear(kmh)}`, 0, -28);
+  if (scene.braking && kmh > 40) {
+    ctx.fillStyle = "#ff5a5a";
+    ctx.font = "700 12px sans-serif";
+    ctx.fillText("刹车", 0, 40);
+  }
   ctx.restore();
 
   drawMap(ctx, scene.markers);
 }
 
 function drawMap(ctx: CanvasRenderingContext2D, markers: { z: number; color: string }[]): void {
-  const pts: { x: number; y: number }[] = [];
-  let x = 0;
-  let dx = 0;
-  for (const segment of segments) {
-    pts.push({ x, y: segment.index });
-    x += dx;
-    dx += segment.curve;
-  }
+  const pts = trackOutline();
   const minX = Math.min(...pts.map((p) => p.x));
   const maxX = Math.max(...pts.map((p) => p.x));
-  const minY = 0;
-  const maxY = segments.length;
+  const minY = Math.min(...pts.map((p) => p.y));
+  const maxY = Math.max(...pts.map((p) => p.y));
+  const spanX = maxX - minX || 1;
+  const spanY = maxY - minY || 1;
+  const fit = Math.min(100 / spanX, 68 / spanY);
+  const ox = 16 + (100 - spanX * fit) / 2;
+  const oy = 12 + (68 - spanY * fit) / 2;
+  const place = (p: { x: number; y: number }) => ({
+    x: ox + (p.x - minX) * fit,
+    y: oy + (p.y - minY) * fit,
+  });
   ctx.save();
   ctx.translate(18, HEIGHT - 108);
-  ctx.fillStyle = "rgba(8, 16, 28, .72)";
   round(ctx, 0, 0, 132, 92, 10, "rgba(8, 16, 28, .72)");
   ctx.beginPath();
   pts.forEach((p, index) => {
-    const px = 16 + ((p.x - minX) / (maxX - minX || 1)) * 100;
-    const py = 12 + ((p.y - minY) / (maxY - minY || 1)) * 68;
-    if (index === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
+    const at = place(p);
+    if (index === 0) ctx.moveTo(at.x, at.y);
+    else ctx.lineTo(at.x, at.y);
   });
+  ctx.closePath();
   ctx.strokeStyle = "#d7deea";
   ctx.lineWidth = 3;
   ctx.stroke();
   for (const marker of markers) {
     const at = raceSegment(marker.z).index;
-    const dot = pts[at];
-    const dx2 = 16 + ((dot.x - minX) / (maxX - minX || 1)) * 100;
-    const dy2 = 12 + (at / Math.max(1, segments.length - 1)) * 68;
+    const dot = place(pts[at] ?? pts[0]);
     ctx.fillStyle = marker.color;
     ctx.beginPath();
-    ctx.arc(dx2, dy2, marker.color === "#e10600" ? 4 : 2.5, 0, Math.PI * 2);
+    ctx.arc(dot.x, dot.y, marker.color === "#e10600" ? 4 : 2.5, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
