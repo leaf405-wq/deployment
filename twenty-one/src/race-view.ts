@@ -98,7 +98,7 @@ export function mountRace(root: HTMLElement): () => void {
     root,
     "赛车",
     "机台与竞猜",
-    "发车前选一条大奖赛赛道。车会沿车道走，左右只用来变道。要减速就按住 ↓。",
+    "发车前选一条大奖赛赛道。弯道里车贴着车道走，不会自己减速。要刹车就按住 ↓。",
     `入场 ${RACE_STAKE}。冠军再得 ${RACE_STAKE}，不是冠军扣掉这 ${RACE_STAKE}。只在这局里计算。`,
   );
   selectTrack(savedTrack());
@@ -129,7 +129,7 @@ export function mountRace(root: HTMLElement): () => void {
           ${RACE_TRACKS.map((track) => `<button type="button" class="ghost tiny${track.id === activeTrack().id ? " is-on" : ""}" data-track="${track.id}">${track.name}</button>`).join("")}
         </div>
         <p class="race-blurb">${activeTrack().blurb}</p>
-        <p>车沿车道走，左右用来变道。要减速，自己按住 ↓。</p>
+        <p>弯道里车贴着车道走，不会自己减速。要刹车，按住 ↓。</p>
         <div class="race-stage">
           <canvas class="race-canvas" width="${WIDTH}" height="${HEIGHT}" aria-label="赛车"></canvas>
           <button type="button" class="primary race-start" data-start>START</button>
@@ -272,6 +272,7 @@ export function mountRace(root: HTMLElement): () => void {
     if (!ctx) return;
     const player = { z: 80, x: 0, speed: 0, steer: 0 };
     const rivals = FIELD.map((car) => ({ ...car, speed: 0 }));
+    let gaze = 0;
     let gate = 3;
     let last = performance.now();
     const tick = (now: number) => {
@@ -305,10 +306,11 @@ export function mountRace(root: HTMLElement): () => void {
       const gap = gapMeters === null ? "领先" : `前车 ${Math.round(gapMeters)} m`;
       const lapLength = trackLength();
       const cam = ((player.z % lapLength) + lapLength) % lapLength;
+      gaze += (player.x - gaze) * Math.min(1, dt * 7);
       paint(ctx, {
         z: cam,
         travel: player.z,
-        x: player.x,
+        x: gaze,
         speed: player.speed,
         steer: player.steer,
         place,
@@ -394,9 +396,8 @@ function paint(ctx: CanvasRenderingContext2D | null, scene: Scene): void {
     segment.p2.screen.w = 0;
   }
   const base = raceSegment(scene.z);
-  const percent = (scene.z % SEGMENT_LENGTH) / SEGMENT_LENGTH;
-  let x = 0;
-  let dx = -base.curve * CURVE_LOOK * percent;
+  let roadX = 0;
+  let bend = 0;
   const sprites: { x: number; y: number; scale: number; side: number; kind: "tree" | "post" }[] = [];
 
   for (let n = 0; n < DRAW_DISTANCE; n += 1) {
@@ -405,10 +406,11 @@ function paint(ctx: CanvasRenderingContext2D | null, scene: Scene): void {
     const segment = segments[index];
     const ahead = looped ? trackLength() : 0;
     const cameraX = scene.x * ROAD_WIDTH;
-    const p1 = project(segment.p1.world.z + ahead, cameraX - x, scene.z);
-    const p2 = project(segment.p2.world.z + ahead, cameraX - x - dx, scene.z);
-    x += dx;
-    dx += segment.curve * CURVE_LOOK;
+    const p1 = project(segment.p1.world.z + ahead, cameraX - roadX, scene.z);
+    const ease = Math.min(1, n / 10);
+    bend += segment.curve * CURVE_LOOK * ease;
+    roadX += bend;
+    const p2 = project(segment.p2.world.z + ahead, cameraX - roadX, scene.z);
     if (!p1 || !p2 || p2.y >= p1.y || (p1.y >= HEIGHT && p2.y >= HEIGHT)) continue;
     segment.p1.screen = p1;
     segment.p2.screen = p2;

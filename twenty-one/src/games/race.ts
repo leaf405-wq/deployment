@@ -293,12 +293,9 @@ export function raceGear(kmh: number): number {
 }
 
 export function stepPlayer(car: RaceCar, steer: number, throttle: "up" | "down" | "coast", dt: number, draft = 1): void {
-  car.x += steer * 1.05 * dt * (0.45 + car.speed / MAX_SPEED);
+  car.x += steer * 0.72 * dt * (0.45 + car.speed / MAX_SPEED);
   car.x = clamp(car.x, -1.8, 1.8);
-  const off = Math.abs(car.x) > 1;
-  if (off) {
-    car.speed += (520 - car.speed) * 2.2 * dt;
-  } else if (throttle === "down") {
+  if (throttle === "down") {
     car.speed = Math.max(140, car.speed - 900 * dt);
   } else if (throttle === "up") {
     const target = MAX_SPEED * draft;
