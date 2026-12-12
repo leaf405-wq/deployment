@@ -98,7 +98,7 @@ export function mountRace(root: HTMLElement): () => void {
     root,
     "赛车",
     "机台与竞猜",
-    "发车前选一条大奖赛赛道。弯道里车贴着车道走，不会自己减速。要刹车就按住 ↓。",
+    "发车前选一条大奖赛赛道。弯道要自己用左右跟上，不打方向会驶出车道。要刹车就按住 ↓。",
     `入场 ${RACE_STAKE}。冠军再得 ${RACE_STAKE}，不是冠军扣掉这 ${RACE_STAKE}。只在这局里计算。`,
   );
   selectTrack(savedTrack());
@@ -129,7 +129,7 @@ export function mountRace(root: HTMLElement): () => void {
           ${RACE_TRACKS.map((track) => `<button type="button" class="ghost tiny${track.id === activeTrack().id ? " is-on" : ""}" data-track="${track.id}">${track.name}</button>`).join("")}
         </div>
         <p class="race-blurb">${activeTrack().blurb}</p>
-        <p>弯道里车贴着车道走，不会自己减速。要刹车，按住 ↓。</p>
+        <p>弯道要自己用左右跟上，不打方向会驶出车道。要刹车，按住 ↓。</p>
         <div class="race-stage">
           <canvas class="race-canvas" width="${WIDTH}" height="${HEIGHT}" aria-label="赛车"></canvas>
           <button type="button" class="primary race-start" data-start>START</button>
@@ -272,7 +272,6 @@ export function mountRace(root: HTMLElement): () => void {
     if (!ctx) return;
     const player = { z: 80, x: 0, speed: 0, steer: 0 };
     const rivals = FIELD.map((car) => ({ ...car, speed: 0 }));
-    let gaze = 0;
     let gate = 3;
     let last = performance.now();
     const tick = (now: number) => {
@@ -306,11 +305,10 @@ export function mountRace(root: HTMLElement): () => void {
       const gap = gapMeters === null ? "领先" : `前车 ${Math.round(gapMeters)} m`;
       const lapLength = trackLength();
       const cam = ((player.z % lapLength) + lapLength) % lapLength;
-      gaze += (player.x - gaze) * Math.min(1, dt * 7);
       paint(ctx, {
         z: cam,
         travel: player.z,
-        x: gaze,
+        x: player.x,
         speed: player.speed,
         steer: player.steer,
         place,
@@ -407,7 +405,7 @@ function paint(ctx: CanvasRenderingContext2D | null, scene: Scene): void {
     const ahead = looped ? trackLength() : 0;
     const cameraX = scene.x * ROAD_WIDTH;
     const p1 = project(segment.p1.world.z + ahead, cameraX - roadX, scene.z);
-    const ease = Math.min(1, n / 10);
+    const ease = Math.min(1, n / 4);
     bend += segment.curve * CURVE_LOOK * ease;
     roadX += bend;
     const p2 = project(segment.p2.world.z + ahead, cameraX - roadX, scene.z);

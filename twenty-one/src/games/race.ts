@@ -292,8 +292,20 @@ export function raceGear(kmh: number): number {
   return 7;
 }
 
+/** How hard the upcoming bend is pulling the car off line. Left and right have to answer it. */
+function roadBend(z: number): number {
+  let sum = 0;
+  for (let step = 0; step <= 18; step += 1) {
+    const fade = 1 - step / 22;
+    sum += raceSegment(z + step * SEGMENT_LENGTH).curve * fade;
+  }
+  return sum / 9;
+}
+
 export function stepPlayer(car: RaceCar, steer: number, throttle: "up" | "down" | "coast", dt: number, draft = 1): void {
-  car.x += steer * 0.72 * dt * (0.45 + car.speed / MAX_SPEED);
+  const pace = car.speed / MAX_SPEED;
+  const steerRate = 1.15 + pace * 0.55;
+  car.x += (steer * steerRate - roadBend(car.z) * pace) * dt;
   car.x = clamp(car.x, -1.8, 1.8);
   if (throttle === "down") {
     car.speed = Math.max(140, car.speed - 900 * dt);
