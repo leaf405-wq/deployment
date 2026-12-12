@@ -3,8 +3,9 @@ import {
   RACE_LAPS,
   RACE_SEGMENTS,
   RACE_STAKE,
+  RACE_TRACKS,
   SEGMENT_LENGTH,
-  TRACK_LENGTH,
+  activeTrack,
   inDraft,
   raceBump,
   raceBraking,
@@ -14,8 +15,10 @@ import {
   racePlace,
   raceReturn,
   raceSegment,
+  selectTrack,
   stepPlayer,
   stepRival,
+  trackLength,
   trackOutline,
 } from "./games/race";
 import { mountShell, refillButton, settleStake } from "./shell";
@@ -59,29 +62,47 @@ const FIELD: Rival[] = [
   { z: 13800, x: -0.08, speed: 2400, skill: 0.9, color: "#d7dde6" },
 ];
 
-const segments: Segment[] = RACE_SEGMENTS.map((segment) => ({
-  index: segment.index,
-  curve: segment.curve,
-  name: segment.name,
-  slow: segment.slow,
-  p1: {
-    world: { x: 0, y: 0, z: segment.index * SEGMENT_LENGTH },
-    screen: { x: 0, y: 0, w: 0 },
-  },
-  p2: {
-    world: { x: 0, y: 0, z: (segment.index + 1) * SEGMENT_LENGTH },
-    screen: { x: 0, y: 0, w: 0 },
-  },
-}));
+function meshOf(source: typeof RACE_SEGMENTS): Segment[] {
+  return source.map((segment) => ({
+    index: segment.index,
+    curve: segment.curve,
+    name: segment.name,
+    slow: segment.slow,
+    p1: {
+      world: { x: 0, y: 0, z: segment.index * SEGMENT_LENGTH },
+      screen: { x: 0, y: 0, w: 0 },
+    },
+    p2: {
+      world: { x: 0, y: 0, z: (segment.index + 1) * SEGMENT_LENGTH },
+      screen: { x: 0, y: 0, w: 0 },
+    },
+  }));
+}
+
+let segments = meshOf(RACE_SEGMENTS);
+
+function bindTrack(): void {
+  segments = meshOf(RACE_SEGMENTS);
+}
+
+function savedTrack(): string {
+  try {
+    return sessionStorage.getItem("paradise-track") || "monza";
+  } catch {
+    return "monza";
+  }
+}
 
 export function mountRace(root: HTMLElement): () => void {
   const table = mountShell(
     root,
     "赛车",
     "机台与竞猜",
-    "这一圈有发卡和左右连续弯。弯道不会替你刹车。速度太快会慢慢离开中线，要减速就自己按住 ↓。",
+    "发车前选一条大奖赛赛道。车会沿车道走，左右只用来变道。要减速就按住 ↓。",
     `入场 ${RACE_STAKE}。冠军再得 ${RACE_STAKE}，不是冠军扣掉这 ${RACE_STAKE}。只在这局里计算。`,
   );
+  selectTrack(savedTrack());
+  bindTrack();
   let frame = 0;
   let running = false;
   const keys = new Set<string>();
@@ -104,7 +125,11 @@ export function mountRace(root: HTMLElement): () => void {
     table.stage.innerHTML = `
       <div class="race-hero">
         <p class="race-kicker">GRAND PRIX</p>
-        <p>红灯熄灭再走。速度太快会慢慢离开中线。要减速，自己按住 ↓。</p>
+        <div class="race-tracks">
+          ${RACE_TRACKS.map((track) => `<button type="button" class="ghost tiny${track.id === activeTrack().id ? " is-on" : ""}" data-track="${track.id}">${track.name}</button>`).join("")}
+        </div>
+        <p class="race-blurb">${activeTrack().blurb}</p>
+        <p>车沿车道走，左右用来变道。要减速，自己按住 ↓。</p>
         <div class="race-stage">
           <canvas class="race-canvas" width="${WIDTH}" height="${HEIGHT}" aria-label="赛车"></canvas>
           <button type="button" class="primary race-start" data-start>START</button>
@@ -153,7 +178,51 @@ export function mountRace(root: HTMLElement): () => void {
   table.stage.addEventListener("pointerup", (event) => hold(event, false));
   table.stage.addEventListener("pointercancel", (event) => hold(event, false));
 
+  const chooseTrack = (id: string) => {
+    if (running) return;
+    selectTrack(id);
+    bindTrack();
+    try {
+      sessionStorage.setItem("paradise-track", activeTrack().id);
+    } catch {
+      /* the lap still changes for this visit */
+    }
+    table.stage.querySelectorAll<HTMLButtonElement>("[data-track]").forEach((button) => {
+      button.classList.toggle("is-on", button.dataset.track === activeTrack().id);
+    });
+    const blurb = table.stage.querySelector(".race-blurb");
+    if (blurb) blurb.textContent = activeTrack().blurb;
+    const canvas = table.stage.querySelector("canvas");
+    if (!canvas) return;
+    paint(canvas.getContext("2d"), {
+      z: 80,
+      travel: 80,
+      x: 0,
+      speed: 0,
+      steer: 0,
+      place: racePlace(80, FIELD.map((car) => car.z)),
+      rivals: visibleCars(80, FIELD.map((car) => ({ ...car, speed: 0 }))),
+      lights: -1,
+      braking: false,
+      draft: false,
+      lap: 1,
+      gap: "",
+      markers: FIELD.map((car) => ({ z: car.z, color: car.color })),
+    });
+  };
+
+  const lockTracks = (locked: boolean) => {
+    table.stage.querySelectorAll<HTMLButtonElement>("[data-track]").forEach((button) => {
+      button.disabled = locked;
+    });
+  };
+
   root.addEventListener("click", (event) => {
+    const picked = (event.target as HTMLElement).closest<HTMLElement>("[data-track]");
+    if (picked?.dataset.track) {
+      chooseTrack(picked.dataset.track);
+      return;
+    }
     const target = (event.target as HTMLElement).closest<HTMLElement>("[data-start]");
     if (!target || running) return;
     if (getChips() < RACE_STAKE) {
@@ -163,12 +232,14 @@ export function mountRace(root: HTMLElement): () => void {
     }
     if (!spend(RACE_STAKE)) return;
     running = true;
+    lockTracks(true);
     table.stage.querySelector(".race-start")?.remove();
     table.actions.innerHTML = "";
     const canvas = table.stage.querySelector<HTMLCanvasElement>("canvas");
     if (!canvas) return;
     startRace(canvas, (champion, speed) => {
       running = false;
+      lockTracks(false);
       keys.clear();
       settleStake(
         table.note,
@@ -226,13 +297,14 @@ export function mountRace(root: HTMLElement): () => void {
       }
       const place = racePlace(player.z, rivals.map((car) => car.z));
       const kmh = raceKmh(player.speed);
-      const lap = Math.min(RACE_LAPS, Math.floor(player.z / TRACK_LENGTH) + 1);
+      const lap = Math.min(RACE_LAPS, Math.floor(player.z / trackLength()) + 1);
       const here = raceSegment(player.z).name;
       const next = raceSegment(player.z + SEGMENT_LENGTH * 6).name;
       const corner = here === next ? here : `${here} · 前方${next}`;
       const gapMeters = raceGapMeters(player.z, rivals.map((car) => car.z));
       const gap = gapMeters === null ? "领先" : `前车 ${Math.round(gapMeters)} m`;
-      const cam = ((player.z % TRACK_LENGTH) + TRACK_LENGTH) % TRACK_LENGTH;
+      const lapLength = trackLength();
+      const cam = ((player.z % lapLength) + lapLength) % lapLength;
       paint(ctx, {
         z: cam,
         travel: player.z,
@@ -252,7 +324,7 @@ export function mountRace(root: HTMLElement): () => void {
       const brake = gate <= 0 && raceBraking(player.speed, player.z, down) ? " · 刹车" : "";
       table.note.textContent = `${light} · 第 ${lap}/${RACE_LAPS} 圈 · 第 ${place}/${rivals.length + 1} 名 · ${gap} · ${Math.round(kmh)} km/h${brake}`;
       const leader = Math.max(player.z, ...rivals.map((car) => car.z));
-      if (leader >= TRACK_LENGTH * RACE_LAPS) {
+      if (leader >= trackLength() * RACE_LAPS) {
         done(player.z >= leader - 1, kmh);
         return;
       }
@@ -287,11 +359,12 @@ interface Scene {
 }
 
 function visibleCars(cameraTravel: number, cars: Rival[]): Rival[] {
-  const cam = ((cameraTravel % TRACK_LENGTH) + TRACK_LENGTH) % TRACK_LENGTH;
+  const lapLength = trackLength();
+  const cam = ((cameraTravel % lapLength) + lapLength) % lapLength;
   return cars.flatMap((car) => {
     let delta = car.z - cameraTravel;
-    delta = ((delta % TRACK_LENGTH) + TRACK_LENGTH) % TRACK_LENGTH;
-    if (delta > TRACK_LENGTH / 2) delta -= TRACK_LENGTH;
+    delta = ((delta % lapLength) + lapLength) % lapLength;
+    if (delta > lapLength / 2) delta -= lapLength;
     if (delta < 160 || delta > 16000) return [];
     return [{ ...car, z: cam + delta }];
   });
@@ -330,7 +403,7 @@ function paint(ctx: CanvasRenderingContext2D | null, scene: Scene): void {
     const index = (base.index + n) % segments.length;
     const looped = base.index + n >= segments.length;
     const segment = segments[index];
-    const ahead = looped ? TRACK_LENGTH : 0;
+    const ahead = looped ? trackLength() : 0;
     const cameraX = scene.x * ROAD_WIDTH;
     const p1 = project(segment.p1.world.z + ahead, cameraX - x, scene.z);
     const p2 = project(segment.p2.world.z + ahead, cameraX - x - dx, scene.z);

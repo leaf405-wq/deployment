@@ -8,10 +8,12 @@ import { drawLotteryReveal, lotteryHits, lotteryReturn } from "./games/lottery.t
 import {
   MAX_SPEED,
   RACE_SEGMENTS,
+  RACE_TRACKS,
   SEGMENT_LENGTH,
   TRACK_LENGTH,
   raceBraking,
   raceKmh,
+  selectTrack,
   trackClosure,
   raceBump,
   raceGapMeters,
@@ -199,6 +201,7 @@ assert.equal(raceGapMeters(900, [100, 400]), null);
   assert.ok(Math.abs(back.x - front.x) > 0.2, "the cars are pushed apart");
 }
 assert.ok(raceKmh(MAX_SPEED) > 300 && raceKmh(MAX_SPEED) < 330);
+selectTrack("monza");
 {
   const hairpin = RACE_SEGMENTS.find((segment) => Math.abs(segment.curve) >= 4);
   assert.ok(hairpin, "the lap has a hairpin");
@@ -206,9 +209,21 @@ assert.ok(raceKmh(MAX_SPEED) > 300 && raceKmh(MAX_SPEED) < 330);
   assert.equal(raceBraking(MAX_SPEED, hairpin.index * SEGMENT_LENGTH, true), true);
 }
 {
-  const loop = trackClosure();
-  assert.ok(Math.hypot(loop.x, loop.y) < 1.5, "the lap returns to the start");
-  assert.ok(Math.abs(loop.turn - Math.PI * 2) < 0.001, "the lap turns a full circle");
+  assert.equal(RACE_TRACKS.length, 5);
+  for (const track of RACE_TRACKS) {
+    selectTrack(track.id);
+    const loop = trackClosure();
+    assert.ok(Math.hypot(loop.x, loop.y) < 1.5, `${track.name} returns to the start`);
+    const spin = Math.atan2(Math.sin(loop.turn), Math.cos(loop.turn));
+    assert.ok(Math.abs(spin) < 0.05, `${track.name} finishes pointing along the start`);
+  }
+  selectTrack("monza");
+  const monza = trackClosure();
+  assert.ok(Math.abs(Math.abs(monza.turn) - Math.PI * 2) < 0.05, "Monza turns a full circle");
+  const monzaLength = TRACK_LENGTH;
+  selectTrack("monaco");
+  assert.notEqual(TRACK_LENGTH, monzaLength);
+  selectTrack("monza");
 }
 assert.equal(raceBraking(MAX_SPEED, 0), false);
 
@@ -232,7 +247,7 @@ assert.equal(raceBraking(MAX_SPEED, 0), false);
   const sliding: RaceCar = { z: hairpin.index * SEGMENT_LENGTH, x: 0, speed: MAX_SPEED };
   for (let step = 0; step < 10; step += 1) stepPlayer(sliding, 0, "coast", 0.05);
   assert.equal(sliding.speed, MAX_SPEED, "a fast corner does not brake");
-  assert.ok(Math.abs(sliding.x) > 0.08 && Math.abs(sliding.x) < 0.45, "too much speed eases off the center line");
+  assert.ok(Math.abs(sliding.x) < 0.02, "a fast corner stays on the lane unless you steer");
   const planted: RaceCar = { z: hairpin.index * SEGMENT_LENGTH, x: 0, speed: 500 };
   for (let step = 0; step < 10; step += 1) stepPlayer(planted, 0, "coast", 0.05);
   assert.ok(Math.abs(planted.x) < 0.02, "a slow corner stays on the center line");

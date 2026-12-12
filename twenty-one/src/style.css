@@ -486,6 +486,9 @@ input {
 .climb-status, .climb-log, .climb-counts { text-align: center; }
 
 .race-hero { text-align: center; }
+.race-tracks { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 8px auto 4px; }
+.race-tracks button.is-on { background: linear-gradient(180deg, #f6e7c4, #c9964a); color: #2a1a10; box-shadow: none; }
+.race-blurb { margin: 4px 0 8px; }
 .race-kicker { letter-spacing: 0.28em; color: var(--brass); }
 .race-stage { position: relative; width: min(960px, 100%); margin: 0 auto; }
 .race-canvas { width: 100%; height: auto; border-radius: 16px; background: #102033; display: block; }
