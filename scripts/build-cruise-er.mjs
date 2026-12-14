@@ -84,7 +84,7 @@ function documentFor(lang) {
       const gap = lower.y - (upper.y + boxHeight(upper));
       if (a.x === b.x && gap > 6 && gap < 100) {
         const x = upper.x + 18;
-        return `<path d="M ${x} ${upper.y + boxHeight(upper)} L ${x} ${lower.y}" fill="none" stroke="#8d9aa6" stroke-width="1.1"/>`;
+        return `<path d="M ${x} ${upper.y + boxHeight(upper)} L ${x} ${lower.y}" fill="none" stroke="#7eb6d9" stroke-width="1.1"/>`;
       }
       const left = a.x <= b.x ? a : b;
       const right = a.x <= b.x ? b : a;
@@ -97,11 +97,11 @@ function documentFor(lang) {
       const startGutter = gutterX(leftCol);
       const endGutter = gutterX(rightCol - 1);
       if (leftCol + 1 === rightCol) {
-        return `<path d="M ${x1} ${y1} L ${startGutter} ${y1} L ${startGutter} ${y2} L ${x2} ${y2}" fill="none" stroke="#8d9aa6" stroke-width="1.1"/>`;
+        return `<path d="M ${x1} ${y1} L ${startGutter} ${y1} L ${startGutter} ${y2} L ${x2} ${y2}" fill="none" stroke="#7eb6d9" stroke-width="1.1"/>`;
       }
       const y = 688 + lane * 5;
       lane += 1;
-      return `<path d="M ${x1} ${y1} L ${startGutter} ${y1} L ${startGutter} ${y} L ${endGutter} ${y} L ${endGutter} ${y2} L ${x2} ${y2}" fill="none" stroke="#8d9aa6" stroke-width="1.1"/>`;
+      return `<path d="M ${x1} ${y1} L ${startGutter} ${y1} L ${startGutter} ${y} L ${endGutter} ${y} L ${endGutter} ${y2} L ${x2} ${y2}" fill="none" stroke="#7eb6d9" stroke-width="1.1"/>`;
     })
     .join("");
   const rects = boxes
@@ -113,29 +113,29 @@ function documentFor(lang) {
           const y = box.y + 40 + index * 16;
           const deco = kind === "pk" ? ' text-decoration="underline"' : "";
           const suffix = kind === "fk" ? "*" : "";
-          const fill = kind === "pk" ? "#1a3348" : "#3d4a57";
+          const fill = kind === "pk" ? "#081f4c" : "#304659";
           return `<text x="${box.x + 12}" y="${y}" fill="${fill}" font-size="11"${deco}>${name}${suffix}</text>`;
         })
         .join("");
       return `<g>
-        <rect x="${box.x}" y="${box.y}" width="236" height="${h}" fill="#fbf9f4" stroke="#1a3348" stroke-width="1.25"/>
-        <rect x="${box.x}" y="${box.y}" width="236" height="24" fill="#1a3348"/>
-        <text x="${box.x + 12}" y="${box.y + 16}" fill="#fbf9f4" font-size="12">${title}</text>
+        <rect x="${box.x}" y="${box.y}" width="236" height="${h}" fill="#ffffff" stroke="#46b1ff" stroke-width="1.25"/>
+        <rect x="${box.x}" y="${box.y}" width="236" height="24" fill="#46b1ff"/>
+        <text x="${box.x + 12}" y="${box.y + 16}" fill="#ffffff" font-size="12">${title}</text>
         ${fields}
       </g>`;
     })
     .join("");
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1122" height="794" viewBox="0 0 1122 794" role="img">
-  <rect width="1122" height="794" fill="#f3efe6"/>
-  <rect x="18" y="18" width="1086" height="758" fill="none" stroke="#1a3348" stroke-width="1.5"/>
-  <text x="36" y="48" fill="#1a3348" font-size="20" font-family="Palatino, Songti SC, serif">${text.title}</text>
-  ${text.sub.map((line, index) => `<text x="36" y="${68 + index * 16}" fill="#3d4a57" font-size="11" font-family="Segoe UI, PingFang SC, sans-serif">${line}</text>`).join("")}
+  <rect width="1122" height="794" fill="#eef7ff"/>
+  <rect x="18" y="18" width="1086" height="758" fill="none" stroke="#46b1ff" stroke-width="1.5"/>
+  <text x="36" y="48" fill="#081f4c" font-size="20" font-family="PingFang SC, Microsoft YaHei, Segoe UI, sans-serif">${text.title}</text>
+  ${text.sub.map((line, index) => `<text x="36" y="${68 + index * 16}" fill="#8f9db3" font-size="11" font-family="Segoe UI, PingFang SC, sans-serif">${line}</text>`).join("")}
   <g font-family="Segoe UI, PingFang SC, sans-serif">
     ${lines}
     ${rects}
   </g>
-  <text x="36" y="758" fill="#3d4a57" font-size="11" font-family="Segoe UI, PingFang SC, sans-serif">${text.pk} · ${text.fk}</text>
+  <text x="36" y="758" fill="#8f9db3" font-size="11" font-family="Segoe UI, PingFang SC, sans-serif">${text.pk} · ${text.fk}</text>
 </svg>
 `;
 }

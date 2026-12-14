@@ -136,7 +136,7 @@ export function erSvg(schema) {
         const upper = from.y < to.y ? from : to;
         const lower = from.y < to.y ? to : from;
         const x = upper.x + 12;
-        return `<path d="M ${x} ${upper.y + upper.h} L ${x} ${lower.y}" fill="none" stroke="#8d9aa6" stroke-width="1.2"/>`;
+        return `<path d="M ${x} ${upper.y + upper.h} L ${x} ${lower.y}" fill="none" stroke="#7eb6d9" stroke-width="1.2"/>`;
       }
       const colIndex = Math.max(0, from.node.columns.indexOf(edge.column));
       const y1 = from.y + 36 + colIndex * 16;
@@ -148,9 +148,9 @@ export function erSvg(schema) {
         const gutter = left.x + boxW + gap / 2;
         const startX = from.x < to.x ? left.x + boxW : right.x;
         const endX = from.x < to.x ? right.x : left.x + boxW;
-        return `<path d="M ${startX} ${y1} L ${gutter} ${y1} L ${gutter} ${y2} L ${endX} ${y2}" fill="none" stroke="#8d9aa6" stroke-width="1.2"/>`;
+        return `<path d="M ${startX} ${y1} L ${gutter} ${y1} L ${gutter} ${y2} L ${endX} ${y2}" fill="none" stroke="#7eb6d9" stroke-width="1.2"/>`;
       }
-      return `<path d="M ${from.x} ${from.y + from.h / 2} L ${from.x - 8} ${from.y + from.h / 2} L ${from.x - 8} ${height - 14} L ${to.x - 8} ${height - 14} L ${to.x - 8} ${to.y + to.h / 2} L ${to.x} ${to.y + to.h / 2}" fill="none" stroke="#8d9aa6" stroke-width="1.2"/>`;
+      return `<path d="M ${from.x} ${from.y + from.h / 2} L ${from.x - 8} ${from.y + from.h / 2} L ${from.x - 8} ${height - 14} L ${to.x - 8} ${height - 14} L ${to.x - 8} ${to.y + to.h / 2} L ${to.x} ${to.y + to.h / 2}" fill="none" stroke="#7eb6d9" stroke-width="1.2"/>`;
     })
     .join("");
   const rects = placed
@@ -160,13 +160,13 @@ export function erSvg(schema) {
           const kind = column === node.pk ? "pk" : column.endsWith("_id") ? "fk" : "";
           const deco = kind === "pk" ? ' text-decoration="underline"' : "";
           const mark = kind === "fk" ? "*" : "";
-          return `<text x="${x + 10}" y="${y + 38 + index * 16}" fill="${kind === "pk" ? "#1a3348" : "#3d4a57"}" font-size="11"${deco}>${xml(column)}${mark}</text>`;
+          return `<text x="${x + 10}" y="${y + 38 + index * 16}" fill="${kind === "pk" ? "#081f4c" : "#304659"}" font-size="11"${deco}>${xml(column)}${mark}</text>`;
         })
         .join("");
       return `<g>
-        <rect x="${x}" y="${y}" width="${boxW}" height="${h}" fill="#fbf9f4" stroke="#1a3348"/>
-        <rect x="${x}" y="${y}" width="${boxW}" height="22" fill="#1a3348"/>
-        <text x="${x + 10}" y="${y + 15}" fill="#fbf9f4" font-size="12">${xml(node.name)} · ${node.rowCount}</text>
+        <rect x="${x}" y="${y}" width="${boxW}" height="${h}" fill="#ffffff" stroke="#46b1ff"/>
+        <rect x="${x}" y="${y}" width="${boxW}" height="22" fill="#46b1ff"/>
+        <text x="${x + 10}" y="${y + 15}" fill="#ffffff" font-size="12">${xml(node.name)} · ${node.rowCount}</text>
         ${fields}
       </g>`;
     })
