@@ -10,6 +10,8 @@ const state = {
   gloss: "",
   loading: false,
   error: "",
+  explain: "off",
+  explainData: null,
 };
 
 const main = document.querySelector("#main");
@@ -443,6 +445,19 @@ function diagramBlock() {
   `;
 }
 
+function explainPanel() {
+  const ui = text();
+  if (state.explain === "loading") return `<div class="explain"><p>${esc(ui.explainLoading)}</p></div>`;
+  if (state.explain === "error") return `<div class="explain"><p class="error">${esc(ui.explainError)}</p></div>`;
+  if (state.explain !== "on" || !state.explainData) return "";
+  const block = state.explainData[state.module]?.[state.lang];
+  if (!block) return "";
+  const steps = block.steps
+    .map((step) => `<li><h3>${esc(step.h)}</h3>${step.p.split("\n\n").map((para) => `<p>${rich(para)}</p>`).join("")}</li>`)
+    .join("");
+  return `<article class="explain"><p>${rich(block.lead)}</p><ol>${steps}</ol></article>`;
+}
+
 function folderBlock() {
   const ui = text();
   const options = MODULES.map(
@@ -451,9 +466,15 @@ function folderBlock() {
   const terms = Object.keys(GLOSSARY)
     .map((id) => `<button type="button" class="term" data-term="${id}">${esc(GLOSSARY[id][state.lang][0])}</button>`)
     .join("");
+  const explainLabel = state.explain === "loading" ? ui.explaining : state.explain === "on" ? ui.explainHide : ui.explain;
   return `
     <section>
       <label class="folder">${esc(ui.folder)} <select id="module">${options}</select></label>
+      <div class="explain-row">
+        <button type="button" id="explain" aria-expanded="${state.explain === "on" ? "true" : "false"}" ${state.explain === "loading" ? "disabled" : ""}>${esc(explainLabel)}</button>
+        <p class="meta">${esc(ui.explainDek)}</p>
+      </div>
+      ${explainPanel()}
       <div class="module">${moduleBody()}</div>
       <h2>${esc(ui.terms)}</h2>
       <p class="meta">${esc(ui.termsDek)}</p>
@@ -464,6 +485,7 @@ function folderBlock() {
 
 function render() {
   const ui = text();
+  const scrollY = window.scrollY;
   document.documentElement.lang = state.lang === "en" ? "en" : "zh-CN";
   document.title = state.lang === "en" ? "Adora cruises · data warehouse" : "爱达邮轮 · 数据仓库";
   document.querySelector("#path").textContent = ui.path;
@@ -474,6 +496,7 @@ function render() {
   });
   main.innerHTML = `<p class="note">${esc(ui.note)}</p>${importBlock()}${diagramBlock()}${folderBlock()}`;
   renderGloss();
+  window.scrollTo(0, scrollY);
 }
 
 function renderGloss() {
@@ -543,6 +566,31 @@ document.body.addEventListener("click", (event) => {
   if (event.target.id === "gloss-close") {
     state.gloss = "";
     renderGloss();
+    return;
+  }
+  if (event.target.id === "explain") {
+    if (state.explain === "on") {
+      state.explain = "off";
+      render();
+      return;
+    }
+    if (state.explainData) {
+      state.explain = "on";
+      render();
+      return;
+    }
+    state.explain = "loading";
+    render();
+    import("./explain.js")
+      .then((mod) => {
+        state.explainData = mod.EXPLAIN;
+        state.explain = "on";
+        render();
+      })
+      .catch(() => {
+        state.explain = "error";
+        render();
+      });
     return;
   }
   if (event.target.id === "example") {
