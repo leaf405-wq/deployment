@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img">
+<rect width="1920" height="1080" fill="#F4F6F8"/>
+<style>text { font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "WenQuanYi Micro Hei", sans-serif; }</style>
+<rect x="0" y="0" width="1920" height="6" rx="0" fill="#C8A15A"/>
+<text x="40" y="28.0" fill="#5C6B7A" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">VIKING DATA PLATFORM   ·   后台  ·  只做数据清洗</text>
+<text x="1880" y="28.0" fill="#5C6B7A" font-size="13" text-anchor="end" dominant-baseline="middle">01  /  03</text>
+<text x="40" y="62.0" fill="#0A2240" font-size="30" text-anchor="start" dominant-baseline="middle" font-weight="700">OneID 后台名单：先合成一个人，再写三类标签</text>
+<text x="40" y="99" fill="#5C6B7A" font-size="15" text-anchor="start" dominant-baseline="auto">这一页不给坐席看。电话、UnionID、企微外部 ID、护照、设备收成一个 VikingID。标签只有个人/身份、运营、营销 Lead。8 个叶在下一页。</text>
+<rect x="40" y="132" width="456" height="896" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="512" y="132" width="980" height="896" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="1508" y="132" width="372" height="896" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<text x="56" y="161.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">清洗四步</text>
+<rect x="56" y="186" width="424" height="118" rx="6" fill="#F4F6F8"/>
+<rect x="56" y="186" width="4" height="118" rx="0" fill="#0A2240"/>
+<text x="72" y="210.0" fill="#C8A15A" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">1</text>
+<text x="104" y="210.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">认人</text>
+<text x="72" y="244" fill="#0A2240" font-size="14" text-anchor="start"><tspan x="72" dy="0">手机、UnionID、企微外部 ID、护照、设备，</tspan><tspan x="72" dy="18">收成一个 VikingID。表是 dim_vikingid_mapping。</tspan></text>
+<rect x="56" y="316" width="424" height="118" rx="6" fill="#F4F6F8"/>
+<rect x="56" y="316" width="4" height="118" rx="0" fill="#0A2240"/>
+<text x="72" y="340.0" fill="#C8A15A" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">2</text>
+<text x="104" y="340.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">冲突</text>
+<text x="72" y="374" fill="#0A2240" font-size="14" text-anchor="start"><tspan x="72" dy="0">两个 VikingID 抢同一个手机：留更早的那条，</tspan><tspan x="72" dy="18">另一条并入。不留两个主人。</tspan></text>
+<rect x="56" y="446" width="424" height="118" rx="6" fill="#F4F6F8"/>
+<rect x="56" y="446" width="4" height="118" rx="0" fill="#0A2240"/>
+<text x="72" y="470.0" fill="#C8A15A" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">3</text>
+<text x="104" y="470.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">挂起</text>
+<text x="72" y="504" fill="#0A2240" font-size="14" text-anchor="start"><tspan x="72" dy="0">只有设备号，没有手机也没有护照：先挂起。</tspan><tspan x="72" dy="18">不因为一台设备新建第二个人。</tspan></text>
+<rect x="56" y="576" width="424" height="118" rx="6" fill="#F4F6F8"/>
+<rect x="56" y="576" width="4" height="118" rx="0" fill="#0A2240"/>
+<text x="72" y="600.0" fill="#C8A15A" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">4</text>
+<text x="104" y="600.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">每天重刷</text>
+<text x="72" y="634" fill="#0A2240" font-size="14" text-anchor="start"><tspan x="72" dy="0">全量合并。冲突没写完的行，模型不读。</tspan><tspan x="72" dy="18">不在这一页做梯度提升。</tspan></text>
+<text x="56" y="727" fill="#5C6B7A" font-size="13" text-anchor="start" dominant-baseline="auto">使用：数据组每天跑这一页。营销不打开它。</text>
+<text x="528" y="161.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">后台列表  ·  一行一个来源键</text>
+<text x="1470" y="161.0" fill="#5C6B7A" font-size="13" text-anchor="end" dominant-baseline="middle">已掩码</text>
+<rect x="528" y="184" width="948" height="34" rx="0" fill="#0A2240"/>
+<text x="536" y="201.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">来源</text>
+<text x="624" y="201.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">原值</text>
+<text x="792" y="201.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">VikingID</text>
+<text x="910" y="201.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">冲突</text>
+<text x="1110" y="201.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">清洗</text>
+<text x="1278" y="201.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">三类标签</text>
+<text x="1408" y="201.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">阶段</text>
+<rect x="528" y="218" width="948" height="92" rx="0" fill="#FFFFFF"/>
+<line x1="528" y1="310" x2="1476" y2="310" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="528" y="218" width="4" height="92" rx="0" fill="#0A2240"/>
+<text x="536" y="264.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">手机</text>
+<text x="624" y="264.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">138****6210</text>
+<text x="792" y="264.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-10482</text>
+<text x="910" y="264.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">无</text>
+<text x="1110" y="264.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">直接并入</text>
+<text x="1278" y="264.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">营销 Lead</text>
+<text x="1408" y="264.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S4</text>
+<rect x="528" y="310" width="948" height="92" rx="0" fill="#F7F9FB"/>
+<line x1="528" y1="402" x2="1476" y2="402" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="528" y="310" width="4" height="92" rx="0" fill="#0A2240"/>
+<text x="536" y="356.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">UnionID</text>
+<text x="624" y="356.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">oAb***9k</text>
+<text x="792" y="356.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-10482</text>
+<text x="910" y="356.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">与手机同一人</text>
+<text x="1110" y="356.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">并入，不新建</text>
+<text x="1278" y="356.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">营销 Lead</text>
+<text x="1408" y="356.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S4</text>
+<rect x="528" y="402" width="948" height="92" rx="0" fill="#FFFFFF"/>
+<line x1="528" y1="494" x2="1476" y2="494" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="528" y="402" width="4" height="92" rx="0" fill="#1B3A5C"/>
+<text x="536" y="448.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">护照</text>
+<text x="624" y="448.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">E****8821</text>
+<text x="792" y="448.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-07730</text>
+<text x="910" y="448.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">对上已有家庭</text>
+<text x="1110" y="448.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">归入原 ID</text>
+<text x="1278" y="448.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">个人 / 身份</text>
+<text x="1408" y="448.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S1</text>
+<rect x="528" y="494" width="948" height="92" rx="0" fill="#F7F9FB"/>
+<line x1="528" y1="586" x2="1476" y2="586" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="528" y="494" width="4" height="92" rx="0" fill="#0A2240"/>
+<text x="536" y="540.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">企微</text>
+<text x="624" y="540.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">wm***31</text>
+<text x="792" y="540.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-22811</text>
+<text x="910" y="540.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">无护照</text>
+<text x="1110" y="540.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">先挂在手机上</text>
+<text x="1278" y="540.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">营销 Lead</text>
+<text x="1408" y="540.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S2</text>
+<rect x="528" y="586" width="948" height="92" rx="0" fill="#FFFFFF"/>
+<line x1="528" y1="678" x2="1476" y2="678" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="528" y="586" width="4" height="92" rx="0" fill="#37587C"/>
+<text x="536" y="632.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">设备</text>
+<text x="624" y="632.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">d8***c2</text>
+<text x="792" y="632.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-19004</text>
+<text x="910" y="632.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">同一人三台设备</text>
+<text x="1110" y="632.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">只留最近一台</text>
+<text x="1278" y="632.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">运营</text>
+<text x="1408" y="632.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S6</text>
+<rect x="528" y="678" width="948" height="92" rx="0" fill="#FBF4F2"/>
+<line x1="528" y1="770" x2="1476" y2="770" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="528" y="678" width="4" height="92" rx="0" fill="#8C3A32"/>
+<text x="536" y="724.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">手机</text>
+<text x="624" y="724.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">186****0933</text>
+<text x="792" y="724.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">—</text>
+<text x="910" y="724.0" fill="#8C3A32" font-size="14" text-anchor="start" dominant-baseline="middle">两个 ID 在抢</text>
+<text x="1110" y="724.0" fill="#8C3A32" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">挂起，不进模型</text>
+<text x="1278" y="724.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">—</text>
+<text x="1408" y="724.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">—</text>
+<rect x="528" y="770" width="948" height="92" rx="0" fill="#FFFFFF"/>
+<line x1="528" y1="862" x2="1476" y2="862" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="528" y="770" width="4" height="92" rx="0" fill="#0A2240"/>
+<text x="536" y="816.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">企微</text>
+<text x="624" y="816.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">wm***08</text>
+<text x="792" y="816.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-44190</text>
+<text x="910" y="816.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">取消后仍同一人</text>
+<text x="1110" y="816.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">不另开新人</text>
+<text x="1278" y="816.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">营销 Lead</text>
+<text x="1408" y="816.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S7</text>
+<text x="1524" y="161.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">三类标签写在行上</text>
+<rect x="1524" y="188" width="340" height="118" rx="6" fill="#F4F6F8"/>
+<rect x="1524" y="188" width="4" height="118" rx="0" fill="#0A2240"/>
+<text x="1540" y="212.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">营销 Lead</text>
+<text x="1540" y="244" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="auto">还在获客到报价，或沉默，或取消后要挽回。</text>
+<rect x="1524" y="320" width="340" height="118" rx="6" fill="#F4F6F8"/>
+<rect x="1524" y="320" width="4" height="118" rx="0" fill="#1B3A5C"/>
+<text x="1540" y="344.0" fill="#1B3A5C" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">个人 / 身份</text>
+<text x="1540" y="376" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="auto">已经能对上历史客人或家庭。不新建档。</text>
+<rect x="1524" y="452" width="340" height="118" rx="6" fill="#F4F6F8"/>
+<rect x="1524" y="452" width="4" height="118" rx="0" fill="#37587C"/>
+<text x="1540" y="476.0" fill="#37587C" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">运营</text>
+<text x="1540" y="508" fill="#0A2240" font-size="14" text-anchor="start"><tspan x="1540" dy="0">已订、在付、在走、在投诉。</tspan><tspan x="1540" dy="18">交给履约，不交给拉新。</tspan></text>
+<rect x="1524" y="592" width="340" height="250" rx="6" fill="#0A2240"/>
+<text x="1540" y="618.0" fill="#C8A15A" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">模型怎么用这一页</text>
+<text x="1540" y="652" fill="#FFFFFF" font-size="14" text-anchor="start"><tspan x="1540" dy="0">训练行 = 状态为已合并的一行。</tspan><tspan x="1540" dy="18"></tspan><tspan x="1540" dy="18">特征先只有：身份键齐不齐、</tspan><tspan x="1540" dy="18">三类标签、当前阶段。</tspan><tspan x="1540" dy="18"></tspan><tspan x="1540" dy="18">挂起行不进样本。</tspan><tspan x="1540" dy="18">8 个叶不在这里算。</tspan></text>
+<text x="40" y="1057.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">示例值已掩码。身份字段来自用例里的 dim_vikingid_mapping：电话、UnionID、企微外部 ID、设备，护照用于按证件找人。每天全量合并。</text>
+</svg>

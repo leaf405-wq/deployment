@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img">
+<rect width="1920" height="1080" fill="#F4F6F8"/>
+<style>text { font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "WenQuanYi Micro Hei", sans-serif; }</style>
+<rect x="0" y="0" width="1920" height="6" rx="0" fill="#C8A15A"/>
+<text x="40" y="28.0" fill="#5C6B7A" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">VIKING DATA PLATFORM   ·   NCR / AI   ·   闭合</text>
+<text x="1880" y="28.0" fill="#5C6B7A" font-size="13" text-anchor="end" dominant-baseline="middle">03  /  03</text>
+<text x="40" y="62.0" fill="#0A2240" font-size="30" text-anchor="start" dominant-baseline="middle" font-weight="700">30 / 60 / 90 / 180 天的转化和退化，交回五个部门</text>
+<text x="40" y="99" fill="#5C6B7A" font-size="15" text-anchor="start" dominant-baseline="auto">XGBoost、贝叶斯、分类聚类、回归各算一份。S1 的 tenure 是新开始的转化。退化是停住或失去接触。因子分析看原因，回归看 NCR。</text>
+<rect x="40.0" y="128" width="451.0" height="58" rx="6" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="40.0" y="128" width="4" height="58" rx="0" fill="#1B3A5C"/>
+<text x="56.0" y="142.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">XGBoost</text>
+<text x="56.0" y="167.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">窗口内会不会进入下一阶段</text>
+<rect x="503.0" y="128" width="451.0" height="58" rx="6" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="503.0" y="128" width="4" height="58" rx="0" fill="#2A4C70"/>
+<text x="519.0" y="142.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">贝叶斯</text>
+<text x="519.0" y="167.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">下一通打了，回应概率更新多少</text>
+<rect x="966.0" y="128" width="451.0" height="58" rx="6" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="966.0" y="128" width="4" height="58" rx="0" fill="#37587C"/>
+<text x="982.0" y="142.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">分类聚类</text>
+<text x="982.0" y="167.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">人落在 8 叶里的哪一个</text>
+<rect x="1429.0" y="128" width="451.0" height="58" rx="6" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="1429.0" y="128" width="4" height="58" rx="0" fill="#4E6F90"/>
+<text x="1445.0" y="142.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">回归</text>
+<text x="1445.0" y="167.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">这位客人的 NCR 由什么组成</text>
+<text x="40" y="212.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">S1 示例  ·  tenure，新开始的转化</text>
+<text x="1460" y="212.0" fill="#5C6B7A" font-size="13" text-anchor="end" dominant-baseline="middle">进入 S1 的同一批人。人数固定，便于看时间拉开后的比例。</text>
+<rect x="40" y="230" width="920" height="32" rx="0" fill="#0A2240"/>
+<text x="48" y="246.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">窗口</text>
+<text x="158" y="246.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">转化到 S2 及以后</text>
+<text x="358" y="246.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">样本人数</text>
+<text x="498" y="246.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">因子分析里最大的一项</text>
+<rect x="40" y="262" width="920" height="52" rx="0" fill="#FFFFFF"/>
+<line x1="40" y1="314" x2="960" y2="314" stroke="#D5DDE6" stroke-width="1"/>
+<text x="48" y="288.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle">30 天</text>
+<text x="158" y="288.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">18%</text>
+<text x="358" y="288.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle">420</text>
+<text x="498" y="288.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle">首响是否在 10 分钟内</text>
+<rect x="40" y="314" width="920" height="52" rx="0" fill="#F7F9FB"/>
+<line x1="40" y1="366" x2="960" y2="366" stroke="#D5DDE6" stroke-width="1"/>
+<text x="48" y="340.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle">60 天</text>
+<text x="158" y="340.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">27%</text>
+<text x="358" y="340.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle">420</text>
+<text x="498" y="340.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle">是否仍由第一次接通的坐席跟</text>
+<rect x="40" y="366" width="920" height="52" rx="0" fill="#FFFFFF"/>
+<line x1="40" y1="418" x2="960" y2="418" stroke="#D5DDE6" stroke-width="1"/>
+<text x="48" y="392.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle">90 天</text>
+<text x="158" y="392.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">31%</text>
+<text x="358" y="392.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle">420</text>
+<text x="498" y="392.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle">报价有没有发出</text>
+<text x="980" y="212.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">退化  ·  停住或失去接触</text>
+<text x="1880" y="212.0" fill="#5C6B7A" font-size="13" text-anchor="end" dominant-baseline="middle">同一批人里，到点仍停在进入时的阶段。</text>
+<rect x="980" y="230" width="900" height="32" rx="0" fill="#1B3A5C"/>
+<text x="988" y="246.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">窗口</text>
+<text x="1108" y="246.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">退化率</text>
+<text x="1248" y="246.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">这一窗在说什么</text>
+<rect x="980" y="262" width="900" height="52" rx="0" fill="#FFFFFF"/>
+<line x1="980" y1="314" x2="1880" y2="314" stroke="#D5DDE6" stroke-width="1"/>
+<text x="988" y="288.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle">30 天</text>
+<text x="1108" y="288.0" fill="#8C3A32" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">22%</text>
+<text x="1248" y="288.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle">进入后再无有效接触</text>
+<rect x="980" y="314" width="900" height="52" rx="0" fill="#F7F9FB"/>
+<line x1="980" y1="366" x2="1880" y2="366" stroke="#D5DDE6" stroke-width="1"/>
+<text x="988" y="340.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle">60 天</text>
+<text x="1108" y="340.0" fill="#8C3A32" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">35%</text>
+<text x="1248" y="340.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle">没有报价，也没有第二次通话</text>
+<rect x="980" y="366" width="900" height="52" rx="0" fill="#FFFFFF"/>
+<line x1="980" y1="418" x2="1880" y2="418" stroke="#D5DDE6" stroke-width="1"/>
+<text x="988" y="392.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle">90 天</text>
+<text x="1108" y="392.0" fill="#8C3A32" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">41%</text>
+<text x="1248" y="392.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle">仍停在 S1</text>
+<rect x="980" y="418" width="900" height="52" rx="0" fill="#FBF4F2"/>
+<line x1="980" y1="470" x2="1880" y2="470" stroke="#D5DDE6" stroke-width="1"/>
+<text x="988" y="444.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle">180 天</text>
+<text x="1108" y="444.0" fill="#8C3A32" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">48%</text>
+<text x="1248" y="444.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle">半年来阶段没有向前</text>
+<text x="40" y="504.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">五个部门各拿自己的结果。样本是上面这批人，不是另一套客人。</text>
+<rect x="40.0" y="526" width="358.4" height="176" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="40.0" y="526" width="358.4" height="4" rx="0" fill="#C8A15A"/>
+<text x="54.0" y="554.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">市场部</text>
+<text x="54.0" y="588" fill="#0A2240" font-size="14" text-anchor="start"><tspan x="54.0" dy="0">S1 的 30/60/90 转化，按渠道拆开。</tspan><tspan x="54.0" dy="18">预算同时看每位线索带来的收入。</tspan></text>
+<rect x="410.4" y="526" width="358.4" height="176" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="410.4" y="526" width="358.4" height="4" rx="0" fill="#C8A15A"/>
+<text x="424.4" y="554.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">财务部</text>
+<text x="424.4" y="588" fill="#0A2240" font-size="14" text-anchor="start"><tspan x="424.4" dy="0">回归解释 rep_ncr_by_pax。</tspan><tspan x="424.4" dy="18">高 NCR 且尾款未付，单独列出，不写成已实现。</tspan></text>
+<rect x="780.8" y="526" width="358.4" height="176" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="780.8" y="526" width="358.4" height="4" rx="0" fill="#C8A15A"/>
+<text x="794.8" y="554.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">运营部</text>
+<text x="794.8" y="588" fill="#0A2240" font-size="14" text-anchor="start"><tspan x="794.8" dy="0">S5、S6 的 30 天和 60 天退化：</tspan><tspan x="794.8" dy="18">尾款、护照页、投诉。</tspan></text>
+<rect x="1151.1999999999998" y="526" width="358.4" height="176" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="1151.1999999999998" y="526" width="358.4" height="4" rx="0" fill="#C8A15A"/>
+<text x="1165.1999999999998" y="554.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">营销部</text>
+<text x="1165.1999999999998" y="588" fill="#0A2240" font-size="14" text-anchor="start"><tspan x="1165.1999999999998" dy="0">客户集写回第 2 页的警示：</tspan><tspan x="1165.1999999999998" dy="18">今日必打、沉默、取消挽回。</tspan></text>
+<rect x="1521.6" y="526" width="358.4" height="176" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="1521.6" y="526" width="358.4" height="4" rx="0" fill="#C8A15A"/>
+<text x="1535.6" y="554.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">技术部</text>
+<text x="1535.6" y="588" fill="#0A2240" font-size="14" text-anchor="start"><tspan x="1535.6" dy="0">特征、训练和验证怎么切、模型版本。</tspan><tspan x="1535.6" dy="18">挂起和冲突退回第 1 页重洗。</tspan></text>
+<rect x="40" y="720" width="1840" height="308" rx="8" fill="#0A2240"/>
+<text x="64" y="748.0" fill="#C8A15A" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">闭合</text>
+<text x="64" y="775.0" fill="#FFFFFF" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">部门的结果写回名单，下一轮样本用写回后的人重算。</text>
+<text x="64" y="828.0" fill="#C8A15A" font-size="18" text-anchor="start" dominant-baseline="middle" font-weight="700">1</text>
+<text x="100" y="821.0" fill="#FFFFFF" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">清洗</text>
+<text x="100" y="847.0" fill="#C5D4E4" font-size="13" text-anchor="start" dominant-baseline="middle">已合并的一行</text>
+<text x="384.0" y="830.0" fill="#C8A15A" font-size="18" text-anchor="middle" dominant-baseline="middle">→</text>
+<text x="424" y="828.0" fill="#C8A15A" font-size="18" text-anchor="start" dominant-baseline="middle" font-weight="700">2</text>
+<text x="460" y="821.0" fill="#FFFFFF" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">8 叶</text>
+<text x="460" y="847.0" fill="#C5D4E4" font-size="13" text-anchor="start" dominant-baseline="middle">CRM 上的警示</text>
+<text x="744.0" y="830.0" fill="#C8A15A" font-size="18" text-anchor="middle" dominant-baseline="middle">→</text>
+<text x="784" y="828.0" fill="#C8A15A" font-size="18" text-anchor="start" dominant-baseline="middle" font-weight="700">3</text>
+<text x="820" y="821.0" fill="#FFFFFF" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">样本</text>
+<text x="820" y="847.0" fill="#C5D4E4" font-size="13" text-anchor="start" dominant-baseline="middle">30 到 180 天</text>
+<text x="1104.0" y="830.0" fill="#C8A15A" font-size="18" text-anchor="middle" dominant-baseline="middle">→</text>
+<text x="1144" y="828.0" fill="#C8A15A" font-size="18" text-anchor="start" dominant-baseline="middle" font-weight="700">4</text>
+<text x="1180" y="821.0" fill="#FFFFFF" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">五部门</text>
+<text x="1180" y="847.0" fill="#C5D4E4" font-size="13" text-anchor="start" dominant-baseline="middle">各自的模型结果</text>
+<text x="1464.0" y="830.0" fill="#C8A15A" font-size="18" text-anchor="middle" dominant-baseline="middle">→</text>
+<text x="1504" y="828.0" fill="#C8A15A" font-size="18" text-anchor="start" dominant-baseline="middle" font-weight="700">5</text>
+<text x="1540" y="821.0" fill="#FFFFFF" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">回写</text>
+<text x="1540" y="847.0" fill="#C5D4E4" font-size="13" text-anchor="start" dominant-baseline="middle">标签、警示、名单</text>
+<text x="64" y="882" fill="#D5DDE6" font-size="14" text-anchor="start" dominant-baseline="auto">回归的样本行是：NCR、阶段、停留天数、渠道、舱。口径用报表层已有的 rep_ncr_by_pax，不另起一个 NCR。图中的 18%、420 人是示例，不是这套平台已经跑出来的生产数。</text>
+<rect x="64.0" y="908" width="581.3333333333334" height="96" rx="6" fill="#12304F"/>
+<rect x="64.0" y="908" width="581.3333333333334" height="3" rx="0" fill="#C8A15A"/>
+<text x="80.0" y="933.0" fill="#C8A15A" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">写回第 1 页</text>
+<text x="80.0" y="964" fill="#FFFFFF" font-size="14" text-anchor="start" dominant-baseline="auto">三类标签和阶段写回已合并的行。挂起行仍不进样本。</text>
+<rect x="661.3333333333334" y="908" width="581.3333333333334" height="96" rx="6" fill="#12304F"/>
+<rect x="661.3333333333334" y="908" width="581.3333333333334" height="3" rx="0" fill="#C8A15A"/>
+<text x="677.3333333333334" y="933.0" fill="#C8A15A" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">写回第 2 页</text>
+<text x="677.3333333333334" y="964" fill="#FFFFFF" font-size="14" text-anchor="start" dominant-baseline="auto">营销部的客户集变成警示：今日必打、沉默、取消挽回。</text>
+<rect x="1258.6666666666667" y="908" width="581.3333333333334" height="96" rx="6" fill="#12304F"/>
+<rect x="1258.6666666666667" y="908" width="581.3333333333334" height="3" rx="0" fill="#C8A15A"/>
+<text x="1274.6666666666667" y="933.0" fill="#C8A15A" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">退回重洗</text>
+<text x="1274.6666666666667" y="964" fill="#FFFFFF" font-size="14" text-anchor="start" dominant-baseline="auto">技术部标出的冲突和挂起，第二天回到第 1 页再并一次。</text>
+<text x="40" y="1057.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">使用：每月用新的 30/60/90/180 窗口重算。营销部的客户集回到第 2 页。技术部把洗不干净的行退回第 1 页。</text>
+</svg>

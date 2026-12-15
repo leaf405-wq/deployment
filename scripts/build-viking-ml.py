@@ -31,7 +31,7 @@ MUTED = "5C6B7A"
 LINE = "D5DDE6"
 PAPER = "F4F6F8"
 WHITE = "FFFFFF"
-GOLD = "C6A15B"
+GOLD = "C8A15A"
 ALERT = "8C3A32"
 AMBER = "8A5A12"
 WASH = "E7EEF5"
@@ -178,305 +178,304 @@ def chrome(slide, kicker, title, subtitle, page):
     slide.text(subtitle, 40, 84, 1840, 44, 15, MUTED, valign="top")
 
 
-def stage_bar(slide, y=136, h=78):
-    slide.text("SEVEN SALES STAGES  ·  11 TOUCHPOINTS  ·  78 TOUCHPOINT EVENTS (53 DEVELOPED)", 40, y - 22, 1600, 18, 12, MUTED, bold=True)
+def stage_bar(slide, y=128, h=72):
+    slide.text("SEVEN SALES STAGES   ·   11 TOUCHPOINTS   ·   78 TOUCHPOINT EVENTS (53 DEVELOPED)", 40, y - 20, 1700, 16, 12, MUTED, bold=True)
     gap = 8
-    x0 = 40
     bw = (W - 80 - gap * 6) / 7
     for i, (code, name, fill) in enumerate(STAGES):
-        x = x0 + i * (bw + gap)
+        x = 40 + i * (bw + gap)
         slide.rect(x, y, bw, h, fill)
-        slide.text(code, x + 12, y + 8, bw - 20, 28, 18, WHITE, bold=True, valign="middle")
-        label = name.replace(" & ", " &\n") if "&" in name or i == 6 else name
-        if i == 6:
-            label = "Cancellation\n& churn"
-        slide.text(label, x + 12, y + 36, bw - 20, 36, 12, WHITE, valign="middle")
+        slide.text(code, x + 14, y + 8, bw - 24, 24, 16, GOLD, bold=True)
+        label = "Cancellation\n& churn" if i == 6 else name.replace(" & ", " &\n")
+        slide.text(label, x + 14, y + 34, bw - 24, 32, 12, WHITE)
 
 
 def footer(slide, note):
-    slide.text(note, 40, 1044, 1840, 24, 12, MUTED, valign="middle")
-
-
-def card_title(slide, x, y, w, title):
-    slide.text(title, x, y, w, 26, 16, INK, bold=True, valign="middle")
+    slide.text(note, 40, 1046, 1840, 22, 12, MUTED)
 
 
 def slide_one():
-    s = Slide("01-oneid-crm.svg")
+    s = Slide("01-oneid-clean.svg")
     chrome(
         s,
-        "VIKING DATA PLATFORM  ·  ONEID",
-        "一个人一个 VikingID，梯度提升分成 8 类，再交给营销打电话",
-        "电话、UnionID、企微外部 ID、护照、设备，每天合并成一个 VikingID。梯度提升用阶段、沉默天数、是否复购家庭、尾款、行前材料，把这个人分进 8 个叶。叶会随每天重算移动。叶再归到三类标签：个人/身份、运营、营销 Lead。",
+        "VIKING DATA PLATFORM   ·   后台  ·  只做数据清洗",
+        "OneID 后台名单：先合成一个人，再写三类标签",
+        "这一页不给坐席看。电话、UnionID、企微外部 ID、护照、设备收成一个 VikingID。标签只有个人/身份、运营、营销 Lead。8 个叶在下一页。",
         "01  /  03",
     )
-    stage_bar(s)
-    # columns
-    y, h = 232, 796
-    s.rect(40, y, 392, h, WHITE, LINE, 1, 8)
-    s.rect(448, y, 1064, h, WHITE, LINE, 1, 8)
-    s.rect(1528, y, 352, h, WHITE, LINE, 1, 8)
+    y, bh = 132, 896
+    s.rect(40, y, 456, bh, WHITE, LINE, 1, 8)
+    s.rect(512, y, 980, bh, WHITE, LINE, 1, 8)
+    s.rect(1508, y, 372, bh, WHITE, LINE, 1, 8)
 
-    s.text("梯度提升 · 8 个动态叶", 56, y + 12, 360, 26, 16, INK, bold=True)
-    s.text("多棵浅树一起投票。下面是今天的叶，不是写死的名单。", 56, y + 40, 360, 36, 13, MUTED, valign="top")
-
-    groups = [
-        ("个人 / 身份", "0A2240", [("1", "复购家庭", "同一家庭编号至少两人，且有过出航"), ("2", "首航客人", "第一次进入旅程，还没有家庭同行")]),
-        ("运营", "1B3A5C", [("3", "履约在途", "已付款，出发前材料或行中服务"), ("4", "付款风险", "已订舱，订金或尾款未齐"), ("5", "服务异常", "投诉、未接、满意度低")]),
-        ("营销 Lead", "37587C", [("6", "高意向", "报价已看、窗口内可能成交"), ("7", "沉默超过 30 天", "空窗，不等于丢失"), ("8", "取消挽回", "S7，舱位已释放")]),
+    s.text("清洗四步", 56, y + 16, 420, 26, 16, INK, bold=True)
+    steps = [
+        ("1", "认人", "手机、UnionID、企微外部 ID、护照、设备，\n收成一个 VikingID。表是 dim_vikingid_mapping。"),
+        ("2", "冲突", "两个 VikingID 抢同一个手机：留更早的那条，\n另一条并入。不留两个主人。"),
+        ("3", "挂起", "只有设备号，没有手机也没有护照：先挂起。\n不因为一台设备新建第二个人。"),
+        ("4", "每天重刷", "全量合并。冲突没写完的行，模型不读。\n不在这一页做梯度提升。"),
     ]
-    gy = y + 84
-    for name, color, leaves in groups:
-        s.rect(56, gy, 8, 22, color)
-        s.text(name, 72, gy, 300, 22, 14, color, bold=True)
-        gy += 28
-        for num, leaf, desc in leaves:
-            s.rect(56, gy, 344, 46, WASH, rx=4)
-            s.rect(56, gy, 4, 46, color)
-            s.text(num, 70, gy, 22, 46, 14, color, bold=True)
-            s.text(leaf, 96, gy + 4, 290, 20, 14, INK, bold=True, valign="middle")
-            s.text(desc, 96, gy + 22, 290, 20, 12, MUTED, valign="middle")
-            gy += 52
-        gy += 6
+    sy = y + 54
+    for num, title, body in steps:
+        s.rect(56, sy, 424, 118, PAPER, rx=6)
+        s.rect(56, sy, 4, 118, INK)
+        s.text(num, 72, sy + 12, 28, 24, 16, GOLD, bold=True)
+        s.text(title, 104, sy + 12, 360, 24, 16, INK, bold=True)
+        s.text(body, 72, sy + 44, 392, 62, 14, INK, valign="top")
+        sy += 130
+    s.text("使用：数据组每天跑这一页。营销不打开它。", 56, sy + 8, 424, 44, 13, MUTED, valign="top")
 
-    s.text("今天要打的人", 464, y + 12, 400, 26, 16, INK, bold=True)
-    s.text("警示写在这一行上。坐席按行联系，不按平均数。", 860, y + 14, 630, 22, 13, MUTED, align="right")
-
-    cols = [150, 168, 150, 210, 270, 84]
-    headers = ["VikingID", "阶段", "标签", "最近接触", "警示", "坐席"]
-    tx, ty = 464, y + 48
-    s.rect(tx, ty, sum(cols), 36, INK)
+    s.text("后台列表  ·  一行一个来源键", 528, y + 16, 620, 26, 16, INK, bold=True)
+    s.text("已掩码", 1280, y + 18, 190, 22, 13, MUTED, align="right")
+    cols = [88, 168, 118, 200, 168, 130, 76]
+    headers = ["来源", "原值", "VikingID", "冲突", "清洗", "三类标签", "阶段"]
+    tx, ty = 528, y + 52
+    tw = sum(cols)
+    s.rect(tx, ty, tw, 34, INK)
     x = tx
     for header, w in zip(headers, cols):
-        s.text(header, x + 8, ty, w - 12, 36, 13, WHITE, bold=True)
+        s.text(header, x + 8, ty, w - 10, 34, 13, WHITE, bold=True)
         x += w
     rows = [
-        ("V-10482", "S4  Quotation", "6  高意向", "报价已读  2 天", "报价 48 小时后失效", "坐席 12", ALERT),
-        ("V-22811", "S2  Engagement", "7  沉默 30 天", "未接  31 天", "空窗超过 30 天", "坐席 07", ALERT),
-        ("V-08873", "S5  Booking", "4  付款风险", "订金已付", "尾款未付", "坐席 03", AMBER),
-        ("V-44190", "S7  Churn", "8  取消挽回", "取消  12 天", "舱位已释放", "坐席 12", ALERT),
-        ("V-19004", "S6  Fulfilment", "3  履约在途", "9 天后出发", "护照页未回传", "坐席 03", AMBER),
-        ("V-05521", "S3  Qualification", "2  首航客人", "昨天完成资格", "还没有报价", "坐席 07", "1B3A5C"),
-        ("V-07730", "S1  Lead", "1  复购家庭", "今天网站留资", "老客人问新航线", "坐席 15", "0A2240"),
+        ("手机", "138****6210", "V-10482", "无", "直接并入", "营销 Lead", "S4", "0A2240"),
+        ("UnionID", "oAb***9k", "V-10482", "与手机同一人", "并入，不新建", "营销 Lead", "S4", "0A2240"),
+        ("护照", "E****8821", "V-07730", "对上已有家庭", "归入原 ID", "个人 / 身份", "S1", "1B3A5C"),
+        ("企微", "wm***31", "V-22811", "无护照", "先挂在手机上", "营销 Lead", "S2", "0A2240"),
+        ("设备", "d8***c2", "V-19004", "同一人三台设备", "只留最近一台", "运营", "S6", "37587C"),
+        ("手机", "186****0933", "—", "两个 ID 在抢", "挂起，不进模型", "—", "—", ALERT),
+        ("企微", "wm***08", "V-44190", "取消后仍同一人", "不另开新人", "营销 Lead", "S7", "0A2240"),
     ]
-    rh = 78
+    rh = 92
     for i, row in enumerate(rows):
-        ry = ty + 36 + i * rh
-        fill = "FBF8F4" if row[5] == "坐席 12" and i == 0 else (WHITE if i % 2 == 0 else "F7F9FB")
-        if row[6] == ALERT:
-            fill = "FBF4F2"
-        elif row[6] == AMBER:
-            fill = "FBF7EF"
-        s.rect(tx, ry, sum(cols), rh, fill)
-        s.line(tx, ry + rh, tx + sum(cols), ry + rh, LINE, 1)
-        s.rect(tx, ry, 4, rh, row[6])
+        ry = ty + 34 + i * rh
+        fill = "FBF4F2" if row[7] == ALERT else (WHITE if i % 2 == 0 else "F7F9FB")
+        s.rect(tx, ry, tw, rh, fill)
+        s.line(tx, ry + rh, tx + tw, ry + rh, LINE, 1)
+        s.rect(tx, ry, 4, rh, row[7])
         x = tx
-        for j, (cell, w) in enumerate(zip(row[:6], cols)):
-            weight = j in (0, 4)
-            color = row[6] if j == 4 else INK
-            s.text(cell, x + 8, ry, w - 12, rh, 14 if j != 4 else 14, color, bold=weight)
+        for cell, w in zip(row[:7], cols):
+            color = ALERT if row[7] == ALERT and cell in ("挂起，不进模型", "两个 ID 在抢") else INK
+            s.text(cell, x + 8, ry, w - 12, rh, 14, color, bold=(cell.startswith("V-") or cell in ("营销 Lead", "个人 / 身份", "运营", "挂起，不进模型")))
             x += w
 
-    s.text("行上的警示", 1544, y + 12, 320, 26, 16, INK, bold=True)
-    alerts = [
-        (ALERT, "空窗超过 30 天", "转化前的沉默不等于丢失。先于新线索回拨。"),
-        (ALERT, "报价即将失效", "S4。48 小时内没有下一通，倾向分会掉。"),
-        (AMBER, "尾款未付", "S5。订金在，舱位还不稳。"),
-        (AMBER, "行前材料缺", "S6。出发日前仍缺护照页。"),
-        ("0A2240", "复购问新航线", "不要当成全新线索。沿用家庭和等级。"),
+    s.text("三类标签写在行上", 1524, y + 16, 340, 26, 16, INK, bold=True)
+    tags = [
+        ("0A2240", "营销 Lead", "还在获客到报价，或沉默，或取消后要挽回。"),
+        ("1B3A5C", "个人 / 身份", "已经能对上历史客人或家庭。不新建档。"),
+        ("37587C", "运营", "已订、在付、在走、在投诉。\n交给履约，不交给拉新。"),
     ]
-    ay = y + 52
-    for color, title, body in alerts:
-        s.rect(1544, ay, 320, 92, PAPER, rx=6)
-        s.rect(1544, ay, 4, 92, color)
-        s.text(title, 1560, ay + 8, 292, 24, 14, color, bold=True)
-        s.text(body, 1560, ay + 34, 292, 50, 13, INK, valign="top")
-        ay += 104
-    s.text("标签变了，这一行的警示跟着变。不另建一张客人主表。", 1544, ay + 8, 320, 64, 13, MUTED, valign="top")
-    footer(s, "示例行，不是在册客人。身份：dim_vikingid_mapping，每天全量合并。行为：fact_customer_journey，一次动作一行。")
+    ty2 = y + 56
+    for color, name, body in tags:
+        s.rect(1524, ty2, 340, 118, PAPER, rx=6)
+        s.rect(1524, ty2, 4, 118, color)
+        s.text(name, 1540, ty2 + 12, 308, 24, 15, color, bold=True)
+        s.text(body, 1540, ty2 + 42, 308, 64, 14, INK, valign="top")
+        ty2 += 132
+    s.rect(1524, ty2 + 8, 340, 250, INK, rx=6)
+    s.text("模型怎么用这一页", 1540, ty2 + 22, 308, 24, 14, GOLD, bold=True)
+    s.text("训练行 = 状态为已合并的一行。\n\n特征先只有：身份键齐不齐、\n三类标签、当前阶段。\n\n挂起行不进样本。\n8 个叶不在这里算。", 1540, ty2 + 54, 308, 180, 14, WHITE, valign="top")
+    footer(s, "示例值已掩码。身份字段来自用例里的 dim_vikingid_mapping：电话、UnionID、企微外部 ID、设备，护照用于按证件找人。每天全量合并。")
     return s
 
 
 def slide_two():
-    s = Slide("02-ncr-models.svg")
+    s = Slide("02-crm.svg")
     chrome(
         s,
-        "VIKING DATA PLATFORM  ·  NCR / AI",
-        "四个模型各交一份分，落点是客户集，不是另一张报表",
-        "同一 VikingID 上并行四条：XGBoost 看会不会订，贝叶斯看下一通该不该打，分类聚类给出第 1 张图的 8 个叶，回归解释这位客人的 NCR。分数进结果集。结果集按规则落进客户集，呼叫中心只领客户集。",
+        "VIKING DATA PLATFORM   ·   营销 CRM",
+        "8 个动态叶，一行一个要联系的人",
+        "梯度提升每天重算。左边是叶。上面是 S1 到 S7。中间给营销：电话、邮件、地址、分类、状态和警示。",
         "02  /  03",
     )
-    stage_bar(s, y=132, h=64)
-    models = [
-        ("XGBoost", "转化倾向", "窗口内会不会订成", "输出 0–1 的分数，并给出抬高分数的两三个原因。对应「先打哪条线索」。", "例  V-10482   0.81", "原因：报价已读、两通有效通话"),
-        ("贝叶斯", "下一通的后验", "打了会不会有回应", "用最近一次接触更新接通和成交的概率。太疏会忘，太密会烦。", "例  V-22811   0.18", "31 天没有接通，后验已经很低"),
-        ("分类聚类", "8 个动态叶", "今天这个人是谁", "和第一张是同一套叶。聚类不合并身份，只决定标签。叶每天重算。", "例  V-07730   叶 1", "复购家庭，新询价不另开一人"),
-        ("回归", "NCR / 每位客人", "这位客人值多少", "报表层已有 rep_ncr_by_pax。回归把 NCR 拆回航次、舱和历史，不新造口径。", "例  V-08873   高 NCR", "尾款未付，所以还不能算稳住"),
-    ]
-    gap = 14
-    mw = (W - 80 - gap * 3) / 4
-    my = 214
-    for i, (name, job, question, body, ex, why) in enumerate(models):
-        x = 40 + i * (mw + gap)
-        s.rect(x, my, mw, 214, WHITE, LINE, 1, 8)
-        s.rect(x, my, mw, 6, STAGES[i + 1][2])
-        s.text(name, x + 14, my + 14, mw - 28, 26, 16, INK, bold=True)
-        s.text(job, x + 14, my + 40, mw - 28, 22, 14, "1B3A5C", bold=True)
-        s.text(question, x + 14, my + 62, mw - 28, 20, 13, MUTED)
-        s.text(body, x + 14, my + 88, mw - 28, 64, 13, INK, valign="top")
-        s.text(ex, x + 14, my + 158, mw - 28, 22, 13, INK, bold=True)
-        s.text(why, x + 14, my + 180, mw - 28, 24, 12, MUTED)
+    stage_bar(s, 136, 64)
+    y, bh = 216, 808
+    s.rect(40, y, 392, bh, WHITE, LINE, 1, 8)
+    s.rect(448, y, 1432, bh, WHITE, LINE, 1, 8)
 
-    s.text("结果集  ·  一行一个人，一行一个模型", 40, 442, 900, 26, 16, INK, bold=True)
-    s.text("落在右边的客户集之后，才进坐席名单", 1100, 442, 780, 26, 14, MUTED, align="right")
-    cols = [150, 160, 120, 430, 280]
-    headers = ["VikingID", "模型", "分数", "抬高或压低分数的原因", "落在"]
-    tx, ty = 40, 474
-    table_w = 1288
-    # recompute cols to table_w
-    cols = [140, 150, 110, 520, 368]
-    s.rect(tx, ty, table_w, 32, INK)
+    s.text("梯度提升", 56, y + 14, 200, 24, 16, INK, bold=True)
+    s.text("多棵浅树投票，每天重算", 200, y + 16, 210, 22, 12, MUTED, align="right")
+    s.rect(56, y + 46, 360, 36, INK, rx=4)
+    s.text("一个人  ·  VikingID", 56, y + 46, 360, 36, 14, WHITE, bold=True, align="middle")
+    s.line(236, y + 82, 236, y + 108, "8FA0B3", 1.25)
+
+    groups = [
+        ("个人 / 身份", "0A2240", [("1", "复购家庭"), ("2", "首航客人")]),
+        ("运营", "1B3A5C", [("3", "履约在途"), ("4", "付款风险"), ("5", "服务异常")]),
+        ("营销 Lead", "37587C", [("6", "高意向"), ("7", "沉默 ≥ 30 天"), ("8", "取消挽回")]),
+    ]
+    gy = y + 108
+    for name, color, leaves in groups:
+        s.line(56, gy + 14, 236, gy + 14, "8FA0B3", 1.25)
+        s.rect(56, gy, 8, 28, color)
+        s.text(name, 72, gy, 300, 28, 14, color, bold=True)
+        gy += 34
+        for num, leaf in leaves:
+            s.rect(72, gy, 328, 40, WASH, rx=4)
+            s.rect(72, gy, 4, 40, color)
+            s.text(num, 86, gy, 22, 40, 14, color, bold=True)
+            s.text(leaf, 112, gy, 270, 40, 15, INK, bold=True)
+            gy += 46
+        gy += 8
+    s.text("叶会移动。人还是同一个 VikingID。", 56, y + bh - 42, 360, 28, 13, MUTED)
+
+    s.text("今天要联系的人", 464, y + 14, 400, 26, 16, INK, bold=True)
+    s.text("按警示列打，不按平均数打", 1200, y + 16, 656, 22, 13, MUTED, align="right")
+    cols = [118, 148, 210, 150, 168, 148, 168, 270]
+    headers = ["VikingID", "电话", "邮件", "地址", "分类", "阶段", "状态", "警示"]
+    tx, ty = 464, y + 48
+    tw = sum(cols)
+    s.rect(tx, ty, tw, 34, INK)
     x = tx
     for header, w in zip(headers, cols):
-        s.text(header, x + 8, ty, w - 12, 32, 13, WHITE, bold=True)
+        s.text(header, x + 8, ty, w - 10, 34, 13, WHITE, bold=True)
         x += w
-    result_rows = [
-        ("V-10482", "XGBoost", "0.81", "报价已读，两通有效通话", "今日必打", "0A2240"),
-        ("V-22811", "贝叶斯", "0.18", "31 天未接通，再密打会更低", "沉默唤醒", ALERT),
-        ("V-08873", "回归", "高 NCR", "舱位高，尾款仍开着", "高 NCR · 资深坐席", AMBER),
-        ("V-44190", "XGBoost", "0.74 取消", "S7，取消后 12 天无新接触", "取消挽回", ALERT),
-        ("V-19004", "聚类 叶 3", "—", "9 天后出发，护照页未回", "履约跟进", "1B3A5C"),
-        ("V-05521", "贝叶斯", "0.46", "资格已过，还没有报价", "待报价", "37587C"),
-        ("V-07730", "聚类 叶 1", "—", "家庭已有出航，今天新留资", "复购，不新建档", "0A2240"),
+    people = [
+        ("V-10482", "138****6210", "l.***@mail.com", "上海 · 徐汇", "6  高意向", "S4  Quotation", "报价已读", "48 小时后失效", ALERT),
+        ("V-22811", "186****0933", "—", "北京 · 朝阳", "7  沉默", "S2  Engagement", "31 天未接", "空窗超过 30 天", ALERT),
+        ("V-08873", "159****4418", "c.***@mail.com", "广州 · 天河", "4  付款风险", "S5  Booking", "订金已付", "尾款未付", AMBER),
+        ("V-44190", "137****2201", "—", "成都 · 锦江", "8  取消挽回", "S7  Churn", "已取消", "舱位已释放", ALERT),
+        ("V-19004", "150****7782", "w.***@mail.com", "杭州 · 西湖", "3  履约在途", "S6  Travel", "9 天后出发", "护照页未回", AMBER),
+        ("V-05521", "131****9056", "a.***@mail.com", "南京 · 鼓楼", "2  首航客人", "S3  Qualification", "资格已过", "还没有报价", "1B3A5C"),
+        ("V-07730", "139****1184", "h.***@mail.com", "上海 · 浦东", "1  复购家庭", "S1  Lead", "今日留资", "老客问新航线，不新建档", "0A2240"),
     ]
-    rh = 58
-    for i, row in enumerate(result_rows):
-        ry = ty + 32 + i * rh
-        fill = "FBF4F2" if row[5] == ALERT else ("FBF7EF" if row[5] == AMBER else (WHITE if i % 2 == 0 else "F7F9FB"))
-        s.rect(tx, ry, table_w, rh, fill)
-        s.line(tx, ry + rh, tx + table_w, ry + rh, LINE, 1)
-        s.rect(tx, ry, 4, rh, row[5])
+    rh = 86
+    for i, row in enumerate(people):
+        ry = ty + 34 + i * rh
+        fill = "FBF4F2" if row[8] == ALERT else ("FBF7EF" if row[8] == AMBER else (WHITE if i % 2 == 0 else "F7F9FB"))
+        s.rect(tx, ry, tw, rh, fill)
+        s.line(tx, ry + rh, tx + tw, ry + rh, LINE, 1)
+        s.rect(tx, ry, 4, rh, row[8])
         x = tx
-        for j, (cell, w) in enumerate(zip(row[:5], cols)):
-            color = row[5] if j == 4 else INK
-            s.text(cell, x + 8, ry, w - 12, rh, 14, color, bold=(j in (0, 4)))
+        for j, (cell, w) in enumerate(zip(row[:8], cols)):
+            color = row[8] if j == 7 else INK
+            s.text(cell, x + 8, ry, w - 12, rh, 14, color, bold=(j in (0, 7)))
             x += w
-
-    s.rect(1348, 474, 532, 438, WHITE, LINE, 1, 8)
-    s.text("客户集", 1368, 488, 492, 26, 16, INK, bold=True)
-    s.text("坐席不看模型名，只看自己领到的集。", 1368, 516, 492, 22, 13, MUTED)
-    sets = [
-        ("0A2240", "今日必打", "倾向分高，且停在 S3 或 S4"),
-        (ALERT, "沉默唤醒", "空窗 ≥ 30 天，后验已低"),
-        (AMBER, "高 NCR · 资深坐席", "回归把高客单和未付尾款分开"),
-        (ALERT, "取消挽回", "S7，舱位释放后的固定天数"),
-        ("1B3A5C", "履约跟进", "叶 3，材料或行中服务"),
-        ("37587C", "待报价", "资格已过，报价还没有发出"),
-        ("0A2240", "复购，不新建档", "叶 1。沿用原来的 VikingID"),
-    ]
-    sy = 548
-    for color, name, rule in sets:
-        s.rect(1368, sy, 492, 48, PAPER, rx=4)
-        s.rect(1368, sy, 4, 48, color)
-        s.text(name, 1384, sy + 4, 468, 22, 14, color, bold=True)
-        s.text(rule, 1384, sy + 24, 468, 20, 12, MUTED)
-        sy += 52
-    footer(s, "示例分数。NCR 用报表层 rep_ncr_by_pax 的口径，回归不另起定义。Track C 的模型计划是十周，这些分数还不是已上线的生产分。")
+    footer(s, "使用：营销打开这一行，按警示联系。模型读第 1 页已合并的 VikingID，加上 fact_customer_journey 的阶段和天数，每天把人放进 8 叶。邮件和地址来自合并后的客人资料，示例已掩码。")
     return s
 
 
 def slide_three():
-    s = Slide("03-score-to-call.svg")
+    s = Slide("03-closed-loop.svg")
     chrome(
         s,
-        "VIKING DATA PLATFORM  ·  TRACK C",
-        "分数进坐席的一天，不进另一张报表",
-        "第一张解决「这个人是谁」。第二张解决「模型把这个人放进哪个集」。这一张是呼叫中心怎么用：先打谁、好坐席在做什么、隔多久打一通、一个人一天分到几条新线索和几条老线索。",
+        "VIKING DATA PLATFORM   ·   NCR / AI   ·   闭合",
+        "30 / 60 / 90 / 180 天的转化和退化，交回五个部门",
+        "XGBoost、贝叶斯、分类聚类、回归各算一份。S1 的 tenure 是新开始的转化。退化是停住或失去接触。因子分析看原因，回归看 NCR。",
         "03  /  03",
     )
-    stage_bar(s, y=132, h=58)
-    questions = [
-        (
-            "C1",
-            "先打哪条线索",
-            "XGBoost",
-            "每个 Lead 一个窗口内成交概率，并写出抬分的原因。没有原因的分数不进名单。",
-            "坐席打开的是排好的名单\n不是一个 0.81 的黑盒",
-        ),
-        (
-            "C2",
-            "好坐席多做了什么",
-            "同一批线索里比",
-            "先按线索质量分组，再在组内排坐席。抽出他们的节奏、渠道和时间，写成可以照做的步骤，同时写明不要做的事。",
-            "一份步骤，加一份不要做的清单\n不按原始成交数给坐席排名",
-        ),
-        (
-            "C3",
-            "隔多久打一通",
-            "贝叶斯 · 订舱前回看",
-            "以订舱当天为锚，往前看 1 到 60 天。太疏的一侧是被忘掉，太密的一侧是被打烦。按阶段给一个区间。",
-            "每个阶段一个接触区间\n超过区间上沿，亮沉默警示",
-        ),
-        (
-            "C4",
-            "一天几条新、几条老",
-            "回归 · 每分钟的边际",
-            "一天的产能按有效接触计。每类线索用模型估价。在接通率地板之上，按每分钟的边际价值分配。",
-            "每位坐席当天：新线索条数、库内线索条数\n以及预期成交，不是人头",
-        ),
+    methods = [
+        ("XGBoost", "窗口内会不会进入下一阶段"),
+        ("贝叶斯", "下一通打了，回应概率更新多少"),
+        ("分类聚类", "人落在 8 叶里的哪一个"),
+        ("回归", "这位客人的 NCR 由什么组成"),
     ]
-    y = 208
-    rh = 168
-    for i, (code, question, method, body, output) in enumerate(questions):
-        fill = STAGES[i][2]
-        s.rect(40, y, 1840, rh - 12, WHITE, LINE, 1, 8)
-        s.rect(40, y, 8, rh - 12, fill)
-        s.text(code, 64, y + 16, 80, 28, 18, fill, bold=True)
-        s.text(question, 150, y + 16, 520, 28, 20, INK, bold=True)
-        s.rect(150, y + 52, 150, 26, WASH, rx=4)
-        s.text(method, 150, y + 52, 150, 26, 12, "1B3A5C", bold=True, align="middle")
-        s.text(body, 64, y + 88, 1120, 60, 15, INK, valign="top")
-        s.rect(1224, y + 18, 632, rh - 48, PAPER, rx=6)
-        s.text("交出去的东西", 1244, y + 28, 592, 22, 12, MUTED, bold=True)
-        s.text(output, 1244, y + 52, 592, 80, 16, INK, bold=True, valign="top")
-        y += rh
-    s.rect(40, 892, 1840, 136, INK, rx=8)
-    steps = [
-        ("1", "OneID", "合成一个人"),
-        ("2", "8 个叶", "身份 / 运营 / Lead"),
-        ("3", "四个模型", "分和原因"),
-        ("4", "客户集", "今日必打、沉默、挽回"),
-        ("5", "当天名单", "坐席只看这一列"),
+    mw = (W - 80 - 12 * 3) / 4
+    for i, (name, job) in enumerate(methods):
+        x = 40 + i * (mw + 12)
+        s.rect(x, 128, mw, 58, WHITE, LINE, 1, 6)
+        s.rect(x, 128, 4, 58, STAGES[i + 2][2])
+        s.text(name, x + 16, 128, mw - 28, 28, 14, INK, bold=True)
+        s.text(job, x + 16, 154, mw - 28, 26, 12, MUTED)
+
+    s.text("S1 示例  ·  tenure，新开始的转化", 40, 200, 700, 24, 15, INK, bold=True)
+    s.text("进入 S1 的同一批人。人数固定，便于看时间拉开后的比例。", 760, 200, 700, 24, 13, MUTED, align="right")
+    cols = [120, 180, 140, 480]
+    headers = ["窗口", "转化到 S2 及以后", "样本人数", "因子分析里最大的一项"]
+    tx, ty, tw = 40, 230, 920
+    # fit cols to 920
+    cols = [110, 200, 140, 470]
+    s.rect(tx, ty, tw, 32, INK)
+    x = tx
+    for header, w in zip(headers, cols):
+        s.text(header, x + 8, ty, w - 10, 32, 13, WHITE, bold=True)
+        x += w
+    tenure = [
+        ("30 天", "18%", "420", "首响是否在 10 分钟内"),
+        ("60 天", "27%", "420", "是否仍由第一次接通的坐席跟"),
+        ("90 天", "31%", "420", "报价有没有发出"),
     ]
-    for i, (n, a, b) in enumerate(steps):
+    for i, row in enumerate(tenure):
+        ry = ty + 32 + i * 52
+        s.rect(tx, ry, tw, 52, WHITE if i % 2 == 0 else "F7F9FB")
+        s.line(tx, ry + 52, tx + tw, ry + 52, LINE, 1)
+        x = tx
+        for j, (cell, w) in enumerate(zip(row, cols)):
+            s.text(cell, x + 8, ry, w - 12, 52, 15, INK, bold=(j == 1))
+            x += w
+
+    s.text("退化  ·  停住或失去接触", 980, 200, 500, 24, 15, INK, bold=True)
+    s.text("同一批人里，到点仍停在进入时的阶段。", 1400, 200, 480, 24, 13, MUTED, align="right")
+    c2 = [120, 140, 640]
+    h2 = ["窗口", "退化率", "这一窗在说什么"]
+    tx2, tw2 = 980, 900
+    s.rect(tx2, ty, tw2, 32, "1B3A5C")
+    x = tx2
+    for header, w in zip(h2, c2):
+        s.text(header, x + 8, ty, w - 10, 32, 13, WHITE, bold=True)
+        x += w
+    decay = [
+        ("30 天", "22%", "进入后再无有效接触"),
+        ("60 天", "35%", "没有报价，也没有第二次通话"),
+        ("90 天", "41%", "仍停在 S1"),
+        ("180 天", "48%", "半年来阶段没有向前"),
+    ]
+    for i, row in enumerate(decay):
+        ry = ty + 32 + i * 52
+        s.rect(tx2, ry, tw2, 52, "FBF4F2" if i == 3 else (WHITE if i % 2 == 0 else "F7F9FB"))
+        s.line(tx2, ry + 52, tx2 + tw2, ry + 52, LINE, 1)
+        x = tx2
+        for j, (cell, w) in enumerate(zip(row, c2)):
+            s.text(cell, x + 8, ry, w - 12, 52, 15, ALERT if j == 1 else INK, bold=(j == 1))
+            x += w
+
+    s.text("五个部门各拿自己的结果。样本是上面这批人，不是另一套客人。", 40, 492, 1400, 24, 15, INK, bold=True)
+    depts = [
+        ("市场部", "S1 的 30/60/90 转化，按渠道拆开。\n预算同时看每位线索带来的收入。"),
+        ("财务部", "回归解释 rep_ncr_by_pax。\n高 NCR 且尾款未付，单独列出，不写成已实现。"),
+        ("运营部", "S5、S6 的 30 天和 60 天退化：\n尾款、护照页、投诉。"),
+        ("营销部", "客户集写回第 2 页的警示：\n今日必打、沉默、取消挽回。"),
+        ("技术部", "特征、训练和验证怎么切、模型版本。\n挂起和冲突退回第 1 页重洗。"),
+    ]
+    dw = (W - 80 - 12 * 4) / 5
+    for i, (name, body) in enumerate(depts):
+        x = 40 + i * (dw + 12)
+        s.rect(x, 526, dw, 176, WHITE, LINE, 1, 8)
+        s.rect(x, 526, dw, 4, GOLD)
+        s.text(name, x + 14, 540, dw - 28, 28, 16, INK, bold=True)
+        s.text(body, x + 14, 574, dw - 28, 112, 14, INK, valign="top")
+
+    s.rect(40, 720, 1840, 308, INK, rx=8)
+    s.text("闭合", 64, 736, 200, 24, 13, GOLD, bold=True)
+    s.text("部门的结果写回名单，下一轮样本用写回后的人重算。", 64, 762, 1200, 26, 16, WHITE, bold=True)
+    loop = [
+        ("1", "清洗", "已合并的一行"),
+        ("2", "8 叶", "CRM 上的警示"),
+        ("3", "样本", "30 到 180 天"),
+        ("4", "五部门", "各自的模型结果"),
+        ("5", "回写", "标签、警示、名单"),
+    ]
+    for i, (n, a, b) in enumerate(loop):
         x = 64 + i * 360
-        s.text(n, x, 908, 36, 36, 18, GOLD, bold=True)
-        s.text(a, x + 40, 906, 280, 28, 16, WHITE, bold=True)
-        s.text(b, x + 40, 934, 280, 24, 13, "C5D4E4")
+        s.text(n, x, 812, 32, 32, 18, GOLD, bold=True)
+        s.text(a, x + 36, 808, 250, 26, 16, WHITE, bold=True)
+        s.text(b, x + 36, 836, 250, 22, 13, "C5D4E4")
         if i < 4:
-            s.text("→", x + 300, 916, 40, 28, 18, GOLD, align="middle")
-    footer(s, "来源是这套平台上的 Track C：线索倾向、坐席步骤、接触间隔、产能分配。图中的人数和分数仍是示例。比较坐席时要先按线索质量分组，否则排名会吵，步骤也会错。")
+            s.text("→", x + 300, 816, 40, 28, 18, GOLD, align="middle")
+    s.text("回归的样本行是：NCR、阶段、停留天数、渠道、舱。口径用报表层已有的 rep_ncr_by_pax，不另起一个 NCR。图中的 18%、420 人是示例，不是这套平台已经跑出来的生产数。", 64, 868, 1760, 28, 14, "D5DDE6", valign="top")
+    backs = [
+        ("写回第 1 页", "三类标签和阶段写回已合并的行。挂起行仍不进样本。"),
+        ("写回第 2 页", "营销部的客户集变成警示：今日必打、沉默、取消挽回。"),
+        ("退回重洗", "技术部标出的冲突和挂起，第二天回到第 1 页再并一次。"),
+    ]
+    bw = (1840 - 64 - 16 * 2) / 3
+    for i, (name, body) in enumerate(backs):
+        x = 64 + i * (bw + 16)
+        s.rect(x, 908, bw, 96, "12304F", rx=6)
+        s.rect(x, 908, bw, 3, GOLD)
+        s.text(name, x + 16, 920, bw - 32, 26, 15, GOLD, bold=True)
+        s.text(body, x + 16, 950, bw - 32, 42, 14, WHITE, valign="top")
+    footer(s, "使用：每月用新的 30/60/90/180 窗口重算。营销部的客户集回到第 2 页。技术部把洗不干净的行退回第 1 页。")
     return s
-
-
-def write_pptx(slides):
-    prs = Presentation()
-    prs.slide_width = Emu(W * EMU)
-    prs.slide_height = Emu(H * EMU)
-    prs.core_properties.title = "Viking Data Platform · 三张机器学习图"
-    prs.core_properties.subject = "OneID 打标、NCR/AI 结果集、分数到通话"
-    blank = prs.slide_layouts[6]
-    for slide in slides:
-        paint = prs.slides.add_slide(blank)
-        # background
-        bg = paint.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
-        bg.fill.solid()
-        bg.fill.fore_color.rgb = rgb(PAPER)
-        bg.line.fill.background()
-        slide.paint(paint)
-    path = OUT / "viking-ml-three-diagrams.pptx"
-    prs.save(path)
-    return path
 
 
 def write_html():
@@ -488,7 +487,7 @@ def write_html():
   <title>Viking Data Platform · 三张机器学习图</title>
   <style>
     :root { color-scheme: light; }
-    body { margin: 0; background: #f4f6f8; color: #0a2240; font: 16px/1.5 "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif; }
+    body { margin: 0; background: #f4f6f8; color: #0a2240; font: 16px/1.55 "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif; }
     header { padding: 28px 32px 8px; max-width: 1100px; margin: 0 auto; }
     h1 { margin: 0 0 8px; font-size: 28px; }
     p { margin: 0 0 10px; color: #5c6b7a; }
@@ -503,33 +502,51 @@ def write_html():
 </head>
 <body>
   <header>
-    <h1>Viking Data Platform 上可以做的三张机器学习图</h1>
-    <p>对照呼叫中心用例。第一张是 OneID 打成 8 类之后的个人工作台。第二张是 XGBoost、贝叶斯、分类聚类、回归交回的结果集和客户集。第三张是这些集怎么变成坐席当天的电话。图里的人和分数是示例。</p>
+    <h1>Viking Data Platform · 三页</h1>
+    <p>第一页只给后台：把多条身份洗成一个 VikingID，写上个人/身份、运营、营销 Lead。第二页给营销：梯度提升的 8 个叶，上面是 S1 到 S7，中间是电话、邮件、地址和警示。第三页把 30、60、90、180 天的转化和退化交回市场、财务、运营、营销、技术，再写回前两页。</p>
     <div class="bar">
-      <a class="dl" href="viking-ml-three-diagrams.pptx" download>下载 PPT</a>
-      <a href="01-oneid-crm.svg">第 1 张 SVG</a>
-      <a href="02-ncr-models.svg">第 2 张 SVG</a>
-      <a href="03-score-to-call.svg">第 3 张 SVG</a>
+      <a class="dl" href="viking-ml-three-diagrams.pptx" download>下载 PPT（3 页）</a>
+      <a href="01-oneid-clean.svg">第 1 张 SVG</a>
+      <a href="02-crm.svg">第 2 张 SVG</a>
+      <a href="03-closed-loop.svg">第 3 张 SVG</a>
     </div>
   </header>
   <main>
     <figure>
-      <img src="01-oneid-crm.svg" alt="OneID 八类标签和带警示的客人明细" />
-      <figcaption>1 · 一个人一个 VikingID。梯度提升分成 8 个叶，归到个人/身份、运营、营销 Lead。中间是当天要联系的人。</figcaption>
+      <img src="01-oneid-clean.svg" alt="OneID 后台清洗名单" />
+      <figcaption>1 · 后台清洗。冲突没写完的行不进模型。三类标签写在名单上。</figcaption>
     </figure>
     <figure>
-      <img src="02-ncr-models.svg" alt="四个模型返回结果集和客户集" />
-      <figcaption>2 · NCR / AI。四个模型各给一行结果。人落进今日必打、沉默唤醒、高 NCR、取消挽回这些客户集。</figcaption>
+      <img src="02-crm.svg" alt="CRM 工作台，8 个动态叶和客人明细" />
+      <figcaption>2 · 营销 CRM。左边 8 叶，上面 S1 到 S7，中间是要联系的人。</figcaption>
     </figure>
     <figure>
-      <img src="03-score-to-call.svg" alt="分数进入坐席当天的名单" />
-      <figcaption>3 · Track C。先打谁、好坐席的步骤、隔多久打、一天几条新线索和老线索。</figcaption>
+      <img src="03-closed-loop.svg" alt="转化、退化和五个部门的闭合" />
+      <figcaption>3 · tenure 与退化。五个部门各拿一份结果，再写回清洗名单和 CRM。</figcaption>
     </figure>
   </main>
 </body>
 </html>
 """
     (OUT / "index.html").write_text(html, encoding="utf-8")
+
+def write_pptx(slides):
+    prs = Presentation()
+    prs.slide_width = Emu(W * EMU)
+    prs.slide_height = Emu(H * EMU)
+    prs.core_properties.title = "Viking Data Platform · 三页"
+    prs.core_properties.subject = "OneID 清洗、CRM 八叶、转化与退化的闭合"
+    blank = prs.slide_layouts[6]
+    for slide in slides:
+        paint = prs.slides.add_slide(blank)
+        bg = paint.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
+        bg.fill.solid()
+        bg.fill.fore_color.rgb = rgb(PAPER)
+        bg.line.fill.background()
+        slide.paint(paint)
+    path = OUT / "viking-ml-three-diagrams.pptx"
+    prs.save(path)
+    return path
 
 
 def main():
@@ -538,6 +555,11 @@ def main():
     for slide in slides:
         (OUT / slide.file).write_text(slide.svg(), encoding="utf-8")
         print("svg", slide.file)
+    for old in ["01-oneid-crm.svg", "02-ncr-models.svg", "03-score-to-call.svg"]:
+        p = OUT / old
+        if p.exists():
+            p.unlink()
+            print("removed", old)
     print(write_pptx(slides))
     write_html()
 

@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img">
+<rect width="1920" height="1080" fill="#F4F6F8"/>
+<style>text { font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "WenQuanYi Micro Hei", sans-serif; }</style>
+<rect x="0" y="0" width="1920" height="6" rx="0" fill="#C8A15A"/>
+<text x="40" y="28.0" fill="#5C6B7A" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">VIKING DATA PLATFORM   ·   营销 CRM</text>
+<text x="1880" y="28.0" fill="#5C6B7A" font-size="13" text-anchor="end" dominant-baseline="middle">02  /  03</text>
+<text x="40" y="62.0" fill="#0A2240" font-size="30" text-anchor="start" dominant-baseline="middle" font-weight="700">8 个动态叶，一行一个要联系的人</text>
+<text x="40" y="99" fill="#5C6B7A" font-size="15" text-anchor="start" dominant-baseline="auto">梯度提升每天重算。左边是叶。上面是 S1 到 S7。中间给营销：电话、邮件、地址、分类、状态和警示。</text>
+<text x="40" y="124.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle" font-weight="700">SEVEN SALES STAGES   ·   11 TOUCHPOINTS   ·   78 TOUCHPOINT EVENTS (53 DEVELOPED)</text>
+<rect x="40.0" y="136" width="256.0" height="64" rx="0" fill="#0A2240"/>
+<text x="54.0" y="156.0" fill="#C8A15A" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">S1</text>
+<text x="54.0" y="186.0" fill="#FFFFFF" font-size="12" text-anchor="start" dominant-baseline="middle">Lead acquisition</text>
+<rect x="304.0" y="136" width="256.0" height="64" rx="0" fill="#12304F"/>
+<text x="318.0" y="156.0" fill="#C8A15A" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">S2</text>
+<text x="318.0" y="186.0" fill="#FFFFFF" font-size="12" text-anchor="start" dominant-baseline="middle">Engagement</text>
+<rect x="568.0" y="136" width="256.0" height="64" rx="0" fill="#1B3A5C"/>
+<text x="582.0" y="156.0" fill="#C8A15A" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">S3</text>
+<text x="582.0" y="186.0" fill="#FFFFFF" font-size="12" text-anchor="start" dominant-baseline="middle">Qualification</text>
+<rect x="832.0" y="136" width="256.0" height="64" rx="0" fill="#2A4C70"/>
+<text x="846.0" y="156.0" fill="#C8A15A" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">S4</text>
+<text x="846.0" y="186.0" fill="#FFFFFF" font-size="12" text-anchor="start" dominant-baseline="middle">Quotation</text>
+<rect x="1096.0" y="136" width="256.0" height="64" rx="0" fill="#37587C"/>
+<text x="1110.0" y="156.0" fill="#C8A15A" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">S5</text>
+<text x="1110.0" y="178.0" fill="#FFFFFF" font-size="12" text-anchor="start"><tspan x="1110.0" dy="0">Booking &amp;</tspan><tspan x="1110.0" dy="16">payment</tspan></text>
+<rect x="1360.0" y="136" width="256.0" height="64" rx="0" fill="#4E6F90"/>
+<text x="1374.0" y="156.0" fill="#C8A15A" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">S6</text>
+<text x="1374.0" y="178.0" fill="#FFFFFF" font-size="12" text-anchor="start"><tspan x="1374.0" dy="0">Fulfilment &amp;</tspan><tspan x="1374.0" dy="16">travel</tspan></text>
+<rect x="1624.0" y="136" width="256.0" height="64" rx="0" fill="#6B89A8"/>
+<text x="1638.0" y="156.0" fill="#C8A15A" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">S7</text>
+<text x="1638.0" y="178.0" fill="#FFFFFF" font-size="12" text-anchor="start"><tspan x="1638.0" dy="0">Cancellation</tspan><tspan x="1638.0" dy="16">&amp; churn</tspan></text>
+<rect x="40" y="216" width="392" height="808" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="448" y="216" width="1432" height="808" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<text x="56" y="242.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">梯度提升</text>
+<text x="410" y="243.0" fill="#5C6B7A" font-size="12" text-anchor="end" dominant-baseline="middle">多棵浅树投票，每天重算</text>
+<rect x="56" y="262" width="360" height="36" rx="4" fill="#0A2240"/>
+<text x="236.0" y="280.0" fill="#FFFFFF" font-size="14" text-anchor="middle" dominant-baseline="middle" font-weight="700">一个人  ·  VikingID</text>
+<line x1="236" y1="298" x2="236" y2="324" stroke="#8FA0B3" stroke-width="1.25"/>
+<line x1="56" y1="338" x2="236" y2="338" stroke="#8FA0B3" stroke-width="1.25"/>
+<rect x="56" y="324" width="8" height="28" rx="0" fill="#0A2240"/>
+<text x="72" y="338.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">个人 / 身份</text>
+<rect x="72" y="358" width="328" height="40" rx="4" fill="#E7EEF5"/>
+<rect x="72" y="358" width="4" height="40" rx="0" fill="#0A2240"/>
+<text x="86" y="378.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">1</text>
+<text x="112" y="378.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">复购家庭</text>
+<rect x="72" y="404" width="328" height="40" rx="4" fill="#E7EEF5"/>
+<rect x="72" y="404" width="4" height="40" rx="0" fill="#0A2240"/>
+<text x="86" y="424.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">2</text>
+<text x="112" y="424.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">首航客人</text>
+<line x1="56" y1="472" x2="236" y2="472" stroke="#8FA0B3" stroke-width="1.25"/>
+<rect x="56" y="458" width="8" height="28" rx="0" fill="#1B3A5C"/>
+<text x="72" y="472.0" fill="#1B3A5C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">运营</text>
+<rect x="72" y="492" width="328" height="40" rx="4" fill="#E7EEF5"/>
+<rect x="72" y="492" width="4" height="40" rx="0" fill="#1B3A5C"/>
+<text x="86" y="512.0" fill="#1B3A5C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">3</text>
+<text x="112" y="512.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">履约在途</text>
+<rect x="72" y="538" width="328" height="40" rx="4" fill="#E7EEF5"/>
+<rect x="72" y="538" width="4" height="40" rx="0" fill="#1B3A5C"/>
+<text x="86" y="558.0" fill="#1B3A5C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">4</text>
+<text x="112" y="558.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">付款风险</text>
+<rect x="72" y="584" width="328" height="40" rx="4" fill="#E7EEF5"/>
+<rect x="72" y="584" width="4" height="40" rx="0" fill="#1B3A5C"/>
+<text x="86" y="604.0" fill="#1B3A5C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">5</text>
+<text x="112" y="604.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">服务异常</text>
+<line x1="56" y1="652" x2="236" y2="652" stroke="#8FA0B3" stroke-width="1.25"/>
+<rect x="56" y="638" width="8" height="28" rx="0" fill="#37587C"/>
+<text x="72" y="652.0" fill="#37587C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">营销 Lead</text>
+<rect x="72" y="672" width="328" height="40" rx="4" fill="#E7EEF5"/>
+<rect x="72" y="672" width="4" height="40" rx="0" fill="#37587C"/>
+<text x="86" y="692.0" fill="#37587C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">6</text>
+<text x="112" y="692.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">高意向</text>
+<rect x="72" y="718" width="328" height="40" rx="4" fill="#E7EEF5"/>
+<rect x="72" y="718" width="4" height="40" rx="0" fill="#37587C"/>
+<text x="86" y="738.0" fill="#37587C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">7</text>
+<text x="112" y="738.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">沉默 ≥ 30 天</text>
+<rect x="72" y="764" width="328" height="40" rx="4" fill="#E7EEF5"/>
+<rect x="72" y="764" width="4" height="40" rx="0" fill="#37587C"/>
+<text x="86" y="784.0" fill="#37587C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">8</text>
+<text x="112" y="784.0" fill="#0A2240" font-size="15" text-anchor="start" dominant-baseline="middle" font-weight="700">取消挽回</text>
+<text x="56" y="996.0" fill="#5C6B7A" font-size="13" text-anchor="start" dominant-baseline="middle">叶会移动。人还是同一个 VikingID。</text>
+<text x="464" y="243.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">今天要联系的人</text>
+<text x="1856" y="243.0" fill="#5C6B7A" font-size="13" text-anchor="end" dominant-baseline="middle">按警示列打，不按平均数打</text>
+<rect x="464" y="264" width="1380" height="34" rx="0" fill="#0A2240"/>
+<text x="472" y="281.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">VikingID</text>
+<text x="590" y="281.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">电话</text>
+<text x="738" y="281.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">邮件</text>
+<text x="948" y="281.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">地址</text>
+<text x="1098" y="281.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">分类</text>
+<text x="1266" y="281.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">阶段</text>
+<text x="1414" y="281.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">状态</text>
+<text x="1582" y="281.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">警示</text>
+<rect x="464" y="298" width="1380" height="86" rx="0" fill="#FBF4F2"/>
+<line x1="464" y1="384" x2="1844" y2="384" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="464" y="298" width="4" height="86" rx="0" fill="#8C3A32"/>
+<text x="472" y="341.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-10482</text>
+<text x="590" y="341.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">138****6210</text>
+<text x="738" y="341.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">l.***@mail.com</text>
+<text x="948" y="341.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">上海 · 徐汇</text>
+<text x="1098" y="341.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">6  高意向</text>
+<text x="1266" y="341.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S4  Quotation</text>
+<text x="1414" y="341.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">报价已读</text>
+<text x="1582" y="341.0" fill="#8C3A32" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">48 小时后失效</text>
+<rect x="464" y="384" width="1380" height="86" rx="0" fill="#FBF4F2"/>
+<line x1="464" y1="470" x2="1844" y2="470" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="464" y="384" width="4" height="86" rx="0" fill="#8C3A32"/>
+<text x="472" y="427.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-22811</text>
+<text x="590" y="427.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">186****0933</text>
+<text x="738" y="427.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">—</text>
+<text x="948" y="427.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">北京 · 朝阳</text>
+<text x="1098" y="427.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">7  沉默</text>
+<text x="1266" y="427.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S2  Engagement</text>
+<text x="1414" y="427.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">31 天未接</text>
+<text x="1582" y="427.0" fill="#8C3A32" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">空窗超过 30 天</text>
+<rect x="464" y="470" width="1380" height="86" rx="0" fill="#FBF7EF"/>
+<line x1="464" y1="556" x2="1844" y2="556" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="464" y="470" width="4" height="86" rx="0" fill="#8A5A12"/>
+<text x="472" y="513.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-08873</text>
+<text x="590" y="513.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">159****4418</text>
+<text x="738" y="513.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">c.***@mail.com</text>
+<text x="948" y="513.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">广州 · 天河</text>
+<text x="1098" y="513.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">4  付款风险</text>
+<text x="1266" y="513.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S5  Booking</text>
+<text x="1414" y="513.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">订金已付</text>
+<text x="1582" y="513.0" fill="#8A5A12" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">尾款未付</text>
+<rect x="464" y="556" width="1380" height="86" rx="0" fill="#FBF4F2"/>
+<line x1="464" y1="642" x2="1844" y2="642" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="464" y="556" width="4" height="86" rx="0" fill="#8C3A32"/>
+<text x="472" y="599.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-44190</text>
+<text x="590" y="599.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">137****2201</text>
+<text x="738" y="599.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">—</text>
+<text x="948" y="599.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">成都 · 锦江</text>
+<text x="1098" y="599.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">8  取消挽回</text>
+<text x="1266" y="599.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S7  Churn</text>
+<text x="1414" y="599.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">已取消</text>
+<text x="1582" y="599.0" fill="#8C3A32" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">舱位已释放</text>
+<rect x="464" y="642" width="1380" height="86" rx="0" fill="#FBF7EF"/>
+<line x1="464" y1="728" x2="1844" y2="728" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="464" y="642" width="4" height="86" rx="0" fill="#8A5A12"/>
+<text x="472" y="685.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-19004</text>
+<text x="590" y="685.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">150****7782</text>
+<text x="738" y="685.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">w.***@mail.com</text>
+<text x="948" y="685.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">杭州 · 西湖</text>
+<text x="1098" y="685.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">3  履约在途</text>
+<text x="1266" y="685.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S6  Travel</text>
+<text x="1414" y="685.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">9 天后出发</text>
+<text x="1582" y="685.0" fill="#8A5A12" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">护照页未回</text>
+<rect x="464" y="728" width="1380" height="86" rx="0" fill="#F7F9FB"/>
+<line x1="464" y1="814" x2="1844" y2="814" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="464" y="728" width="4" height="86" rx="0" fill="#1B3A5C"/>
+<text x="472" y="771.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-05521</text>
+<text x="590" y="771.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">131****9056</text>
+<text x="738" y="771.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">a.***@mail.com</text>
+<text x="948" y="771.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">南京 · 鼓楼</text>
+<text x="1098" y="771.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">2  首航客人</text>
+<text x="1266" y="771.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S3  Qualification</text>
+<text x="1414" y="771.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">资格已过</text>
+<text x="1582" y="771.0" fill="#1B3A5C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">还没有报价</text>
+<rect x="464" y="814" width="1380" height="86" rx="0" fill="#FFFFFF"/>
+<line x1="464" y1="900" x2="1844" y2="900" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="464" y="814" width="4" height="86" rx="0" fill="#0A2240"/>
+<text x="472" y="857.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-07730</text>
+<text x="590" y="857.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">139****1184</text>
+<text x="738" y="857.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">h.***@mail.com</text>
+<text x="948" y="857.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">上海 · 浦东</text>
+<text x="1098" y="857.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">1  复购家庭</text>
+<text x="1266" y="857.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S1  Lead</text>
+<text x="1414" y="857.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">今日留资</text>
+<text x="1582" y="857.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">老客问新航线，不新建档</text>
+<text x="40" y="1057.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">使用：营销打开这一行，按警示联系。模型读第 1 页已合并的 VikingID，加上 fact_customer_journey 的阶段和天数，每天把人放进 8 叶。邮件和地址来自合并后的客人资料，示例已掩码。</text>
+</svg>
