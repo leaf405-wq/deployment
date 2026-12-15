@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Viking Data Platform · 三张机器学习图</title>
+  <style>
+    :root { color-scheme: light; }
+    body { margin: 0; background: #f4f6f8; color: #0a2240; font: 16px/1.5 "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif; }
+    header { padding: 28px 32px 8px; max-width: 1100px; margin: 0 auto; }
+    h1 { margin: 0 0 8px; font-size: 28px; }
+    p { margin: 0 0 10px; color: #5c6b7a; }
+    .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 14px; }
+    a.dl { display: inline-block; background: #0a2240; color: #fff; text-decoration: none; padding: 10px 16px; border-radius: 4px; }
+    a.dl:hover { background: #12304f; }
+    main { max-width: 1100px; margin: 0 auto; padding: 8px 32px 48px; }
+    figure { margin: 22px 0; background: #fff; border: 1px solid #d5dde6; }
+    figcaption { padding: 10px 14px; color: #5c6b7a; font-size: 14px; }
+    img { display: block; width: 100%; height: auto; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Viking Data Platform 上可以做的三张机器学习图</h1>
+    <p>对照呼叫中心用例。第一张是 OneID 打成 8 类之后的个人工作台。第二张是 XGBoost、贝叶斯、分类聚类、回归交回的结果集和客户集。第三张是这些集怎么变成坐席当天的电话。图里的人和分数是示例。</p>
+    <div class="bar">
+      <a class="dl" href="viking-ml-three-diagrams.pptx" download>下载 PPT</a>
+      <a href="01-oneid-crm.svg">第 1 张 SVG</a>
+      <a href="02-ncr-models.svg">第 2 张 SVG</a>
+      <a href="03-score-to-call.svg">第 3 张 SVG</a>
+    </div>
+  </header>
+  <main>
+    <figure>
+      <img src="01-oneid-crm.svg" alt="OneID 八类标签和带警示的客人明细" />
+      <figcaption>1 · 一个人一个 VikingID。梯度提升分成 8 个叶，归到个人/身份、运营、营销 Lead。中间是当天要联系的人。</figcaption>
+    </figure>
+    <figure>
+      <img src="02-ncr-models.svg" alt="四个模型返回结果集和客户集" />
+      <figcaption>2 · NCR / AI。四个模型各给一行结果。人落进今日必打、沉默唤醒、高 NCR、取消挽回这些客户集。</figcaption>
+    </figure>
+    <figure>
+      <img src="03-score-to-call.svg" alt="分数进入坐席当天的名单" />
+      <figcaption>3 · Track C。先打谁、好坐席的步骤、隔多久打、一天几条新线索和老线索。</figcaption>
+    </figure>
+  </main>
+</body>
+</html>

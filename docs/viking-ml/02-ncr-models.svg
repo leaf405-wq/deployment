@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img">
+<rect width="1920" height="1080" fill="#F4F6F8"/>
+<style>text { font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "WenQuanYi Micro Hei", sans-serif; }</style>
+<rect x="0" y="0" width="1920" height="6" rx="0" fill="#C6A15B"/>
+<text x="40" y="28.0" fill="#5C6B7A" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">VIKING DATA PLATFORM  ·  NCR / AI</text>
+<text x="1880" y="28.0" fill="#5C6B7A" font-size="13" text-anchor="end" dominant-baseline="middle">02  /  03</text>
+<text x="40" y="62.0" fill="#0A2240" font-size="30" text-anchor="start" dominant-baseline="middle" font-weight="700">四个模型各交一份分，落点是客户集，不是另一张报表</text>
+<text x="40" y="99" fill="#5C6B7A" font-size="15" text-anchor="start" dominant-baseline="auto">同一 VikingID 上并行四条：XGBoost 看会不会订，贝叶斯看下一通该不该打，分类聚类给出第 1 张图的 8 个叶，回归解释这位客人的 NCR。分数进结果集。结果集按规则落进客户集，呼叫中心只领客户集。</text>
+<text x="40" y="119.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle" font-weight="700">SEVEN SALES STAGES  ·  11 TOUCHPOINTS  ·  78 TOUCHPOINT EVENTS (53 DEVELOPED)</text>
+<rect x="40.0" y="132" width="256.0" height="64" rx="0" fill="#0A2240"/>
+<text x="52.0" y="154.0" fill="#FFFFFF" font-size="18" text-anchor="start" dominant-baseline="middle" font-weight="700">S1</text>
+<text x="52.0" y="186.0" fill="#FFFFFF" font-size="12" text-anchor="start" dominant-baseline="middle">Lead acquisition</text>
+<rect x="304.0" y="132" width="256.0" height="64" rx="0" fill="#12304F"/>
+<text x="316.0" y="154.0" fill="#FFFFFF" font-size="18" text-anchor="start" dominant-baseline="middle" font-weight="700">S2</text>
+<text x="316.0" y="186.0" fill="#FFFFFF" font-size="12" text-anchor="start" dominant-baseline="middle">Engagement</text>
+<rect x="568.0" y="132" width="256.0" height="64" rx="0" fill="#1B3A5C"/>
+<text x="580.0" y="154.0" fill="#FFFFFF" font-size="18" text-anchor="start" dominant-baseline="middle" font-weight="700">S3</text>
+<text x="580.0" y="186.0" fill="#FFFFFF" font-size="12" text-anchor="start" dominant-baseline="middle">Qualification</text>
+<rect x="832.0" y="132" width="256.0" height="64" rx="0" fill="#2A4C70"/>
+<text x="844.0" y="154.0" fill="#FFFFFF" font-size="18" text-anchor="start" dominant-baseline="middle" font-weight="700">S4</text>
+<text x="844.0" y="186.0" fill="#FFFFFF" font-size="12" text-anchor="start" dominant-baseline="middle">Quotation</text>
+<rect x="1096.0" y="132" width="256.0" height="64" rx="0" fill="#37587C"/>
+<text x="1108.0" y="154.0" fill="#FFFFFF" font-size="18" text-anchor="start" dominant-baseline="middle" font-weight="700">S5</text>
+<text x="1108.0" y="178.0" fill="#FFFFFF" font-size="12" text-anchor="start"><tspan x="1108.0" dy="0">Booking &amp;</tspan><tspan x="1108.0" dy="16">payment</tspan></text>
+<rect x="1360.0" y="132" width="256.0" height="64" rx="0" fill="#4E6F90"/>
+<text x="1372.0" y="154.0" fill="#FFFFFF" font-size="18" text-anchor="start" dominant-baseline="middle" font-weight="700">S6</text>
+<text x="1372.0" y="178.0" fill="#FFFFFF" font-size="12" text-anchor="start"><tspan x="1372.0" dy="0">Fulfilment &amp;</tspan><tspan x="1372.0" dy="16">travel</tspan></text>
+<rect x="1624.0" y="132" width="256.0" height="64" rx="0" fill="#6B89A8"/>
+<text x="1636.0" y="154.0" fill="#FFFFFF" font-size="18" text-anchor="start" dominant-baseline="middle" font-weight="700">S7</text>
+<text x="1636.0" y="178.0" fill="#FFFFFF" font-size="12" text-anchor="start"><tspan x="1636.0" dy="0">Cancellation</tspan><tspan x="1636.0" dy="16">&amp; churn</tspan></text>
+<rect x="40.0" y="214" width="449.5" height="214" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="40.0" y="214" width="449.5" height="6" rx="0" fill="#12304F"/>
+<text x="54.0" y="241.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">XGBoost</text>
+<text x="54.0" y="265.0" fill="#1B3A5C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">转化倾向</text>
+<text x="54.0" y="286.0" fill="#5C6B7A" font-size="13" text-anchor="start" dominant-baseline="middle">窗口内会不会订成</text>
+<text x="54.0" y="315" fill="#0A2240" font-size="13" text-anchor="start" dominant-baseline="auto">输出 0–1 的分数，并给出抬高分数的两三个原因。对应「先打哪条线索」。</text>
+<text x="54.0" y="383.0" fill="#0A2240" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">例  V-10482   0.81</text>
+<text x="54.0" y="406.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">原因：报价已读、两通有效通话</text>
+<rect x="503.5" y="214" width="449.5" height="214" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="503.5" y="214" width="449.5" height="6" rx="0" fill="#1B3A5C"/>
+<text x="517.5" y="241.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">贝叶斯</text>
+<text x="517.5" y="265.0" fill="#1B3A5C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">下一通的后验</text>
+<text x="517.5" y="286.0" fill="#5C6B7A" font-size="13" text-anchor="start" dominant-baseline="middle">打了会不会有回应</text>
+<text x="517.5" y="315" fill="#0A2240" font-size="13" text-anchor="start" dominant-baseline="auto">用最近一次接触更新接通和成交的概率。太疏会忘，太密会烦。</text>
+<text x="517.5" y="383.0" fill="#0A2240" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">例  V-22811   0.18</text>
+<text x="517.5" y="406.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">31 天没有接通，后验已经很低</text>
+<rect x="967.0" y="214" width="449.5" height="214" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="967.0" y="214" width="449.5" height="6" rx="0" fill="#2A4C70"/>
+<text x="981.0" y="241.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">分类聚类</text>
+<text x="981.0" y="265.0" fill="#1B3A5C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">8 个动态叶</text>
+<text x="981.0" y="286.0" fill="#5C6B7A" font-size="13" text-anchor="start" dominant-baseline="middle">今天这个人是谁</text>
+<text x="981.0" y="315" fill="#0A2240" font-size="13" text-anchor="start" dominant-baseline="auto">和第一张是同一套叶。聚类不合并身份，只决定标签。叶每天重算。</text>
+<text x="981.0" y="383.0" fill="#0A2240" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">例  V-07730   叶 1</text>
+<text x="981.0" y="406.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">复购家庭，新询价不另开一人</text>
+<rect x="1430.5" y="214" width="449.5" height="214" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="1430.5" y="214" width="449.5" height="6" rx="0" fill="#37587C"/>
+<text x="1444.5" y="241.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">回归</text>
+<text x="1444.5" y="265.0" fill="#1B3A5C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">NCR / 每位客人</text>
+<text x="1444.5" y="286.0" fill="#5C6B7A" font-size="13" text-anchor="start" dominant-baseline="middle">这位客人值多少</text>
+<text x="1444.5" y="315" fill="#0A2240" font-size="13" text-anchor="start" dominant-baseline="auto">报表层已有 rep_ncr_by_pax。回归把 NCR 拆回航次、舱和历史，不新造口径。</text>
+<text x="1444.5" y="383.0" fill="#0A2240" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">例  V-08873   高 NCR</text>
+<text x="1444.5" y="406.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">尾款未付，所以还不能算稳住</text>
+<text x="40" y="455.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">结果集  ·  一行一个人，一行一个模型</text>
+<text x="1880" y="455.0" fill="#5C6B7A" font-size="14" text-anchor="end" dominant-baseline="middle">落在右边的客户集之后，才进坐席名单</text>
+<rect x="40" y="474" width="1288" height="32" rx="0" fill="#0A2240"/>
+<text x="48" y="490.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">VikingID</text>
+<text x="188" y="490.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">模型</text>
+<text x="338" y="490.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">分数</text>
+<text x="448" y="490.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">抬高或压低分数的原因</text>
+<text x="968" y="490.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">落在</text>
+<rect x="40" y="506" width="1288" height="58" rx="0" fill="#FFFFFF"/>
+<line x1="40" y1="564" x2="1328" y2="564" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="40" y="506" width="4" height="58" rx="0" fill="#0A2240"/>
+<text x="48" y="535.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-10482</text>
+<text x="188" y="535.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">XGBoost</text>
+<text x="338" y="535.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">0.81</text>
+<text x="448" y="535.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">报价已读，两通有效通话</text>
+<text x="968" y="535.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">今日必打</text>
+<rect x="40" y="564" width="1288" height="58" rx="0" fill="#FBF4F2"/>
+<line x1="40" y1="622" x2="1328" y2="622" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="40" y="564" width="4" height="58" rx="0" fill="#8C3A32"/>
+<text x="48" y="593.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-22811</text>
+<text x="188" y="593.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">贝叶斯</text>
+<text x="338" y="593.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">0.18</text>
+<text x="448" y="593.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">31 天未接通，再密打会更低</text>
+<text x="968" y="593.0" fill="#8C3A32" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">沉默唤醒</text>
+<rect x="40" y="622" width="1288" height="58" rx="0" fill="#FBF7EF"/>
+<line x1="40" y1="680" x2="1328" y2="680" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="40" y="622" width="4" height="58" rx="0" fill="#8A5A12"/>
+<text x="48" y="651.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-08873</text>
+<text x="188" y="651.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">回归</text>
+<text x="338" y="651.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">高 NCR</text>
+<text x="448" y="651.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">舱位高，尾款仍开着</text>
+<text x="968" y="651.0" fill="#8A5A12" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">高 NCR · 资深坐席</text>
+<rect x="40" y="680" width="1288" height="58" rx="0" fill="#FBF4F2"/>
+<line x1="40" y1="738" x2="1328" y2="738" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="40" y="680" width="4" height="58" rx="0" fill="#8C3A32"/>
+<text x="48" y="709.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-44190</text>
+<text x="188" y="709.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">XGBoost</text>
+<text x="338" y="709.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">0.74 取消</text>
+<text x="448" y="709.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S7，取消后 12 天无新接触</text>
+<text x="968" y="709.0" fill="#8C3A32" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">取消挽回</text>
+<rect x="40" y="738" width="1288" height="58" rx="0" fill="#FFFFFF"/>
+<line x1="40" y1="796" x2="1328" y2="796" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="40" y="738" width="4" height="58" rx="0" fill="#1B3A5C"/>
+<text x="48" y="767.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-19004</text>
+<text x="188" y="767.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">聚类 叶 3</text>
+<text x="338" y="767.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">—</text>
+<text x="448" y="767.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">9 天后出发，护照页未回</text>
+<text x="968" y="767.0" fill="#1B3A5C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">履约跟进</text>
+<rect x="40" y="796" width="1288" height="58" rx="0" fill="#F7F9FB"/>
+<line x1="40" y1="854" x2="1328" y2="854" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="40" y="796" width="4" height="58" rx="0" fill="#37587C"/>
+<text x="48" y="825.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-05521</text>
+<text x="188" y="825.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">贝叶斯</text>
+<text x="338" y="825.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">0.46</text>
+<text x="448" y="825.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">资格已过，还没有报价</text>
+<text x="968" y="825.0" fill="#37587C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">待报价</text>
+<rect x="40" y="854" width="1288" height="58" rx="0" fill="#FFFFFF"/>
+<line x1="40" y1="912" x2="1328" y2="912" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="40" y="854" width="4" height="58" rx="0" fill="#0A2240"/>
+<text x="48" y="883.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-07730</text>
+<text x="188" y="883.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">聚类 叶 1</text>
+<text x="338" y="883.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">—</text>
+<text x="448" y="883.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">家庭已有出航，今天新留资</text>
+<text x="968" y="883.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">复购，不新建档</text>
+<rect x="1348" y="474" width="532" height="438" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<text x="1368" y="501.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">客户集</text>
+<text x="1368" y="527.0" fill="#5C6B7A" font-size="13" text-anchor="start" dominant-baseline="middle">坐席不看模型名，只看自己领到的集。</text>
+<rect x="1368" y="548" width="492" height="48" rx="4" fill="#F4F6F8"/>
+<rect x="1368" y="548" width="4" height="48" rx="0" fill="#0A2240"/>
+<text x="1384" y="563.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">今日必打</text>
+<text x="1384" y="582.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">倾向分高，且停在 S3 或 S4</text>
+<rect x="1368" y="600" width="492" height="48" rx="4" fill="#F4F6F8"/>
+<rect x="1368" y="600" width="4" height="48" rx="0" fill="#8C3A32"/>
+<text x="1384" y="615.0" fill="#8C3A32" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">沉默唤醒</text>
+<text x="1384" y="634.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">空窗 ≥ 30 天，后验已低</text>
+<rect x="1368" y="652" width="492" height="48" rx="4" fill="#F4F6F8"/>
+<rect x="1368" y="652" width="4" height="48" rx="0" fill="#8A5A12"/>
+<text x="1384" y="667.0" fill="#8A5A12" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">高 NCR · 资深坐席</text>
+<text x="1384" y="686.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">回归把高客单和未付尾款分开</text>
+<rect x="1368" y="704" width="492" height="48" rx="4" fill="#F4F6F8"/>
+<rect x="1368" y="704" width="4" height="48" rx="0" fill="#8C3A32"/>
+<text x="1384" y="719.0" fill="#8C3A32" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">取消挽回</text>
+<text x="1384" y="738.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">S7，舱位释放后的固定天数</text>
+<rect x="1368" y="756" width="492" height="48" rx="4" fill="#F4F6F8"/>
+<rect x="1368" y="756" width="4" height="48" rx="0" fill="#1B3A5C"/>
+<text x="1384" y="771.0" fill="#1B3A5C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">履约跟进</text>
+<text x="1384" y="790.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">叶 3，材料或行中服务</text>
+<rect x="1368" y="808" width="492" height="48" rx="4" fill="#F4F6F8"/>
+<rect x="1368" y="808" width="4" height="48" rx="0" fill="#37587C"/>
+<text x="1384" y="823.0" fill="#37587C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">待报价</text>
+<text x="1384" y="842.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">资格已过，报价还没有发出</text>
+<rect x="1368" y="860" width="492" height="48" rx="4" fill="#F4F6F8"/>
+<rect x="1368" y="860" width="4" height="48" rx="0" fill="#0A2240"/>
+<text x="1384" y="875.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">复购，不新建档</text>
+<text x="1384" y="894.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">叶 1。沿用原来的 VikingID</text>
+<text x="40" y="1056.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">示例分数。NCR 用报表层 rep_ncr_by_pax 的口径，回归不另起定义。Track C 的模型计划是十周，这些分数还不是已上线的生产分。</text>
+</svg>

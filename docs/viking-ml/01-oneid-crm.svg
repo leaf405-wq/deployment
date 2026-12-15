@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img">
+<rect width="1920" height="1080" fill="#F4F6F8"/>
+<style>text { font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "WenQuanYi Micro Hei", sans-serif; }</style>
+<rect x="0" y="0" width="1920" height="6" rx="0" fill="#C6A15B"/>
+<text x="40" y="28.0" fill="#5C6B7A" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">VIKING DATA PLATFORM  ·  ONEID</text>
+<text x="1880" y="28.0" fill="#5C6B7A" font-size="13" text-anchor="end" dominant-baseline="middle">01  /  03</text>
+<text x="40" y="62.0" fill="#0A2240" font-size="30" text-anchor="start" dominant-baseline="middle" font-weight="700">一个人一个 VikingID，梯度提升分成 8 类，再交给营销打电话</text>
+<text x="40" y="99" fill="#5C6B7A" font-size="15" text-anchor="start" dominant-baseline="auto">电话、UnionID、企微外部 ID、护照、设备，每天合并成一个 VikingID。梯度提升用阶段、沉默天数、是否复购家庭、尾款、行前材料，把这个人分进 8 个叶。叶会随每天重算移动。叶再归到三类标签：个人/身份、运营、营销 Lead。</text>
+<text x="40" y="123.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle" font-weight="700">SEVEN SALES STAGES  ·  11 TOUCHPOINTS  ·  78 TOUCHPOINT EVENTS (53 DEVELOPED)</text>
+<rect x="40.0" y="136" width="256.0" height="78" rx="0" fill="#0A2240"/>
+<text x="52.0" y="158.0" fill="#FFFFFF" font-size="18" text-anchor="start" dominant-baseline="middle" font-weight="700">S1</text>
+<text x="52.0" y="190.0" fill="#FFFFFF" font-size="12" text-anchor="start" dominant-baseline="middle">Lead acquisition</text>
+<rect x="304.0" y="136" width="256.0" height="78" rx="0" fill="#12304F"/>
+<text x="316.0" y="158.0" fill="#FFFFFF" font-size="18" text-anchor="start" dominant-baseline="middle" font-weight="700">S2</text>
+<text x="316.0" y="190.0" fill="#FFFFFF" font-size="12" text-anchor="start" dominant-baseline="middle">Engagement</text>
+<rect x="568.0" y="136" width="256.0" height="78" rx="0" fill="#1B3A5C"/>
+<text x="580.0" y="158.0" fill="#FFFFFF" font-size="18" text-anchor="start" dominant-baseline="middle" font-weight="700">S3</text>
+<text x="580.0" y="190.0" fill="#FFFFFF" font-size="12" text-anchor="start" dominant-baseline="middle">Qualification</text>
+<rect x="832.0" y="136" width="256.0" height="78" rx="0" fill="#2A4C70"/>
+<text x="844.0" y="158.0" fill="#FFFFFF" font-size="18" text-anchor="start" dominant-baseline="middle" font-weight="700">S4</text>
+<text x="844.0" y="190.0" fill="#FFFFFF" font-size="12" text-anchor="start" dominant-baseline="middle">Quotation</text>
+<rect x="1096.0" y="136" width="256.0" height="78" rx="0" fill="#37587C"/>
+<text x="1108.0" y="158.0" fill="#FFFFFF" font-size="18" text-anchor="start" dominant-baseline="middle" font-weight="700">S5</text>
+<text x="1108.0" y="182.0" fill="#FFFFFF" font-size="12" text-anchor="start"><tspan x="1108.0" dy="0">Booking &amp;</tspan><tspan x="1108.0" dy="16">payment</tspan></text>
+<rect x="1360.0" y="136" width="256.0" height="78" rx="0" fill="#4E6F90"/>
+<text x="1372.0" y="158.0" fill="#FFFFFF" font-size="18" text-anchor="start" dominant-baseline="middle" font-weight="700">S6</text>
+<text x="1372.0" y="182.0" fill="#FFFFFF" font-size="12" text-anchor="start"><tspan x="1372.0" dy="0">Fulfilment &amp;</tspan><tspan x="1372.0" dy="16">travel</tspan></text>
+<rect x="1624.0" y="136" width="256.0" height="78" rx="0" fill="#6B89A8"/>
+<text x="1636.0" y="158.0" fill="#FFFFFF" font-size="18" text-anchor="start" dominant-baseline="middle" font-weight="700">S7</text>
+<text x="1636.0" y="182.0" fill="#FFFFFF" font-size="12" text-anchor="start"><tspan x="1636.0" dy="0">Cancellation</tspan><tspan x="1636.0" dy="16">&amp; churn</tspan></text>
+<rect x="40" y="232" width="392" height="796" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="448" y="232" width="1064" height="796" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="1528" y="232" width="352" height="796" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
+<text x="56" y="257.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">梯度提升 · 8 个动态叶</text>
+<text x="56" y="285" fill="#5C6B7A" font-size="13" text-anchor="start" dominant-baseline="auto">多棵浅树一起投票。下面是今天的叶，不是写死的名单。</text>
+<rect x="56" y="316" width="8" height="22" rx="0" fill="#0A2240"/>
+<text x="72" y="327.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">个人 / 身份</text>
+<rect x="56" y="344" width="344" height="46" rx="4" fill="#E7EEF5"/>
+<rect x="56" y="344" width="4" height="46" rx="0" fill="#0A2240"/>
+<text x="70" y="367.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">1</text>
+<text x="96" y="358.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">复购家庭</text>
+<text x="96" y="376.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">同一家庭编号至少两人，且有过出航</text>
+<rect x="56" y="396" width="344" height="46" rx="4" fill="#E7EEF5"/>
+<rect x="56" y="396" width="4" height="46" rx="0" fill="#0A2240"/>
+<text x="70" y="419.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">2</text>
+<text x="96" y="410.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">首航客人</text>
+<text x="96" y="428.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">第一次进入旅程，还没有家庭同行</text>
+<rect x="56" y="454" width="8" height="22" rx="0" fill="#1B3A5C"/>
+<text x="72" y="465.0" fill="#1B3A5C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">运营</text>
+<rect x="56" y="482" width="344" height="46" rx="4" fill="#E7EEF5"/>
+<rect x="56" y="482" width="4" height="46" rx="0" fill="#1B3A5C"/>
+<text x="70" y="505.0" fill="#1B3A5C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">3</text>
+<text x="96" y="496.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">履约在途</text>
+<text x="96" y="514.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">已付款，出发前材料或行中服务</text>
+<rect x="56" y="534" width="344" height="46" rx="4" fill="#E7EEF5"/>
+<rect x="56" y="534" width="4" height="46" rx="0" fill="#1B3A5C"/>
+<text x="70" y="557.0" fill="#1B3A5C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">4</text>
+<text x="96" y="548.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">付款风险</text>
+<text x="96" y="566.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">已订舱，订金或尾款未齐</text>
+<rect x="56" y="586" width="344" height="46" rx="4" fill="#E7EEF5"/>
+<rect x="56" y="586" width="4" height="46" rx="0" fill="#1B3A5C"/>
+<text x="70" y="609.0" fill="#1B3A5C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">5</text>
+<text x="96" y="600.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">服务异常</text>
+<text x="96" y="618.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">投诉、未接、满意度低</text>
+<rect x="56" y="644" width="8" height="22" rx="0" fill="#37587C"/>
+<text x="72" y="655.0" fill="#37587C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">营销 Lead</text>
+<rect x="56" y="672" width="344" height="46" rx="4" fill="#E7EEF5"/>
+<rect x="56" y="672" width="4" height="46" rx="0" fill="#37587C"/>
+<text x="70" y="695.0" fill="#37587C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">6</text>
+<text x="96" y="686.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">高意向</text>
+<text x="96" y="704.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">报价已看、窗口内可能成交</text>
+<rect x="56" y="724" width="344" height="46" rx="4" fill="#E7EEF5"/>
+<rect x="56" y="724" width="4" height="46" rx="0" fill="#37587C"/>
+<text x="70" y="747.0" fill="#37587C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">7</text>
+<text x="96" y="738.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">沉默超过 30 天</text>
+<text x="96" y="756.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">空窗，不等于丢失</text>
+<rect x="56" y="776" width="344" height="46" rx="4" fill="#E7EEF5"/>
+<rect x="56" y="776" width="4" height="46" rx="0" fill="#37587C"/>
+<text x="70" y="799.0" fill="#37587C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">8</text>
+<text x="96" y="790.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">取消挽回</text>
+<text x="96" y="808.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">S7，舱位已释放</text>
+<text x="464" y="257.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">今天要打的人</text>
+<text x="1490" y="257.0" fill="#5C6B7A" font-size="13" text-anchor="end" dominant-baseline="middle">警示写在这一行上。坐席按行联系，不按平均数。</text>
+<rect x="464" y="280" width="1032" height="36" rx="0" fill="#0A2240"/>
+<text x="472" y="298.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">VikingID</text>
+<text x="622" y="298.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">阶段</text>
+<text x="790" y="298.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">标签</text>
+<text x="940" y="298.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">最近接触</text>
+<text x="1150" y="298.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">警示</text>
+<text x="1420" y="298.0" fill="#FFFFFF" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">坐席</text>
+<rect x="464" y="316" width="1032" height="78" rx="0" fill="#FBF4F2"/>
+<line x1="464" y1="394" x2="1496" y2="394" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="464" y="316" width="4" height="78" rx="0" fill="#8C3A32"/>
+<text x="472" y="355.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-10482</text>
+<text x="622" y="355.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S4  Quotation</text>
+<text x="790" y="355.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">6  高意向</text>
+<text x="940" y="355.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">报价已读  2 天</text>
+<text x="1150" y="355.0" fill="#8C3A32" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">报价 48 小时后失效</text>
+<text x="1420" y="355.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">坐席 12</text>
+<rect x="464" y="394" width="1032" height="78" rx="0" fill="#FBF4F2"/>
+<line x1="464" y1="472" x2="1496" y2="472" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="464" y="394" width="4" height="78" rx="0" fill="#8C3A32"/>
+<text x="472" y="433.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-22811</text>
+<text x="622" y="433.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S2  Engagement</text>
+<text x="790" y="433.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">7  沉默 30 天</text>
+<text x="940" y="433.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">未接  31 天</text>
+<text x="1150" y="433.0" fill="#8C3A32" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">空窗超过 30 天</text>
+<text x="1420" y="433.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">坐席 07</text>
+<rect x="464" y="472" width="1032" height="78" rx="0" fill="#FBF7EF"/>
+<line x1="464" y1="550" x2="1496" y2="550" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="464" y="472" width="4" height="78" rx="0" fill="#8A5A12"/>
+<text x="472" y="511.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-08873</text>
+<text x="622" y="511.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S5  Booking</text>
+<text x="790" y="511.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">4  付款风险</text>
+<text x="940" y="511.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">订金已付</text>
+<text x="1150" y="511.0" fill="#8A5A12" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">尾款未付</text>
+<text x="1420" y="511.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">坐席 03</text>
+<rect x="464" y="550" width="1032" height="78" rx="0" fill="#FBF4F2"/>
+<line x1="464" y1="628" x2="1496" y2="628" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="464" y="550" width="4" height="78" rx="0" fill="#8C3A32"/>
+<text x="472" y="589.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-44190</text>
+<text x="622" y="589.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S7  Churn</text>
+<text x="790" y="589.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">8  取消挽回</text>
+<text x="940" y="589.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">取消  12 天</text>
+<text x="1150" y="589.0" fill="#8C3A32" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">舱位已释放</text>
+<text x="1420" y="589.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">坐席 12</text>
+<rect x="464" y="628" width="1032" height="78" rx="0" fill="#FBF7EF"/>
+<line x1="464" y1="706" x2="1496" y2="706" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="464" y="628" width="4" height="78" rx="0" fill="#8A5A12"/>
+<text x="472" y="667.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-19004</text>
+<text x="622" y="667.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S6  Fulfilment</text>
+<text x="790" y="667.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">3  履约在途</text>
+<text x="940" y="667.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">9 天后出发</text>
+<text x="1150" y="667.0" fill="#8A5A12" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">护照页未回传</text>
+<text x="1420" y="667.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">坐席 03</text>
+<rect x="464" y="706" width="1032" height="78" rx="0" fill="#F7F9FB"/>
+<line x1="464" y1="784" x2="1496" y2="784" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="464" y="706" width="4" height="78" rx="0" fill="#1B3A5C"/>
+<text x="472" y="745.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-05521</text>
+<text x="622" y="745.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S3  Qualification</text>
+<text x="790" y="745.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">2  首航客人</text>
+<text x="940" y="745.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">昨天完成资格</text>
+<text x="1150" y="745.0" fill="#1B3A5C" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">还没有报价</text>
+<text x="1420" y="745.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">坐席 07</text>
+<rect x="464" y="784" width="1032" height="78" rx="0" fill="#FFFFFF"/>
+<line x1="464" y1="862" x2="1496" y2="862" stroke="#D5DDE6" stroke-width="1"/>
+<rect x="464" y="784" width="4" height="78" rx="0" fill="#0A2240"/>
+<text x="472" y="823.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">V-07730</text>
+<text x="622" y="823.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">S1  Lead</text>
+<text x="790" y="823.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">1  复购家庭</text>
+<text x="940" y="823.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">今天网站留资</text>
+<text x="1150" y="823.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">老客人问新航线</text>
+<text x="1420" y="823.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle">坐席 15</text>
+<text x="1544" y="257.0" fill="#0A2240" font-size="16" text-anchor="start" dominant-baseline="middle" font-weight="700">行上的警示</text>
+<rect x="1544" y="284" width="320" height="92" rx="6" fill="#F4F6F8"/>
+<rect x="1544" y="284" width="4" height="92" rx="0" fill="#8C3A32"/>
+<text x="1560" y="304.0" fill="#8C3A32" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">空窗超过 30 天</text>
+<text x="1560" y="331" fill="#0A2240" font-size="13" text-anchor="start" dominant-baseline="auto">转化前的沉默不等于丢失。先于新线索回拨。</text>
+<rect x="1544" y="388" width="320" height="92" rx="6" fill="#F4F6F8"/>
+<rect x="1544" y="388" width="4" height="92" rx="0" fill="#8C3A32"/>
+<text x="1560" y="408.0" fill="#8C3A32" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">报价即将失效</text>
+<text x="1560" y="435" fill="#0A2240" font-size="13" text-anchor="start" dominant-baseline="auto">S4。48 小时内没有下一通，倾向分会掉。</text>
+<rect x="1544" y="492" width="320" height="92" rx="6" fill="#F4F6F8"/>
+<rect x="1544" y="492" width="4" height="92" rx="0" fill="#8A5A12"/>
+<text x="1560" y="512.0" fill="#8A5A12" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">尾款未付</text>
+<text x="1560" y="539" fill="#0A2240" font-size="13" text-anchor="start" dominant-baseline="auto">S5。订金在，舱位还不稳。</text>
+<rect x="1544" y="596" width="320" height="92" rx="6" fill="#F4F6F8"/>
+<rect x="1544" y="596" width="4" height="92" rx="0" fill="#8A5A12"/>
+<text x="1560" y="616.0" fill="#8A5A12" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">行前材料缺</text>
+<text x="1560" y="643" fill="#0A2240" font-size="13" text-anchor="start" dominant-baseline="auto">S6。出发日前仍缺护照页。</text>
+<rect x="1544" y="700" width="320" height="92" rx="6" fill="#F4F6F8"/>
+<rect x="1544" y="700" width="4" height="92" rx="0" fill="#0A2240"/>
+<text x="1560" y="720.0" fill="#0A2240" font-size="14" text-anchor="start" dominant-baseline="middle" font-weight="700">复购问新航线</text>
+<text x="1560" y="747" fill="#0A2240" font-size="13" text-anchor="start" dominant-baseline="auto">不要当成全新线索。沿用家庭和等级。</text>
+<text x="1544" y="825" fill="#5C6B7A" font-size="13" text-anchor="start" dominant-baseline="auto">标签变了，这一行的警示跟着变。不另建一张客人主表。</text>
+<text x="40" y="1056.0" fill="#5C6B7A" font-size="12" text-anchor="start" dominant-baseline="middle">示例行，不是在册客人。身份：dim_vikingid_mapping，每天全量合并。行为：fact_customer_journey，一次动作一行。</text>
+</svg>
