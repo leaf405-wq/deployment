@@ -4,6 +4,10 @@
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from docx import Document
+from docx.oxml.ns import qn as docx_qn
+from docx.shared import Pt, RGBColor as DocxRGB
+
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_SHAPE
@@ -198,9 +202,9 @@ def slide_one():
     s = Slide("01-oneid-clean.svg")
     chrome(
         s,
-        "VIKING DATA PLATFORM   ·   后台  ·  只做数据清洗",
+        "VIKING DATA PLATFORM   ·   后台  ·  一个人，三类标签",
         "OneID 后台名单：先合成一个人，再写三类标签",
-        "这一页不给坐席看。电话、UnionID、企微外部 ID、护照、设备收成一个 VikingID。标签只有个人/身份、运营、营销 Lead。8 个叶在下一页。",
+        "电话、UnionID、企微外部 ID、护照、设备收成一个 VikingID，再写个人/身份、运营、营销 Lead。这一行就是 CRM 要管的这个人。8 个叶在下一页。",
         "01  /  03",
     )
     y, bh = 132, 896
@@ -359,122 +363,134 @@ def slide_three():
     chrome(
         s,
         "VIKING DATA PLATFORM   ·   NCR / AI   ·   闭合",
-        "30 / 60 / 90 / 180 天的转化和退化，交回五个部门",
-        "XGBoost、贝叶斯、分类聚类、回归各算一份。S1 的 tenure 是新开始的转化。退化是停住或失去接触。因子分析看原因，回归看 NCR。",
+        "新客转化、老客留存、客单价，交回五个部门",
+        "XGBoost、贝叶斯、分类聚类、回归各算一份。新客看 30/60/90 天转化。老客看 30/60/90/180 天留存。客单价和成本用示例口径，净贡献仍读 rep_ncr_by_pax。",
         "03  /  03",
     )
     methods = [
-        ("XGBoost", "窗口内会不会进入下一阶段"),
-        ("贝叶斯", "下一通打了，回应概率更新多少"),
+        ("XGBoost", "新客这个窗口会不会转化"),
+        ("贝叶斯", "老客再联系，留存概率更新多少"),
         ("分类聚类", "人落在 8 叶里的哪一个"),
-        ("回归", "这位客人的 NCR 由什么组成"),
+        ("回归", "客单价和 NCR 由什么组成"),
     ]
     mw = (W - 80 - 12 * 3) / 4
     for i, (name, job) in enumerate(methods):
         x = 40 + i * (mw + 12)
-        s.rect(x, 128, mw, 58, WHITE, LINE, 1, 6)
-        s.rect(x, 128, 4, 58, STAGES[i + 2][2])
-        s.text(name, x + 16, 128, mw - 28, 28, 14, INK, bold=True)
-        s.text(job, x + 16, 154, mw - 28, 26, 12, MUTED)
+        s.rect(x, 126, mw, 50, WHITE, LINE, 1, 6)
+        s.rect(x, 126, 4, 50, STAGES[i + 2][2])
+        s.text(name, x + 16, 126, mw - 28, 24, 14, INK, bold=True)
+        s.text(job, x + 16, 148, mw - 28, 24, 12, MUTED)
 
-    s.text("S1 示例  ·  tenure，新开始的转化", 40, 200, 700, 24, 15, INK, bold=True)
-    s.text("进入 S1 的同一批人。人数固定，便于看时间拉开后的比例。", 760, 200, 700, 24, 13, MUTED, align="right")
-    cols = [120, 180, 140, 480]
-    headers = ["窗口", "转化到 S2 及以后", "样本人数", "因子分析里最大的一项"]
+    s.text("新客示例  ·  S1 leads 的转化", 40, 186, 560, 22, 15, INK, bold=True)
+    s.text("第一次进入 S1 的人。人数在三个窗口里不变。", 40, 208, 880, 18, 12, MUTED)
+    cols = [88, 110, 88, 634]
+    headers = ["窗口", "转化率", "样本", "这一窗在看什么"]
     tx, ty, tw = 40, 230, 920
-    # fit cols to 920
-    cols = [110, 200, 140, 470]
-    s.rect(tx, ty, tw, 32, INK)
+    s.rect(tx, ty, tw, 28, INK)
     x = tx
     for header, w in zip(headers, cols):
-        s.text(header, x + 8, ty, w - 10, 32, 13, WHITE, bold=True)
+        s.text(header, x + 8, ty, w - 10, 28, 13, WHITE, bold=True)
         x += w
     tenure = [
-        ("30 天", "18%", "420", "首响是否在 10 分钟内"),
-        ("60 天", "27%", "420", "是否仍由第一次接通的坐席跟"),
-        ("90 天", "31%", "420", "报价有没有发出"),
+        ("30 天", "18%", "420", "有没有从 S1 进入 S2"),
+        ("60 天", "27%", "420", "有没有发出报价"),
+        ("90 天", "31%", "420", "有没有付订金"),
     ]
     for i, row in enumerate(tenure):
-        ry = ty + 32 + i * 52
-        s.rect(tx, ry, tw, 52, WHITE if i % 2 == 0 else "F7F9FB")
-        s.line(tx, ry + 52, tx + tw, ry + 52, LINE, 1)
+        ry = ty + 28 + i * 53
+        s.rect(tx, ry, tw, 53, WHITE if i % 2 == 0 else "F7F9FB")
+        s.line(tx, ry + 53, tx + tw, ry + 53, LINE, 1)
         x = tx
         for j, (cell, w) in enumerate(zip(row, cols)):
-            s.text(cell, x + 8, ry, w - 12, 52, 15, INK, bold=(j == 1))
+            s.text(cell, x + 8, ry, w - 12, 53, 14, INK, bold=(j == 1))
             x += w
 
-    s.text("退化  ·  停住或失去接触", 980, 200, 500, 24, 15, INK, bold=True)
-    s.text("同一批人里，到点仍停在进入时的阶段。", 1400, 200, 480, 24, 13, MUTED, align="right")
-    c2 = [120, 140, 640]
-    h2 = ["窗口", "退化率", "这一窗在说什么"]
+    s.text("老客示例  ·  留存", 980, 186, 400, 22, 15, INK, bold=True)
+    s.text("已经出航过的人。到点仍保持有效接触。", 1280, 208, 600, 18, 12, MUTED, align="right")
+    c2 = [88, 110, 88, 614]
+    h2 = ["窗口", "留存率", "样本", "这一窗在看什么"]
     tx2, tw2 = 980, 900
-    s.rect(tx2, ty, tw2, 32, "1B3A5C")
+    s.rect(tx2, ty, tw2, 28, "1B3A5C")
     x = tx2
     for header, w in zip(h2, c2):
-        s.text(header, x + 8, ty, w - 10, 32, 13, WHITE, bold=True)
+        s.text(header, x + 8, ty, w - 10, 28, 13, WHITE, bold=True)
         x += w
-    decay = [
-        ("30 天", "22%", "进入后再无有效接触"),
-        ("60 天", "35%", "没有报价，也没有第二次通话"),
-        ("90 天", "41%", "仍停在 S1"),
-        ("180 天", "48%", "半年来阶段没有向前"),
+    kept = [
+        ("30 天", "94%", "280", "出航后仍有有效接触"),
+        ("60 天", "88%", "280", "仍回应同一坐席"),
+        ("90 天", "81%", "280", "没有取消，也没有沉默"),
+        ("180 天", "67%", "280", "半年后仍可联系"),
     ]
-    for i, row in enumerate(decay):
-        ry = ty + 32 + i * 52
-        s.rect(tx2, ry, tw2, 52, "FBF4F2" if i == 3 else (WHITE if i % 2 == 0 else "F7F9FB"))
-        s.line(tx2, ry + 52, tx2 + tw2, ry + 52, LINE, 1)
+    for i, row in enumerate(kept):
+        ry = ty + 28 + i * 40
+        s.rect(tx2, ry, tw2, 40, WHITE if i % 2 == 0 else "F7F9FB")
+        s.line(tx2, ry + 40, tx2 + tw2, ry + 40, LINE, 1)
         x = tx2
         for j, (cell, w) in enumerate(zip(row, c2)):
-            s.text(cell, x + 8, ry, w - 12, 52, 15, ALERT if j == 1 else INK, bold=(j == 1))
+            s.text(cell, x + 8, ry, w - 12, 40, 14, "1B3A5C" if j == 1 else INK, bold=(j == 1))
             x += w
 
-    s.text("五个部门各拿自己的结果。样本是上面这批人，不是另一套客人。", 40, 492, 1400, 24, 15, INK, bold=True)
+    money = [
+        ("客单价", "新客首单、老客复购分开算。\n非取消订单的票价均值。稿里没有这条现成数。"),
+        ("成本", "每条有效线索的成本，和它带来的收入一起看。\n稿里建议两个都留。数字还没签。"),
+        ("盈利", "净贡献读 rep_ncr_by_pax。\n尾款未付的单列，不写成已实现利润。"),
+    ]
+    ew = (W - 80 - 12 * 2) / 3
+    for i, (name, body) in enumerate(money):
+        x = 40 + i * (ew + 12)
+        s.rect(x, 430, ew, 78, WHITE, LINE, 1, 6)
+        s.rect(x, 430, 4, 78, GOLD)
+        s.text(name, x + 16, 436, 120, 24, 14, INK, bold=True)
+        s.text("示例口径", x + 140, 438, ew - 170, 22, 12, MUTED, align="right")
+        s.text(body, x + 16, 462, ew - 32, 40, 13, INK, valign="top")
+
+    s.text("结果集是上面的率、客单价、成本和盈利。客户集是写回第 2 页的那一批人。", 40, 518, 1600, 22, 14, INK, bold=True)
     depts = [
-        ("市场部", "S1 的 30/60/90 转化，按渠道拆开。\n预算同时看每位线索带来的收入。"),
-        ("财务部", "回归解释 rep_ncr_by_pax。\n高 NCR 且尾款未付，单独列出，不写成已实现。"),
-        ("运营部", "S5、S6 的 30 天和 60 天退化：\n尾款、护照页、投诉。"),
-        ("营销部", "客户集写回第 2 页的警示：\n今日必打、沉默、取消挽回。"),
-        ("技术部", "特征、训练和验证怎么切、模型版本。\n挂起和冲突退回第 1 页重洗。"),
+        ("技术部", "特征、切分、模型版本。\n挂起和冲突退回第 1 页。"),
+        ("财务部", "回归解释 rep_ncr_by_pax。\n客单价、成本、未付尾款单列。"),
+        ("运营部", "老客 30 到 180 天的留存。\nS5、S6：尾款、护照、投诉。"),
+        ("营销部", "客户集写回第 2 页警示。\n今日必打、沉默、取消挽回。"),
+        ("业务部", "新客 S1 的 30/60/90 转化。\n按渠道决定先打哪一批。"),
     ]
     dw = (W - 80 - 12 * 4) / 5
     for i, (name, body) in enumerate(depts):
         x = 40 + i * (dw + 12)
-        s.rect(x, 526, dw, 176, WHITE, LINE, 1, 8)
-        s.rect(x, 526, dw, 4, GOLD)
-        s.text(name, x + 14, 540, dw - 28, 28, 16, INK, bold=True)
-        s.text(body, x + 14, 574, dw - 28, 112, 14, INK, valign="top")
+        s.rect(x, 548, dw, 112, WHITE, LINE, 1, 8)
+        s.rect(x, 548, dw, 3, GOLD)
+        s.text(name, x + 14, 556, dw - 28, 24, 15, INK, bold=True)
+        s.text(body, x + 14, 584, dw - 28, 68, 13, INK, valign="top")
 
-    s.rect(40, 720, 1840, 308, INK, rx=8)
-    s.text("闭合", 64, 736, 200, 24, 13, GOLD, bold=True)
-    s.text("部门的结果写回名单，下一轮样本用写回后的人重算。", 64, 762, 1200, 26, 16, WHITE, bold=True)
+    s.rect(40, 674, 1840, 286, INK, rx=8)
+    s.text("闭合", 64, 688, 200, 22, 13, GOLD, bold=True)
+    s.text("五份结果写回名单。下一轮用写回后的新客和老客重算。", 64, 712, 1400, 24, 16, WHITE, bold=True)
     loop = [
-        ("1", "清洗", "已合并的一行"),
+        ("1", "标签", "已合并的一行"),
         ("2", "8 叶", "CRM 上的警示"),
-        ("3", "样本", "30 到 180 天"),
-        ("4", "五部门", "各自的模型结果"),
+        ("3", "样本", "新客与老客"),
+        ("4", "五部门", "各自的结果集"),
         ("5", "回写", "标签、警示、名单"),
     ]
     for i, (n, a, b) in enumerate(loop):
         x = 64 + i * 360
-        s.text(n, x, 812, 32, 32, 18, GOLD, bold=True)
-        s.text(a, x + 36, 808, 250, 26, 16, WHITE, bold=True)
-        s.text(b, x + 36, 836, 250, 22, 13, "C5D4E4")
+        s.text(n, x, 752, 32, 28, 18, GOLD, bold=True)
+        s.text(a, x + 36, 748, 250, 24, 16, WHITE, bold=True)
+        s.text(b, x + 36, 774, 250, 20, 13, "C5D4E4")
         if i < 4:
-            s.text("→", x + 300, 816, 40, 28, 18, GOLD, align="middle")
-    s.text("回归的样本行是：NCR、阶段、停留天数、渠道、舱。口径用报表层已有的 rep_ncr_by_pax，不另起一个 NCR。图中的 18%、420 人是示例，不是这套平台已经跑出来的生产数。", 64, 868, 1760, 28, 14, "D5DDE6", valign="top")
+            s.text("→", x + 300, 756, 40, 24, 18, GOLD, align="middle")
+    s.text("回归行是：NCR、阶段、停留天数、渠道、舱、票价。口径用已有的 rep_ncr_by_pax。18%、94%、420 人、280 人都是示例，不是这套平台已经跑出来的生产数。", 64, 808, 1760, 24, 13, "D5DDE6")
     backs = [
         ("写回第 1 页", "三类标签和阶段写回已合并的行。挂起行仍不进样本。"),
         ("写回第 2 页", "营销部的客户集变成警示：今日必打、沉默、取消挽回。"),
-        ("退回重洗", "技术部标出的冲突和挂起，第二天回到第 1 页再并一次。"),
+        ("交给业务部", "新客转化按渠道拆开，用来决定这一周先打哪一批 leads。"),
     ]
     bw = (1840 - 64 - 16 * 2) / 3
     for i, (name, body) in enumerate(backs):
         x = 64 + i * (bw + 16)
-        s.rect(x, 908, bw, 96, "12304F", rx=6)
-        s.rect(x, 908, bw, 3, GOLD)
-        s.text(name, x + 16, 920, bw - 32, 26, 15, GOLD, bold=True)
-        s.text(body, x + 16, 950, bw - 32, 42, 14, WHITE, valign="top")
-    footer(s, "使用：每月用新的 30/60/90/180 窗口重算。营销部的客户集回到第 2 页。技术部把洗不干净的行退回第 1 页。")
+        s.rect(x, 848, bw, 86, "12304F", rx=6)
+        s.rect(x, 848, bw, 3, GOLD)
+        s.text(name, x + 16, 858, bw - 32, 24, 15, GOLD, bold=True)
+        s.text(body, x + 16, 886, bw - 32, 40, 13, WHITE, valign="top")
+    footer(s, "使用：每月重算新客 30/60/90 和老客 30/60/90/180。客单价、成本等定义签完再填数。营销部的客户集回第 2 页，洗不干净的行回第 1 页。")
     return s
 
 
@@ -503,9 +519,10 @@ def write_html():
 <body>
   <header>
     <h1>Viking Data Platform · 三页</h1>
-    <p>第一页只给后台：把多条身份洗成一个 VikingID，写上个人/身份、运营、营销 Lead。第二页给营销：梯度提升的 8 个叶，上面是 S1 到 S7，中间是电话、邮件、地址和警示。第三页把 30、60、90、180 天的转化和退化交回市场、财务、运营、营销、技术，再写回前两页。</p>
+    <p>第一页把多条身份收成一个 VikingID，写上个人/身份、运营、营销 Lead。这一行就是 CRM 要管的这个人。第二页给营销：梯度提升的 8 个叶，上面是 S1 到 S7，中间是电话、邮件、地址和警示。第三页把新客 30/60/90 天转化、老客 30/60/90/180 天留存、客单价和成本，交给技术、财务、运营、营销、业务，再写回前两页。</p>
     <div class="bar">
       <a class="dl" href="viking-ml-three-diagrams.pptx" download>下载 PPT（3 页）</a>
+      <a class="dl" href="viking-journey-brief.docx" download>下载其余页说明（Word）</a>
       <a href="01-oneid-clean.svg">第 1 张 SVG</a>
       <a href="02-crm.svg">第 2 张 SVG</a>
       <a href="03-closed-loop.svg">第 3 张 SVG</a>
@@ -514,7 +531,7 @@ def write_html():
   <main>
     <figure>
       <img src="01-oneid-clean.svg" alt="OneID 后台清洗名单" />
-      <figcaption>1 · 后台清洗。冲突没写完的行不进模型。三类标签写在名单上。</figcaption>
+      <figcaption>1 · 先合成一个人，再写三类标签。这一行就是 CRM 要管的这个人。</figcaption>
     </figure>
     <figure>
       <img src="02-crm.svg" alt="CRM 工作台，8 个动态叶和客人明细" />
@@ -522,7 +539,7 @@ def write_html():
     </figure>
     <figure>
       <img src="03-closed-loop.svg" alt="转化、退化和五个部门的闭合" />
-      <figcaption>3 · tenure 与退化。五个部门各拿一份结果，再写回清洗名单和 CRM。</figcaption>
+      <figcaption>3 · 新客转化、老客留存、客单价和成本。五份结果写回前两页。</figcaption>
     </figure>
   </main>
 </body>
@@ -530,12 +547,117 @@ def write_html():
 """
     (OUT / "index.html").write_text(html, encoding="utf-8")
 
+def doc_run(paragraph, text, size=11, bold=False, color=None):
+    run = paragraph.add_run(text)
+    run.bold = bold
+    run.font.size = Pt(size)
+    run.font.name = FONT
+    if color:
+        run.font.color.rgb = DocxRGB(*color)
+    rpr = run._element.get_or_add_rPr()
+    rfonts = rpr.find(docx_qn("w:rFonts"))
+    if rfonts is None:
+        rfonts = rpr.makeelement(docx_qn("w:rFonts"), {})
+        rpr.append(rfonts)
+    for attr in ("w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"):
+        rfonts.set(docx_qn(attr), FONT)
+    return run
+
+
+def doc_heading(document, text, level=1):
+    p = document.add_paragraph()
+    p.paragraph_format.space_before = Pt(16 if level == 1 else 12)
+    p.paragraph_format.space_after = Pt(4)
+    doc_run(p, text, 16 if level == 1 else 13, bold=True, color=(10, 34, 64))
+    return p
+
+
+def doc_body(document, text):
+    p = document.add_paragraph()
+    p.paragraph_format.space_after = Pt(6)
+    p.paragraph_format.line_spacing = 1.15
+    doc_run(p, text, 11, color=(26, 42, 64))
+    return p
+
+
+def write_docx():
+    document = Document()
+    section = document.sections[0]
+    section.page_width = Pt(595)
+    section.page_height = Pt(842)
+    section.left_margin = Pt(64)
+    section.right_margin = Pt(64)
+    section.top_margin = Pt(56)
+    section.bottom_margin = Pt(56)
+    normal = document.styles["Normal"]
+    normal.font.name = FONT
+    normal.font.size = Pt(11)
+
+    title = document.add_paragraph()
+    doc_run(title, "Viking 客户旅程数据稿说明", 22, bold=True, color=(10, 34, 64))
+    sub = document.add_paragraph()
+    doc_run(sub, "对照《Viking China Customer Journey Data Project》，稿面日期 2026 年 10 月 27 日。三张机器学习图是接在这份底座上的用法，不在原稿 24 页里。", 11, color=(92, 107, 122))
+
+    doc_heading(document, "先看这几条")
+    doc_body(document, "原稿是讨论稿。Track C 的机器学习是 10 周计划，基线要在该轨道的前两周才建立。稿里没有渠道对比的现成名次，也没有已经跑出来的转化率、留存率或客单价。三张图上的 18%、94%、420 人、280 人是示例，用来把口径摆出来。")
+    doc_body(document, "稿里出现了三个签字日期，不要合成一个。第 7 页写 UAT 签字目标是 10 月 23 日。第 24 页写交付组确认的签字日是 10 月 30 日。第 6 页写 10 月 31 日签字。以交付组当时的确认为准。")
+    doc_body(document, "NCR 在稿里是报表层的 rep_ncr_by_pax，也是业务架构上的一个应用名。这里不另起一个 NCR 定义。邮件和街道地址没有出现在身份字段列表里；三张图上的邮件和地址，是合并后客人资料里的掩码示例。")
+
+    doc_heading(document, "平台长什么样（第 2 到第 4 页）")
+    doc_body(document, "第 2 页是目录：系统介绍，以及数据怎么流。第 3 页是一张通用的大数据平台图，不是 Viking 已经买齐的清单。它把平台分成存储、服务、治理、运维，下面是接入、计算、数据湖、元数据和质量，上面是报表、销售预测、经营指标，再往上是业务场景。旁边标了 DevOps、DataOps、MLOps。对这三张图有用的是最后一项：模型要有版本、训练切分和验证，不能只交一个分数。")
+    doc_body(document, "第 4 页是业务架构，从下往上是接入、整理、分析、服务，旁边是人和流程。分析层写的是用 AI/ML 做高级分析，并给业务自助工具。服务层的应用名里已经有 NCR、呼叫中心、客户旅程、数据 API、可视化和虚拟坐席。统一出口的意思是：同一条客人，不在每个系统里各算一遍。")
+
+    doc_heading(document, "项目走到哪（第 5 到第 8 页）")
+    doc_body(document, "第 5 页只有两个标题：项目进度，UAT 已完成。第 6 页把“完成后能多做什么”说清楚。六类来源、192 张表已经进了 UAT，其中有一块专给呼叫中心。两个能力改变用法：通话可以在分钟级落地，不必等到第二天；Customer Lifetime Journey 把每个触点收到同一个人身上。由此排出四条轨道：A 运营报表 3 周，A′ 管理看板已经交付，D 临时分析每个问题 2 到 3 周，B 自然语言 8 周，C 倾向模型和话术 10 周。")
+    doc_body(document, "第 7 页是验收怎么退出。构建和 SIT 已完成，当时停在 UAT，移交从签字日开始，运行由自己的团队接。域 A 是接入，20 个案例，覆盖 Salesforce 增量、MDS 日和月、CDP、函数批处理、实时流、阿里云呼叫中心、企微和微伴、元数据。域 B 是加工，31 个案例，覆盖维度、事实、旅程、VikingID、报表层、端到端、质量、血缘，外加 7 个呼叫中心运营案例。退出条件是：P1 全过，P2 通过率至少 90%，S1 和 S2 缺陷清掉，S3 有约定的临时办法，抽样对账没有解释不了的差异，文档和移交清单确认，业务在 UAT 报告上签字。签字后有文档包、系统和权限移交、七次培训（其中三次要动手通过）和 30 天支持。")
+    doc_body(document, "第 8 页把呼叫中心那 7 个案例写开了，轨道 A 和轨道 C 都靠它们。B-25 按日和通话类型对上阿里云控制台的话务量。B-26 是 10 秒、20 秒、30 秒等待带上的应答率和放弃归因。B-27 是坐席和技能组的处理时长、满意度。B-28 是 IVR 路径和转接链，用 callId 串起来。B-29 是坐席在线、忙碌、小休，并和 Salesforce 当日状态对上。B-30 是外呼名单进度、接通率、放弃和失败归因。B-31 是 rep_contacts 里的三个旗标：IsGuestCall、IsAgentCall、IsWeComCall。稿里的结论是：坐席状态、排队、IVR、满意度和外呼结果正在被核对，轨道 A 不用再铺新的数据地基，签字次日就能做报表。")
+
+    doc_heading(document, "一个人的旅程（第 9、第 10 页）")
+    doc_body(document, "第 9 页进入用例讨论。第 10 页是三张图的数据底座。身份层把电话、UnionID、企微外部 ID、设备收成一个 VikingID，每天全量合并，冲突要处理掉。护照没有写在这四项里，但第 16 页的 SQL 用护照号查人，所以护照是对人的键，不是第 10 页身份列表漏写后可以忽略的字段。")
+    doc_body(document, "上面一条是七个销售阶段、11 个触点、78 个触点事件，其中 53 个已开发。阶段是 S1 Lead acquisition、S2 Engagement、S3 Qualification、S4 Quotation、S5 Booking and payment、S6 Fulfilment and travel、S7 Cancellation and churn。第 2 张图顶部的色条就是这一条。")
+    doc_body(document, "这一页还规定了三条分析方式，模型应该照着做，而不是只看汇总数。每一行是某个人在某一刻的一个动作，所以能看顺序和时间。每次互动带坐席，所以能算到人，而不是只算到组。每条线索带渠道，所以能看线索质量，而不是只看线索条数。")
+
+    doc_heading(document, "四条轨道怎么排（第 11 到第 15 页）")
+    doc_body(document, "第 11 页是 13 周的并排。A 和 D 先做，因为不用新地基，也最快有结果，而且它们把 B 和 C 要用的指标定下来。B 从第 1 周就做，时间主要耗在教模型业务语言，不耗在等数据。C 从第 4 周做，它要等结果定义先被验证；前两周可以和前面的轨道重叠。A 计划在 11 月 13 日落地。A′ 看板已经在跑。")
+    doc_body(document, "第 12 页是轨道 A，三周做出五个运营视图：按坐席和技能组的实时状态；实时进线、应答率和队列深度；当前负荷对所需人数；外呼进度和接通率；按坐席的处理时长和满意度。预期是高峰放弃可以当天管，排班从第二天变成同一小时，谈绩效有一份客观数。三周能完成，是因为重活已在 UAT 里，剩下主要是报表怎么摆。第 1 周定指标，第 2 周用 Databricks SQL 和 Power BI 做，第 3 周做报表级 UAT 并移交。已经交付的管理看板看当日销售和任务，地址写的是 http://mds.vikingcruises.cn/ccdashboard。")
+    doc_body(document, "第 13 页是轨道 B。用口语问报表层，范围是呼叫中心、旅程和渠道，只读。八周里五周在定义和训练：语义层和指标 2 周，选表和对上口径 1.5 周，训练 3 周，评估 1 周，权限、审计和界面 0.5 周。这份指标目录后面各条轨道共用。风险也写了：不许发明指标，只查已经整理过的目录；准确率按问题类型公布；权限沿用现有规则。成功线是整理过的问题集上至少 90% 正确，中位响应短于 30 秒，采用目标和管理层一起定。旁边标了 Sandbox，表示先在沙箱里问。")
+    doc_body(document, "第 14 页是轨道 C，回答四个管理问题。这是计划，不是已经上线的模型。C1：先打哪条线索。给每条线索一个窗口内的转化概率，并写出是哪些因素把它推高的，输出是坐席工作流里的排序名单。C2：好坐席做了什么不一样的事。先在线索质量相近的组里比坐席，再抽出他们的联系节奏、渠道组合和时机，写成可测试的话术，并附一份不要做的清单。比的时候必须控制线索质量，否则名次会吵，话术也会错。这一点在第 20 页被单列成一项待拍板的方法。C3：多久联系一次。以预订发生的时刻为锚，往回看 1 到 60 天，找出太疏和太密的两边。太疏是被忘掉，太密是把人推开。输出是按阶段的联系间隔，外加一条沉默警示。C4：人和线索怎么配。用有效触达量衡量每天的产能，用模型给每类线索定价，在服务底线之内按每分钟的边际价值分配。输出是每个坐席每天的新线索和库内线索条数，以及预期转化。")
+    doc_body(document, "第 15 页是轨道 D，签字次日就开始，不停。当时管线里有四个问题。D1：首响时间能不能预测转化。稿里的初步结果是，更快的响应和更高的接触率一起出现，和预订率的关系很弱。D2：哪些渠道带来的是收入而不只是线索。初步分析做完了，指标定义还在做。D3：线索是不是由第一个被分到的坐席转化的。有初步发现，还要按改派原因把增益和损失算完。D4 是空位，由销售和呼叫中心一起补。D1 的那句初步结果，不要当成 C1 的模型结论。")
+
+    doc_heading(document, "怎么查到这个人（第 16 页）")
+    doc_body(document, "第 16 页给了一条星型模型的 SQL。主表是 prepared.fact.fact_customer_journey，取出 VikingId、EventId、Event、EventTime。微伴聊天 prepared.fact.fact_weiban_chat_message 用 EventId 对上，取出文本。企微动作 prepared.fact.fact_wecom_customer_action 同样按 EventId 接上。线索维 prepared.dim.dim_lead 按 LeadId 和当天的 EtlDate 接上。人从 prepared.dim.dim_vikingid 里查：IdValue 等于手机号，或者等于护照号，两边的 VikingId 并起来。最后按 EventTime 排序。")
+    doc_body(document, "这条 SQL 说明三张图里的“一个人”怎么落地：先用手机或护照找到 VikingID，再按时间拉他的动作。它不负责算 8 个叶，也不负责算转化率。")
+
+    doc_heading(document, "第 17 到第 19 页")
+    doc_body(document, "第 17 页是正文结束。第 18 页只有页码。第 19 页是附录封面，后面三块是平台事实、UAT 覆盖和来源。")
+
+    doc_heading(document, "要拍的五件事（第 20 页）")
+    doc_body(document, "稿里写，五件事里多数是定义，不是预算。当天要定的是第 1 项和第 3 项，其余两项方法加一项优先级可以在两周内跟着定。")
+    doc_body(document, "1. 四条轨道的顺序。选项是按稿里的顺序全做、只做 A、或 B 优先。建议全做：A 和 D 不用新地基，B 再拖会把训练时间拖长。2. 渠道怎么评估。选项是只看每条线索的成本，或加上每条线索的收入。建议两个都要：成本用来盯日常，收入用来分预算。三张图第 3 页的“成本”就是这一条，数字等这项签字后再填。3. 什么叫有效线索，什么叫未接通。业务和销售两周内确认。后面的转化率、留存率都靠这个定义。4. 坐席怎么比。选项是按原始成绩排名，或先把线索质量控制住再比。建议控制线索质量。5. 旅程缺口先补哪块。选项是复购客人属性，或转介绍关系。建议先补复购属性，因为它直接服务复购分析。来源写的是客户旅程诊断与行动建议 v1.2 第 9 节。")
+
+    doc_heading(document, "附录里的事实（第 21 到第 24 页）")
+    doc_body(document, "第 21 页是平台事实。环境是 Azure 中国的数据工厂，四层湖：landing、raw、prepared、reporting。计算用 Databricks，Synapse 和 Functions 做支持，三套环境。规模是 192 张表、六类接入：Salesforce 增量，MDS 日和月，CDP，阿里云呼叫中心，企微和微伴，微信流。旅程是 11 个触点上的 78 个事件，对到七个阶段；53 个在 UAT 范围内，25 个还没有，主要是网站和线下。身份表是 dim_vikingid_mapping。关键表还有 fact_customer_journey、fact_aliyun_cdr_detail、fact_aliyun_agent_status、fact_aliyun_ivr_tracking、fact_wechat_user_interaction、fact_wecom_customer_action，报表层是 rep_contacts 和 rep_ncr_by_pax。")
+    doc_body(document, "第 22 页把 51 个 UAT 案例按子域摊开。域 A 共 20 个：Salesforce 增量 6，MDS 3，CDP 2，函数批处理 2，实时流 2，阿里云、企微和微伴 2，元数据和配置 3。域 B 共 31 个：维度和事实 5，客户旅程 6，OneID 2，报表层 3，端到端和质量 5，血缘和字典 3，呼叫中心运营 7。缺陷：S1 危急，24 小时内修，不过不能退出；S2 严重，两个工作日，不过不能退出；S3 一般，五天，要有临时办法和修复计划；S4 轻微，写进文档，可以延期。P1 是主链，必须过。B9 被标出来，因为轨道 A 和 C 直接靠它。")
+    doc_body(document, "第 23 页说，客单价高、决策周期长的时候，过程指标信息很少，建议在现有报表旁边加这些，定义要业务签字后才算数。线索量改成看每条线索的收入，因为条数本身不产生价值。接通率改成看有效对话率，通一次说明不了长周期里的事。线索到预订的百分比，先怀疑覆盖够不够，而不是先怀疑话术，所以并列一个线索覆盖率。平均转化周期旁边加沉默线索挽回率：最终转化的客人里，有多少人曾经出现过 30 天或更长的沟通空档。这个数回答销售该有多有耐心，也回答现在有多少收入停在空档里。今天没量的，补一个有效触点深度，因为长决策本来就要多次接触。第 2 张图上的“沉默 ≥ 30 天”用的就是这个 30 天空档，不是另起一个沉默定义。")
+    doc_body(document, "第 24 页列了依据。文档有 UAT 计划 v1.1、51 个案例的用例库、客户旅程设计（OneID 和 fact_customer_journey）、11 个触点的现状评估、诊断与行动建议 v1.2。准备口径：轨道 C 十周、B 八周、A 三周已经确认；不展示渠道对比数字，因为名次还没排完；轨道 C 的基线在该轨道的前两周建立。来源是文档集 D-01 到 D-13，分析工作流的产出截止 2026 年 9 月 30 日。稿注写明：这是讨论稿，数字和日期在 UAT 签字时更新。")
+
+    doc_heading(document, "三张图怎么接在这份稿上")
+    doc_body(document, "第 1 张做第 10 页和第 16 页的事。多条身份收成一个 VikingID，冲突没写完的行挂起。挂起行不进模型。写完的行打上三类标签：个人/身份、运营、营销 Lead。这一行就是后面 CRM 要管的这个人。模型从这里拿走的特征，先只有身份键齐不齐、三类标签和当前阶段。")
+    doc_body(document, "第 2 张把这个人放进营销每天能打开的名单。左边 8 个叶由梯度提升每天重算，叶会动，VikingID 不动。上面是第 10 页的 S1 到 S7。中间是电话、邮件、地址、分类、阶段、状态和警示。营销按警示联系。邮件和地址来自合并后的客人资料，图上是掩码。")
+    doc_body(document, "第 3 张用四类模型各算一份。XGBoost 看新客在窗口里会不会转化。贝叶斯在老客再次被联系后更新留存概率。分类聚类决定人落在 8 叶的哪一个。回归解释客单价和 rep_ncr_by_pax 的净贡献，样本行是 NCR、阶段、停留天数、渠道、舱和票价。新客样本是第一次进入 S1 的人，看 30、60、90 天有没有往后面的阶段走。老客样本是已经出航过的人，看 30、60、90、180 天是否仍保持有效接触。客单价把新客首单和老客复购分开。成本按第 20 页的建议，同时看每条线索的成本和它带来的收入，数字等定义签字。盈利不把未付尾款写成已实现。")
+    doc_body(document, "结果集是这些率和口径。客户集是写回第 2 张图的那一批人。技术部拿特征、切分和模型版本，并把挂起、冲突退回第 1 张图。财务部拿回归、客单价、成本和未付尾款。运营部拿老客留存，以及 S5、S6 上的尾款、护照和投诉。营销部把客户集写成警示。业务部拿按渠道拆开的新客转化，决定这一周先打哪一批。下一轮用写回后的人重算。这是闭合，不是再做一份独立的报表。")
+
+    path = OUT / "viking-journey-brief.docx"
+    document.save(path)
+    return path
+
+
 def write_pptx(slides):
     prs = Presentation()
     prs.slide_width = Emu(W * EMU)
     prs.slide_height = Emu(H * EMU)
     prs.core_properties.title = "Viking Data Platform · 三页"
-    prs.core_properties.subject = "OneID 清洗、CRM 八叶、转化与退化的闭合"
+    prs.core_properties.subject = "OneID 标签、CRM 八叶、新客转化与老客留存"
     blank = prs.slide_layouts[6]
     for slide in slides:
         paint = prs.slides.add_slide(blank)
@@ -561,6 +683,7 @@ def main():
             p.unlink()
             print("removed", old)
     print(write_pptx(slides))
+    print(write_docx())
     write_html()
 
 

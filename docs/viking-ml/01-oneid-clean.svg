@@ -3,10 +3,10 @@
 <rect width="1920" height="1080" fill="#F4F6F8"/>
 <style>text { font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "WenQuanYi Micro Hei", sans-serif; }</style>
 <rect x="0" y="0" width="1920" height="6" rx="0" fill="#C8A15A"/>
-<text x="40" y="28.0" fill="#5C6B7A" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">VIKING DATA PLATFORM   ·   后台  ·  只做数据清洗</text>
+<text x="40" y="28.0" fill="#5C6B7A" font-size="13" text-anchor="start" dominant-baseline="middle" font-weight="700">VIKING DATA PLATFORM   ·   后台  ·  一个人，三类标签</text>
 <text x="1880" y="28.0" fill="#5C6B7A" font-size="13" text-anchor="end" dominant-baseline="middle">01  /  03</text>
 <text x="40" y="62.0" fill="#0A2240" font-size="30" text-anchor="start" dominant-baseline="middle" font-weight="700">OneID 后台名单：先合成一个人，再写三类标签</text>
-<text x="40" y="99" fill="#5C6B7A" font-size="15" text-anchor="start" dominant-baseline="auto">这一页不给坐席看。电话、UnionID、企微外部 ID、护照、设备收成一个 VikingID。标签只有个人/身份、运营、营销 Lead。8 个叶在下一页。</text>
+<text x="40" y="99" fill="#5C6B7A" font-size="15" text-anchor="start" dominant-baseline="auto">电话、UnionID、企微外部 ID、护照、设备收成一个 VikingID，再写个人/身份、运营、营销 Lead。这一行就是 CRM 要管的这个人。8 个叶在下一页。</text>
 <rect x="40" y="132" width="456" height="896" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
 <rect x="512" y="132" width="980" height="896" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
 <rect x="1508" y="132" width="372" height="896" rx="8" fill="#FFFFFF" stroke="#D5DDE6" stroke-width="1"/>
