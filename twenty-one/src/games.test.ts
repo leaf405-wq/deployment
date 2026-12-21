@@ -197,7 +197,8 @@ assert.equal(raceGapMeters(900, [100, 400]), null);
   const back: RaceCar = { z: 1000, x: 0, speed: 2200 };
   const front: RaceCar = { z: 1120, x: 0.05, speed: 1400 };
   raceBump(back, front);
-  assert.ok(back.speed < 2200, "running into a car sheds speed");
+  assert.equal(back.speed, 2200, "a bump does not brake");
+  assert.equal(front.speed, 1400, "the car in front keeps its speed");
   assert.ok(Math.abs(back.x - front.x) > 0.2, "the cars are pushed apart");
 }
 assert.ok(raceKmh(MAX_SPEED) > 300 && raceKmh(MAX_SPEED) < 330);

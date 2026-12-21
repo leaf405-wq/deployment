@@ -334,18 +334,14 @@ export function inDraft(car: RaceCar, others: RaceCar[]): boolean {
   });
 }
 
-/** Cars that overlap bump apart. The one running into the back loses speed. */
+/** Cars that overlap are pushed apart. Speed only changes from the pedals. */
 export function raceBump(a: RaceCar, b: RaceCar): void {
   const dz = b.z - a.z;
   if (Math.abs(dz) > 340 || Math.abs(a.x - b.x) > 0.48) return;
-  const push = (0.48 - Math.abs(a.x - b.x)) * 0.65;
+  const push = (0.48 - Math.abs(a.x - b.x)) * 0.22;
   const sign = a.x <= b.x ? -1 : 1;
   a.x = clamp(a.x + sign * push, -1.7, 1.7);
   b.x = clamp(b.x - sign * push, -1.7, 1.7);
-  const rear = dz >= 0 ? a : b;
-  const front = dz >= 0 ? b : a;
-  rear.speed *= 0.9;
-  if (rear.speed > front.speed) front.speed = rear.speed * 0.96;
 }
 
 export function raceGapMeters(z: number, others: number[]): number | null {
