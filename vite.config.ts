@@ -29,11 +29,14 @@ function keepPagesFolders(): Plugin {
 
 // Local: http://127.0.0.1:45321/
 // GitHub Pages: https://leaf405-wq.github.io/deployment/
-export default defineConfig(({ command }) => ({
+// Hosted publish: DEPLOY_TARGET=host writes dist/ and serves it from /.
+export default defineConfig(({ command }) => {
+  const hostBuild = process.env.DEPLOY_TARGET === "host";
+  return {
   plugins: [keepPagesFolders()],
-  base: command === "build" ? "/deployment/" : "/",
+  base: command === "build" && !hostBuild ? "/deployment/" : "/",
   build: {
-    outDir: "docs",
+    outDir: hostBuild ? "dist" : "docs",
     emptyOutDir: true,
   },
   server: {
@@ -44,4 +47,5 @@ export default defineConfig(({ command }) => ({
     host: "127.0.0.1",
     port: 45321,
   },
-}));
+  };
+});
