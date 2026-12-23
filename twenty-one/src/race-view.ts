@@ -51,15 +51,19 @@ interface Rival {
   speed: number;
   skill: number;
   color: string;
+  lane: number;
+  cool?: number;
+  ahead?: number;
+  bump?: number;
 }
 
 const FIELD: Rival[] = [
-  { z: 2200, x: 0.18, speed: 1600, skill: 0.72, color: "#f2c14e" },
-  { z: 4200, x: -0.18, speed: 1800, skill: 0.76, color: "#f4f6f8" },
-  { z: 6400, x: 0.1, speed: 1900, skill: 0.8, color: "#1f8a4c" },
-  { z: 8800, x: -0.14, speed: 2100, skill: 0.84, color: "#143a86" },
-  { z: 11200, x: 0.16, speed: 2200, skill: 0.87, color: "#e07a2f" },
-  { z: 13800, x: -0.08, speed: 2400, skill: 0.9, color: "#d7dde6" },
+  { z: 1800, x: 0.66, lane: 0.66, speed: 2100, skill: 0.928, color: "#f2c14e" },
+  { z: 3400, x: -0.66, lane: -0.66, speed: 2200, skill: 0.938, color: "#f4f6f8" },
+  { z: 5200, x: 0.66, lane: 0.66, speed: 2300, skill: 0.948, color: "#1f8a4c" },
+  { z: 7200, x: -0.66, lane: -0.66, speed: 2400, skill: 0.956, color: "#143a86" },
+  { z: 9400, x: 0.66, lane: 0.66, speed: 2500, skill: 0.964, color: "#e07a2f" },
+  { z: 11800, x: -0.66, lane: -0.66, speed: 2600, skill: 0.972, color: "#d7dde6" },
 ];
 
 function meshOf(source: typeof RACE_SEGMENTS): Segment[] {
@@ -98,7 +102,7 @@ export function mountRace(root: HTMLElement): () => void {
     root,
     "赛车",
     "机台与竞猜",
-    "发车前选一条大奖赛赛道。左右让车在路面上移动，弯道要自己跟上。只有按住 ↓ 才会减速。",
+    "发车前选一条大奖赛赛道。左右平滑转向，从旁边超车。撞上会弹开，只有按住 ↓ 才会减速。",
     `入场 ${RACE_STAKE}。冠军再得 ${RACE_STAKE}，不是冠军扣掉这 ${RACE_STAKE}。只在这局里计算。`,
   );
   selectTrack(savedTrack());
@@ -129,7 +133,7 @@ export function mountRace(root: HTMLElement): () => void {
           ${RACE_TRACKS.map((track) => `<button type="button" class="ghost tiny${track.id === activeTrack().id ? " is-on" : ""}" data-track="${track.id}">${track.name}</button>`).join("")}
         </div>
         <p class="race-blurb">${activeTrack().blurb}</p>
-        <p>左右让车在路面上移动，弯道要自己跟上。只有按住 ↓ 才会减速。</p>
+        <p>左右平滑转向，从旁边超车。撞上会弹开，只有按住 ↓ 才会减速。</p>
         <div class="race-stage">
           <canvas class="race-canvas" width="${WIDTH}" height="${HEIGHT}" aria-label="赛车"></canvas>
           <button type="button" class="primary race-start" data-start>START</button>
@@ -158,6 +162,7 @@ export function mountRace(root: HTMLElement): () => void {
         lights: -1,
         braking: false,
         draft: false,
+        hit: 0,
         lap: 1,
         gap: "",
         markers: FIELD.map((car) => ({ z: car.z, color: car.color })),
@@ -205,6 +210,7 @@ export function mountRace(root: HTMLElement): () => void {
       lights: -1,
       braking: false,
       draft: false,
+      hit: 0,
       lap: 1,
       gap: "",
       markers: FIELD.map((car) => ({ z: car.z, color: car.color })),
@@ -270,32 +276,43 @@ export function mountRace(root: HTMLElement): () => void {
   function startRace(canvas: HTMLCanvasElement, done: (champion: boolean, kmh: number) => void) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const player = { z: 80, x: 0, speed: 0, steer: 0 };
+    const player = { z: 80, x: 0, speed: 0, steer: 0, cool: 0 };
     const rivals = FIELD.map((car) => ({ ...car, speed: 0 }));
     let gate = 3;
+    let hit = 0;
     let last = performance.now();
     const tick = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       gate -= dt;
+      hit = Math.max(0, hit - dt);
       const up = keys.has("up");
       const down = keys.has("down");
-      player.steer = (keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0);
+      const want = (keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0);
+      player.steer += (want - player.steer) * Math.min(1, dt * 4.2);
+      if (Math.abs(player.steer) < 0.015 && want === 0) player.steer = 0;
+      player.cool = Math.max(0, (player.cool ?? 0) - dt);
+      for (const car of rivals) {
+        car.cool = Math.max(0, (car.cool ?? 0) - dt);
+        car.bump = Math.max(0, (car.bump ?? 0) - dt);
+      }
       if (gate <= 0) {
         const throttle = down ? "down" : up ? "up" : "coast";
-        const draft = inDraft(player, rivals) ? 1.08 : 1;
+        const draft = inDraft(player, rivals) ? 1.06 : 1;
         stepPlayer(player, player.steer, throttle, dt, draft);
         for (const car of rivals) {
-          const tow = inDraft(car, [player, ...rivals.filter((other) => other !== car)]) ? 1.05 : 1;
+          const tow = inDraft(car, [player, ...rivals.filter((other) => other !== car)]) ? 1.04 : 1;
           stepRival(car, car.skill, dt, tow);
         }
-        const held = player.x;
         const pack = [player, ...rivals];
         for (let i = 0; i < pack.length; i += 1) {
-          for (let j = i + 1; j < pack.length; j += 1) raceBump(pack[i], pack[j]);
+          for (let j = i + 1; j < pack.length; j += 1) {
+            if (!raceBump(pack[i], pack[j])) continue;
+            if (pack[i] === player || pack[j] === player) hit = 0.38;
+            if (pack[i] !== player) (pack[i] as Rival).bump = 0.38;
+            if (pack[j] !== player) (pack[j] as Rival).bump = 0.38;
+          }
         }
-        player.x = held;
-        for (const car of rivals) car.x = clamp(car.x, -0.82, 0.82);
       }
       const place = racePlace(player.z, rivals.map((car) => car.z));
       const kmh = raceKmh(player.speed);
@@ -318,6 +335,7 @@ export function mountRace(root: HTMLElement): () => void {
         lights: gate,
         braking: raceBraking(player.speed, player.z, down),
         draft: inDraft(player, rivals),
+        hit,
         lap,
         gap,
         markers: [{ z: player.z, color: "#e10600" }, ...rivals.map((car) => ({ z: car.z, color: car.color }))],
@@ -355,6 +373,7 @@ interface Scene {
   lights: number;
   braking: boolean;
   draft: boolean;
+  hit: number;
   lap: number;
   gap: string;
   markers: { z: number; color: string }[];
@@ -367,8 +386,8 @@ function visibleCars(cameraTravel: number, cars: Rival[]): Rival[] {
     let delta = car.z - cameraTravel;
     delta = ((delta % lapLength) + lapLength) % lapLength;
     if (delta > lapLength / 2) delta -= lapLength;
-    if (delta < 160 || delta > 16000) return [];
-    return [{ ...car, z: cam + delta }];
+    if (delta < -420 || delta > 16000) return [];
+    return [{ ...car, z: cam + delta, ahead: delta }];
   });
 }
 
@@ -446,14 +465,25 @@ function paint(ctx: CanvasRenderingContext2D | null, scene: Scene): void {
     .sort((a, b) => a.point.scale - b.point.scale);
   for (const item of cars) {
     const slowing = raceBraking(item.car.speed, item.car.z);
-    drawF1(ctx, item.point.x, item.point.y, item.point.scale, item.car.color, 0, slowing);
+    const shake = (item.car.bump ?? 0) > 0 ? Math.sin((item.car.bump ?? 0) * 70) * 6 : 0;
+    drawF1(ctx, item.point.x + shake, item.point.y, item.point.scale, item.car.color, 0, slowing);
+    if ((item.car.bump ?? 0) > 0) drawSparks(ctx, item.point.x, item.point.y, item.car.bump ?? 0);
   }
   const tail = HEIGHT * 0.84;
   const lane = laneAt(tail);
   const across = clamp(scene.x, -1.55, 1.55);
   const nose = clamp(lane.x + across * lane.w + scene.steer * 8, 108, WIDTH - 108);
   if (Math.abs(scene.x) > 1) drawDust(ctx, nose, tail);
+  if (scene.hit > 0) {
+    const shake = Math.sin(scene.hit * 70) * 7 * scene.hit;
+    ctx.save();
+    ctx.translate(shake, 0);
+  }
   drawF1(ctx, nose, tail, 1.35, "#e10600", scene.steer * -0.28, scene.braking);
+  if (scene.hit > 0) {
+    drawSparks(ctx, nose, tail, scene.hit);
+    ctx.restore();
+  }
   drawLights(ctx, scene.lights);
   drawHud(ctx, scene);
 }
@@ -572,15 +602,59 @@ function laneAt(y: number): { x: number; w: number } {
 }
 
 function carPoint(car: Rival): { x: number; y: number; scale: number } | null {
+  const ahead = car.ahead ?? 2400;
+  if (ahead < -420 || ahead > 16000) return null;
   const index = ((Math.floor(car.z / SEGMENT_LENGTH) % segments.length) + segments.length) % segments.length;
   const segment = segments[index];
-  if (segment.p2.screen.w < 8) return null;
+  const projected = segment && segment.p2.screen.w >= 8 ? projectCar(car, segment) : null;
+  if (projected && ahead > 980 && projected.y < HEIGHT * 0.72 && projected.y > HEIGHT * 0.33) {
+    return projected;
+  }
+  if (ahead > 980 && !projected) return null;
+  const close = ahead >= 0 ? clamp(1 - ahead / 980, 0, 1) : clamp(1 + ahead / 360, 0, 1);
+  const eased = close * close * (3 - 2 * close);
+  const far = projected ?? { x: WIDTH / 2 + car.x * 160, y: HEIGHT * 0.56, scale: 0.36 };
+  const lane = laneAt(HEIGHT * 0.78);
+  const roadX = clamp(car.x, -1.2, 1.2);
+  const near = {
+    x: lane.x + roadX * lane.w * 0.92,
+    y: HEIGHT * 0.8 - Math.max(0, ahead) * 0.028 + Math.max(0, -ahead) * 0.03,
+    scale: 0.98,
+  };
+  const y = lerp(Math.min(far.y, HEIGHT * 0.7), near.y, eased);
+  if (y < HEIGHT * 0.33 || y > HEIGHT * 0.9) return null;
+  const road = laneAt(y);
+  const x = lerp(far.x, road.x + roadX * road.w * 0.92, eased);
+  return {
+    x,
+    y,
+    scale: lerp(Math.min(far.scale, 0.62), near.scale, eased),
+  };
+}
+
+function projectCar(car: Rival, segment: Segment): { x: number; y: number; scale: number } | null {
   const t = (car.z % SEGMENT_LENGTH) / SEGMENT_LENGTH;
   const x = lerp(segment.p1.screen.x, segment.p2.screen.x, t) + car.x * lerp(segment.p1.screen.w, segment.p2.screen.w, t);
   const y = lerp(segment.p1.screen.y, segment.p2.screen.y, t);
   const w = lerp(segment.p1.screen.w, segment.p2.screen.w, t);
-  if (y > HEIGHT * 0.74 || y < HEIGHT * 0.33) return null;
-  return { x, y, scale: clamp(w / 980, 0.08, 0.48) };
+  if (y < HEIGHT * 0.33) return null;
+  return { x, y, scale: clamp(w / 760, 0.08, 0.7) };
+}
+
+function drawSparks(ctx: CanvasRenderingContext2D, x: number, y: number, hit: number): void {
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, hit * 3);
+  for (let i = 0; i < 9; i += 1) {
+    const angle = -Math.PI + (i / 8) * Math.PI;
+    const reach = 28 + (1 - hit) * 46;
+    ctx.strokeStyle = i % 2 === 0 ? "#ffe08a" : "#ff7a3a";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 8);
+    ctx.lineTo(x + Math.cos(angle) * reach, y - 8 + Math.sin(angle) * reach * 0.55);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function drawDust(ctx: CanvasRenderingContext2D, x: number, y: number): void {

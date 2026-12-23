@@ -196,10 +196,21 @@ assert.equal(raceGapMeters(900, [100, 400]), null);
 {
   const back: RaceCar = { z: 1000, x: 0, speed: 2200 };
   const front: RaceCar = { z: 1120, x: 0.05, speed: 1400 };
-  raceBump(back, front);
+  const backX = back.x;
+  const frontX = front.x;
+  assert.equal(raceBump(back, front), true, "overlapping cars collide");
   assert.equal(back.speed, 2200, "a bump does not brake");
   assert.equal(front.speed, 1400, "the car in front keeps its speed");
-  assert.ok(Math.abs(back.x - front.x) > 0.2, "the cars are pushed apart");
+  assert.ok(back.x < backX && front.x > frontX, "both cars bounce apart");
+  assert.ok(Math.abs(back.x - front.x) > 0.5, "the bounce leaves a gap");
+  const clearBack: RaceCar = { z: 1000, x: -0.32, speed: 2200 };
+  const clearFront: RaceCar = { z: 1120, x: 0.32, speed: 1400 };
+  assert.equal(raceBump(clearBack, clearFront), false, "a gap beside the car is a clean pass");
+  assert.equal(clearBack.x, -0.32);
+  assert.equal(clearFront.x, 0.32);
+  back.cool = 0;
+  front.cool = 0;
+  assert.equal(raceBump(back, front), false, "after the bounce the cars are clear");
 }
 assert.ok(raceKmh(MAX_SPEED) > 300 && raceKmh(MAX_SPEED) < 330);
 selectTrack("monza");
@@ -237,6 +248,9 @@ assert.equal(raceBraking(MAX_SPEED, 0), false);
   }
   assert.ok(rival.z >= TRACK_LENGTH, "rival finishes the lap");
   assert.ok(farthest <= 0.75, "rival stays on the asphalt");
+  const lined: RaceCar = { z: 400, x: 0.64, lane: 0.64, speed: 1800 };
+  stepRival(lined, 0.96, 0.2);
+  assert.ok(Math.abs(lined.x - 0.64) < 0.08, "a rival holds the side lane so the other side stays open");
 }
 
 {

@@ -23,6 +23,12 @@ export interface RaceCar {
   z: number;
   x: number;
   speed: number;
+  /** Racing line a rival returns to after a hit. */
+  lane?: number;
+  /** Seconds left before this car can bump again. */
+  cool?: number;
+  /** Short sideways shove left by a hit. */
+  slide?: number;
 }
 
 export interface RaceTrack {
@@ -306,6 +312,8 @@ export function stepPlayer(car: RaceCar, steer: number, throttle: "up" | "down" 
   const pace = car.speed / MAX_SPEED;
   const steerRate = 1.15 + pace * 0.55;
   car.x += (steer * steerRate - roadBend(car.z) * pace) * dt;
+  car.x += (car.slide ?? 0) * dt;
+  car.slide = (car.slide ?? 0) * Math.max(0, 1 - dt * 5);
   car.x = clamp(car.x, -1.8, 1.8);
   if (throttle === "down") {
     car.speed = Math.max(140, car.speed - 900 * dt);
@@ -317,14 +325,16 @@ export function stepPlayer(car: RaceCar, steer: number, throttle: "up" | "down" 
   car.z += car.speed * dt;
 }
 
-/** Rivals hold a steady pace, leave a lane to pass, and stay on the asphalt. */
+/** Rivals hold a steady pace on one side of the road, leaving the other side open to pass. */
 export function stepRival(car: RaceCar, skill: number, dt: number, draft = 1): void {
   const limit = MAX_SPEED * skill * draft;
   car.speed += (limit - car.speed) * 1.4 * dt;
   car.z += car.speed * dt;
-  const aim = Math.sin(car.z / 1600) * 0.12;
-  car.x += (aim - car.x) * 2.2 * dt;
-  car.x = clamp(car.x, -0.55, 0.55);
+  const lane = car.lane ?? car.x;
+  car.x += (lane - car.x) * 1.15 * dt;
+  car.x += (car.slide ?? 0) * dt;
+  car.slide = (car.slide ?? 0) * Math.max(0, 1 - dt * 5);
+  car.x = clamp(car.x, -1.05, 1.05);
 }
 
 export function inDraft(car: RaceCar, others: RaceCar[]): boolean {
@@ -334,14 +344,31 @@ export function inDraft(car: RaceCar, others: RaceCar[]): boolean {
   });
 }
 
-/** Cars that overlap are pushed apart. Speed only changes from the pedals. */
-export function raceBump(a: RaceCar, b: RaceCar): void {
+/** A side-by-side gap wider than this is a clean pass. */
+export const RACE_PASS_GAP = 0.44;
+
+/** Cars this close along the road can touch while they are alongside. */
+export const RACE_BUMP_Z = 520;
+
+/** Cars that touch bounce apart. Speed only changes from the pedals. */
+export function raceBump(a: RaceCar, b: RaceCar): boolean {
+  if ((a.cool ?? 0) > 0 || (b.cool ?? 0) > 0) return false;
   const dz = b.z - a.z;
-  if (Math.abs(dz) > 340 || Math.abs(a.x - b.x) > 0.48) return;
-  const push = (0.48 - Math.abs(a.x - b.x)) * 0.22;
-  const sign = a.x <= b.x ? -1 : 1;
-  a.x = clamp(a.x + sign * push, -1.7, 1.7);
-  b.x = clamp(b.x - sign * push, -1.7, 1.7);
+  if (Math.abs(dz) > RACE_BUMP_Z || Math.abs(a.x - b.x) >= RACE_PASS_GAP) return false;
+  const side = a.x === b.x ? (a.z <= b.z ? -1 : 1) : Math.sign(a.x - b.x);
+  const mid = (a.x + b.x) / 2;
+  const gap = RACE_PASS_GAP + 0.28;
+  a.x = clamp(mid + side * gap / 2, -1.05, 1.05);
+  b.x = clamp(mid - side * gap / 2, -1.05, 1.05);
+  a.slide = side * 0.85;
+  b.slide = -side * 0.85;
+  const rear = a.z <= b.z ? a : b;
+  const front = rear === a ? b : a;
+  rear.z -= 22;
+  front.z += 12;
+  a.cool = 0.4;
+  b.cool = 0.4;
+  return true;
 }
 
 export function raceGapMeters(z: number, others: number[]): number | null {
