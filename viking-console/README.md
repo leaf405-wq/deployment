@@ -7,11 +7,11 @@ React 前端 + Node.js 中间层 + Python 打分，全部连接 SQLite。
 程序按下面顺序找库：
 
 1. 环境变量 `VIKING_DB_PATH`
-2. `/Users/a1234/Downloads/sample.db`
-3. `~/Downloads/sample.db`
+2. `/Users/a1234/Documents/Viking/sample.db`
+3. `/Users/a1234/Downloads/sample.db`
 4. `viking-console/data/sample.db`
 
-当前云端环境读不到 Mac 路径 `/Users/a1234/Downloads/sample.db`，因此先连仓库里的样例库。把真实库放到上述任一可读路径后，重新跑 Python 打分即可。
+当前云端环境读不到 Mac 路径 `/Users/a1234/Documents/Viking/sample.db`，因此先连仓库里的样例库。把真实库放到上述任一可读路径后，重新跑 Python 打分即可。截图中的真实表名包括 `kaptiotravel__itinerary__c` 和 `sample_data`。
 
 约束：
 

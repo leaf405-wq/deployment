@@ -10,14 +10,14 @@ def candidate_paths() -> list[Path]:
     home = Path.home()
     return [
         Path(os.environ["VIKING_DB_PATH"]) if os.environ.get("VIKING_DB_PATH", "").strip() else None,
+        Path("/Users/a1234/Documents/Viking/sample.db"),
+        Path("/mnt/a1234/Documents/Viking/sample.db"),
+        home / "Documents" / "Viking" / "sample.db",
         Path("/Users/a1234/Downloads/sample.db"),
         Path("/mnt/a1234/Downloads/sample.db"),
         home / "Downloads" / "sample.db",
-        Path("/mnt/a1234/Documents/Viking/sample.db"),
         Path("/home/a1234/Documents/Viking/sample.db"),
         Path("C:/Users/a1234/Documents/Viking/sample.db"),
-        home / "Documents" / "Viking" / "sample.db",
-        Path("/Users/a1234/Documents/Viking/sample.db"),
         Path("/Users/a1234/Viking/sample.db"),
         DEFAULT_DB,
     ]

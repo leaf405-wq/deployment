@@ -11,14 +11,14 @@ export function resolveDbPath() {
   const home = os.homedir();
   const candidates = [
     (process.env.VIKING_DB_PATH || "").trim(),
+    "/Users/a1234/Documents/Viking/sample.db",
+    "/mnt/a1234/Documents/Viking/sample.db",
+    path.join(home, "Documents", "Viking", "sample.db"),
     "/Users/a1234/Downloads/sample.db",
     "/mnt/a1234/Downloads/sample.db",
     path.join(home, "Downloads", "sample.db"),
-    "/mnt/a1234/Documents/Viking/sample.db",
     "/home/a1234/Documents/Viking/sample.db",
     "C:/Users/a1234/Documents/Viking/sample.db",
-    path.join(home, "Documents", "Viking", "sample.db"),
-    "/Users/a1234/Documents/Viking/sample.db",
     "/Users/a1234/Viking/sample.db",
     path.join(ROOT, "data", "sample.db"),
   ].filter(Boolean);
