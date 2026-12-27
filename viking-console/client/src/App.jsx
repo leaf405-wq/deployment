@@ -305,7 +305,14 @@ export default function App() {
 
   useEffect(() => {
     if (!live) return;
-    api.security({ page: eventPage }).then(setSec).catch(() => {});
+    let cancelled = false;
+    setPickedEvent(null);
+    api.security({ page: eventPage }).then((data) => {
+      if (!cancelled) setSec(data);
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [eventPage, live]);
 
   useEffect(() => {
@@ -834,7 +841,6 @@ export default function App() {
             <section className="view on">
               <div className="page-head"><div><div className="page-title">ML Model Tower 3 · 销量仿真</div><div className="page-sub">动态销量仿真 What-if · 标签体系 · 外部事件入模 · 结果只供复核</div></div>
                 <div className="head-actions"><button className="btn" onClick={() => go("ml2")}>← 预测验证</button><button className="btn primary" onClick={() => go("data")}>数据需求清单 →</button></div></div>
-              <PageMeta shown={9} page={1} pages={1} total={9} unit="项需求" />
               <div className="card mb16">
                 <div className="card-h"><div className="card-t">动态销量仿真 What-if 求解器<small>模拟渠道投入与促销变量对最终营收的影响，测算销量缺口并给出投入建议</small></div>
                   <div className="horizon-tabs">{[30, 60, 90, 120].map((d) => <span key={d} className={horizon === d ? "on" : ""} onClick={() => setHorizon(d)}>{d} 天</span>)}</div></div>
@@ -858,31 +864,6 @@ export default function App() {
                   {wiOut && <div className="wi-rec"><b>最优投入建议（{horizon} 天窗口）：</b>{wiOut.recommendation}</div>}
                   <div className="note" style={{ marginTop: 10 }}>输出为投入建议，不自动调整预算或票价。当前窗口 {horizon} 天。</div>
                 </div>
-              </div>
-              <div className="card mb16"><div className="card-h"><div className="card-t">最新需求清单<small>按优先级排列</small></div><span className="tiny">共 9 项 · 显示 9 项 · 第 1 / 1 页</span></div>
-                <table><thead><tr><th>#</th><th>需求主题</th><th>方法</th><th>优先级</th><th>状态</th><th>依赖数据与边界</th></tr></thead><tbody>
-                  <tr><td><span className="badge b-navy">01</span></td><td><b>动态销量仿真 What-if</b></td><td>仿真 + 投入优化</td><td><span className="badge b-gold">P1</span></td><td>规划中</td><td>渠道投入、促销、库存、30/60/90/120 周期</td></tr>
-                  <tr><td><span className="badge b-navy">02</span></td><td><b>客户分层与标签体系</b></td><td>事实标签 + S1–S7</td><td><span className="badge b-green">P0</span></td><td>进行中</td><td>地址、行为、历史航次</td></tr>
-                  <tr><td><span className="badge b-navy">03</span></td><td><b>基础销量与船仓预测</b></td><td>回归结算 TN/TP/FN/FP</td><td><span className="badge b-green">P0</span></td><td>已交付</td><td>航次库存与收入预测，不自动调价</td></tr>
-                  <tr><td><span className="badge b-navy">04</span></td><td><b>外部事件因子纳入预测</b></td><td>置信度 / 时间衰减 + 有符号 β</td><td><span className="badge b-gold">P1</span></td><td>已建</td><td>活动事件样本</td></tr>
-                  <tr><td><span className="badge b-navy">05</span></td><td><b>单客户洞察</b></td><td>全旅程 + 5 条跟进建议</td><td><span className="badge b-gold">P1</span></td><td>可预览</td><td>点击客户行打开右侧视图</td></tr>
-                  <tr><td><span className="badge b-navy">06</span></td><td><b>客服对话质检</b></td><td>通话结果与意向</td><td><span className="badge b-gold">P1</span></td><td>待口径确认</td><td>通话明细</td></tr>
-                  <tr><td><span className="badge b-navy">07</span></td><td><b>自然语言问数</b></td><td>业务库查询</td><td><span className="badge b-blue">P2</span></td><td>可用</td><td>数字来自已入库结果</td></tr>
-                  <tr><td><span className="badge b-navy">08</span></td><td><b>数据质量治理</b></td><td>校验与口径统一</td><td><span className="badge b-green">P0</span></td><td>分批落地</td><td>源表只读，结果写入 Demo/</td></tr>
-                  <tr><td><span className="badge b-red">09</span></td><td>延后项</td><td>待评估</td><td><span className="badge b-red">延后</span></td><td>暂搁置</td><td>数据积累不足</td></tr>
-                </tbody></table>
-              </div>
-              <div className="grid g2">
-                <div className="card"><div className="card-h"><div className="card-t">单客户洞察<small>点击客户行打开</small></div></div><div className="card-b">
-                  <div style={{ fontSize: 12, lineHeight: 1.9, color: "var(--body)" }}>全旅程状态、关键事件、阶段判断，以及 5 条跟进建议。可从经营总览或坐席任务台点开一位客户。</div>
-                  <button className="btn primary" style={{ marginTop: 10 }} onClick={() => tower.focus[0] && openCustomer(tower.focus[0].customer_id)}>预览单客户洞察 →</button>
-                </div></div>
-                <div className="card"><div className="card-h"><div className="card-t">落地优先级</div></div><div className="card-b">
-                  <div className="tl"><b>P0</b>数据质量、客户分层、基础销量预测</div>
-                  <div className="tl"><b>P1</b>销量仿真、外部事件、单客户洞察</div>
-                  <div className="tl"><b>P2</b>问数路径</div>
-                  <div className="note" style={{ marginTop: 10 }}>结果只用于分析和建议，不自动执行。</div>
-                </div></div>
               </div>
             </section>
           )}
@@ -943,23 +924,27 @@ export default function App() {
               <div className="page-head"><div><div className="page-title">安全管控塔 · 外部事件因子与权限审计</div><div className="page-sub">活动事件的置信度与时间衰减 · 纳入销量预测复核 · 部门视图隔离与访问留痕</div></div></div>
               <PageMeta shown={sec.event_page?.shown ?? sec.events.length} page={sec.event_page?.page ?? 1} pages={sec.event_page?.pages ?? 1} total={sec.event_page?.total ?? sec.events.length} unit="条事件" />
               <div className="card mb16">
-                <div className="card-h"><div className="card-t">外部因素回归 · 对 NCR 与船仓使用率的有符号影响<small>事件置信度 / 时间衰减 → 有符号 β</small></div><span className="tiny">总共 {num(sec.event_page?.total ?? sec.events.length)} 条</span></div>
+                <div className="card-h"><div className="card-t">外部因素回归 · 对 NCR 与船仓使用率的有符号影响<small>dim_event_ML 有符号 β · 行程 ML 船舱使用率</small></div><span className="tiny">总共 {num(sec.event_page?.total ?? sec.events.length)} 条</span></div>
                 <div className="card-b">
+                  <div className="chart-stat" style={{ marginBottom: 10 }}>船舱使用率 <b>{pct(sec.cabin_occupancy)}</b> · 已订 <b>{num(sec.sold_cabins)}</b> 舱 · 待售 <b>{num(sec.available_cabins)}</b> 舱 · 来自行程 ML 表</div>
                   <div className="grid g23">
                     <div>
                       <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--navy)", marginBottom: 8 }}>标准化系数 β · NCR / 船仓使用率</div>
                       {sec.events.map((e, i) => {
                         const beta = Number(e.event_beta_signed ?? e.beta) || 0;
+                        const ncr = Number(e.event_impact_ncr_ek) || 0;
+                        const occ = Number(e.event_impact_occupancy_pt) || 0;
                         const width = Math.min(48, Math.abs(beta) * 18);
+                        const signed = (value, digits = 2) => `${value < 0 ? "−" : "+"}${Math.abs(value).toFixed(digits)}`;
                         return (
-                          <div className={`ext-row${pickedEvent === i ? " sel" : ""}`} key={`${e.title}-${i}`} onClick={() => setPickedEvent(i)}>
+                          <div className={`ext-row${pickedEvent === i ? " sel" : ""}`} key={`${e.title}-${e.event_date || ""}-${i}`} onClick={() => setPickedEvent(i)}>
                             <div className="ext-name">{e.title}</div>
                             <div className="ext-track"><div className="ext-zero"></div><div className="ext-bar" style={{ left: beta < 0 ? `${50 - width}%` : "50%", width: `${width}%`, background: beta < 0 ? "#B4472F" : "#2E7D5B" }}></div></div>
-                            <div className={`ext-val ${beta < 0 ? "ext-neg" : "ext-pos"}`}>{beta < 0 ? "−" : "+"}{Math.abs(Number(e.event_impact_ncr_ek ?? beta)).toFixed(1)} / {Number(e.event_impact_occupancy_pt || 0).toFixed(1)}pt</div>
+                            <div className={`ext-val ${beta < 0 ? "ext-neg" : "ext-pos"}`}>β {signed(beta)} · {signed(ncr, 1)} / {signed(occ, 1)}pt</div>
                           </div>
                         );
                       })}
-                      <div className="note" style={{ marginTop: 10 }}>红色为负向，绿色为正向。系数只用于复核与重预测，不触发自动调价。</div>
+                      <div className="note" style={{ marginTop: 10 }}>β、NCR 影响和使用率影响都来自 dim_event_ML。红色为负向，绿色为正向。系数只用于复核与重预测，不触发自动调价。</div>
                     </div>
                     <div>
                       <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--navy)", marginBottom: 8 }}>活动事件流</div>
@@ -967,10 +952,10 @@ export default function App() {
                         <div className={`wq-item${pickedEvent === i ? " sel" : ""}`} key={`feed-${e.title}-${i}`} onClick={() => setPickedEvent(i)}>
                           <div className="wq-title">{e.title}</div>
                           <div className="wq-meta">{day(e.event_date)} · {day(e.city) === "—" ? "—" : e.city}</div>
-                          <div className="wq-beta">β = {Number(e.event_beta_signed || 0).toFixed(2)} · 置信度 {Number(e.event_confidence || 0).toFixed(2)} · 半衰期 {e.event_half_life_days || "—"} 天</div>
+                          <div className="wq-beta">β = {Number(e.event_beta_signed || 0).toFixed(2)} · NCR {Number(e.event_impact_ncr_ek || 0).toFixed(2)} · 使用率影响 {Number(e.event_impact_occupancy_pt || 0).toFixed(2)}pt · 置信度 {Number(e.event_confidence || 0).toFixed(2)} · 半衰期 {e.event_half_life_days || "—"} 天</div>
                         </div>
                       ))}
-                      <div className="note">{pickedEvent == null ? "点击事件或系数行查看映射与建议。" : `${sec.events[pickedEvent]?.title} · 影响 ${Number(sec.events[pickedEvent]?.event_impact_ncr_ek || 0).toFixed(2)}，使用率 ${Number(sec.events[pickedEvent]?.event_impact_occupancy_pt || 0).toFixed(2)} pt。`}</div>
+                      <div className="note">{pickedEvent == null ? "点击事件或系数行查看映射与建议。" : `${sec.events[pickedEvent]?.title} · β ${Number(sec.events[pickedEvent]?.event_beta_signed || 0).toFixed(2)} · NCR 影响 ${Number(sec.events[pickedEvent]?.event_impact_ncr_ek || 0).toFixed(2)} · 使用率影响 ${Number(sec.events[pickedEvent]?.event_impact_occupancy_pt || 0).toFixed(2)} pt。船舱使用率 ${pct(sec.cabin_occupancy)}。`}</div>
                     </div>
                   </div>
                 </div>

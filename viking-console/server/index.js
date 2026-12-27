@@ -1352,24 +1352,43 @@ app.get("/api/console/ncr", wrap((_req, res) => {
 
 app.get("/api/console/security", wrap((req, res) => {
   const paging = pageArgs(req, 12);
-  const total = get("SELECT COUNT(DISTINCT Name) AS n FROM dim_event").n;
-  const events = all(`
-    SELECT title, event_date, city, event_beta_signed, event_confidence, event_half_life_days,
-           event_impact_ncr_ek, event_impact_occupancy_pt, event_decay_factor
-    FROM (
-      SELECT e.Name AS title, e.Date AS event_date, e.CampaignCity AS city,
-             m.event_beta_signed, m.event_confidence, m.event_half_life_days,
-             m.event_impact_ncr_ek, m.event_impact_occupancy_pt, m.event_decay_factor,
-             ROW_NUMBER() OVER (PARTITION BY e.Name ORDER BY e.Date DESC) AS rn
-      FROM dim_event e
-      LEFT JOIN dim_event_ML m ON m.Id = e.Id
+  const total = get(`
+    SELECT COUNT(*) AS n FROM (
+      SELECT 1 FROM dim_event_ML GROUP BY COALESCE(NULLIF(Name, ''), Id)
     )
-    WHERE rn = 1
-    ORDER BY event_date DESC
+  `).n;
+  const events = all(`
+    SELECT COALESCE(NULLIF(Name, ''), Id) AS title,
+           MAX(CASE WHEN event_date IS NULL OR event_date IN ('', 'null') THEN NULL ELSE event_date END) AS event_date,
+           MAX(CASE WHEN campaign_city IS NULL OR campaign_city IN ('', 'null') THEN NULL ELSE campaign_city END) AS city,
+           AVG(CAST(event_beta_signed AS REAL)) AS event_beta_signed,
+           AVG(CAST(event_confidence AS REAL)) AS event_confidence,
+           AVG(CAST(event_half_life_days AS REAL)) AS event_half_life_days,
+           AVG(CAST(event_impact_ncr_ek AS REAL)) AS event_impact_ncr_ek,
+           AVG(CAST(event_impact_occupancy_pt AS REAL)) AS event_impact_occupancy_pt,
+           AVG(CAST(event_decay_factor AS REAL)) AS event_decay_factor
+    FROM dim_event_ML
+    GROUP BY COALESCE(NULLIF(Name, ''), Id)
+    ORDER BY event_date IS NULL, event_date DESC, title ASC
     LIMIT ? OFFSET ?
   `, [paging.size, paging.offset]);
+  const cabin = get(`
+    SELECT AVG(CAST(vessel_inv_occupancy_pct AS REAL)) AS occupancy,
+           SUM(CAST(vessel_inv_sold_cabin AS REAL)) AS sold,
+           SUM(CAST(vessel_inv_available_cabin AS REAL)) AS available
+    FROM kaptiotravel__itinerary__c_ML
+    WHERE COALESCE(voyage_id, '') <> ''
+      AND COALESCE(sailing_date, '') NOT IN ('', 'null')
+  `);
   const audit = all("SELECT * FROM access_audit");
-  res.json({ events, audit, event_page: pageMeta(total, paging.page, paging.size, events.length) });
+  res.json({
+    events,
+    audit,
+    event_page: pageMeta(total, paging.page, paging.size, events.length),
+    cabin_occupancy: Number(cabin?.occupancy) || 0,
+    sold_cabins: Number(cabin?.sold) || 0,
+    available_cabins: Number(cabin?.available) || 0,
+  });
 }));
 
 app.get("/api/console/tables", wrap((_req, res) => {
