@@ -405,14 +405,18 @@ export default function App() {
             forecast_ncr_by_pax_30d: detail.forecast_ncr_by_pax_30d,
             forecast_ncr_by_pax_60d: detail.forecast_ncr_by_pax_60d,
             forecast_ncr_by_pax_90d: detail.forecast_ncr_by_pax_90d,
+            forecast_cabin_sold_7d: detail.forecast_cabin_sold_7d,
+            forecast_cabin_sold_30d: detail.forecast_cabin_sold_30d,
+            forecast_cabin_sold_60d: detail.forecast_cabin_sold_60d,
+            forecast_cabin_sold_90d: detail.forecast_cabin_sold_90d,
             vessel_inv_occupancy_pct: detail.vessel_inv_occupancy_pct,
             corrected: true,
           } : row),
         } : prev);
-        const before = Number(result.before?.forecast_ncr_by_pax_90d || 0);
-        const after = Number(result.after?.forecast_ncr_by_pax_90d || 0);
+        const before = Number(result.before?.forecast_ncr_by_pax_7d || 0);
+        const after = Number(result.after?.forecast_ncr_by_pax_7d || 0);
         setFeedbackMsg(vote === "down"
-          ? `已回写。90 天每客收入从 ${Math.round(before).toLocaleString("zh-CN")} 纠错为 ${Math.round(after).toLocaleString("zh-CN")}。`
+          ? `已回写。7 天每客收入从 ${Math.round(before).toLocaleString("zh-CN")} 纠错为 ${Math.round(after).toLocaleString("zh-CN")}。`
           : "已回写。这次点赞确认当前预测，数值保持不变。");
       } else {
         setCustomer((prev) => prev ? {
@@ -757,14 +761,14 @@ export default function App() {
                         <div className="chart-cta">点击图表打开 MASE 解释 ↗</div>
                       </div>
                     </div>
-                    <div className="note" style={{ marginTop: 12 }}>每个点都标出数值。默认看全部航次平均，也可改选单个航次。船仓预测只给库存建议，不自动调价。</div>
+                    <div className="note" style={{ marginTop: 12 }}>每个点都标出数值。窗口从 90 天到 7 天靠近开航，已订舱位和收入随之上升，7 天接近当前已订。默认看全部航次平均，也可改选单个航次。船仓预测只给库存建议，不自动调价。</div>
                   </div>
                 </div>
               )}
-              <div className="card"><div className="card-h"><div className="card-t">航次 7/30/60/90 预测</div></div>
-                <table><thead><tr><th>航次</th><th>7天</th><th>30天</th><th>60天</th><th>90天</th><th>使用率</th></tr></thead>
+              <div className="card"><div className="card-h"><div className="card-t">航次 7/30/60/90 已订舱位</div></div>
+                <table><thead><tr><th>航次</th><th>7天已订</th><th>30天已订</th><th>60天已订</th><th>90天已订</th><th>7天收入</th><th>使用率</th></tr></thead>
                   <tbody>{models.voyages.map((v) => (
-                    <tr key={v.voyage_id} className={voyage?.voyage_id === v.voyage_id ? "sel" : ""} onClick={() => openVoyage(v.voyage_id)}><td className="mono">{v.voyage_id}{v.corrected ? " · 已纠错" : ""}</td><td>{Number(v.forecast_ncr_by_pax_7d || 0).toFixed(0)}</td><td>{Number(v.forecast_ncr_by_pax_30d || 0).toFixed(0)}</td><td>{Number(v.forecast_ncr_by_pax_60d || 0).toFixed(0)}</td><td>{Number(v.forecast_ncr_by_pax_90d || 0).toFixed(0)}</td><td>{pct(v.vessel_inv_occupancy_pct)}</td></tr>
+                    <tr key={v.voyage_id} className={voyage?.voyage_id === v.voyage_id ? "sel" : ""} onClick={() => openVoyage(v.voyage_id)}><td className="mono">{v.voyage_id}{v.corrected ? " · 已纠错" : ""}</td><td>{num(v.forecast_cabin_sold_7d)}</td><td>{num(v.forecast_cabin_sold_30d)}</td><td>{num(v.forecast_cabin_sold_60d)}</td><td>{num(v.forecast_cabin_sold_90d)}</td><td>{Number(v.forecast_ncr_by_pax_7d || 0).toFixed(0)}</td><td>{pct(v.vessel_inv_occupancy_pct)}</td></tr>
                   ))}</tbody></table>
                 <Pager shown={models.voyage_page?.shown ?? models.voyages.length} page={models.voyage_page?.page ?? 1} pages={models.voyage_page?.pages ?? 1} total={models.voyage_page?.total ?? models.voyages.length} onPage={setModelPage} />
               </div>
@@ -1053,13 +1057,20 @@ export default function App() {
           <div className="drawer-b">
             <div className="dblock"><h4>航次与库存</h4>
               <div className="kv"><span>开航</span><span>{day(voyage.sailing_date)}</span></div>
+              <div className="kv"><span>总舱位</span><span>{num(voyage.vessel_inv_total_cabin ?? (Number(voyage.vessel_inv_sold_cabin || 0) + Number(voyage.vessel_inv_available_cabin || 0)))}</span></div>
               <div className="kv"><span>已订舱位</span><span>{num(voyage.vessel_inv_sold_cabin)}</span></div>
               <div className="kv"><span>剩余舱位</span><span>{num(voyage.vessel_inv_available_cabin)}</span></div>
               <div className="kv"><span>使用率</span><span>{pct(voyage.vessel_inv_occupancy_pct)}</span></div>
               <div className="kv"><span>建议价</span><span>{money(voyage.suggested_price_eur)}</span></div>
               <div className="kv"><span>预订行</span><span>{num(voyage.booking_rows)}</span></div>
             </div>
-            <div className="dblock"><h4>7 / 30 / 60 / 90 天预测</h4>
+            <div className="dblock"><h4>7 / 30 / 60 / 90 天已订舱位</h4>
+              <div className="kv"><span>7 天</span><span>{num(voyage.forecast_cabin_sold_7d)}</span></div>
+              <div className="kv"><span>30 天</span><span>{num(voyage.forecast_cabin_sold_30d)}</span></div>
+              <div className="kv"><span>60 天</span><span>{num(voyage.forecast_cabin_sold_60d)}</span></div>
+              <div className="kv"><span>90 天</span><span>{num(voyage.forecast_cabin_sold_90d)}</span></div>
+            </div>
+            <div className="dblock"><h4>7 / 30 / 60 / 90 天每客收入</h4>
               <div className="kv"><span>7 天</span><span>{money(voyage.forecast_ncr_by_pax_7d)}</span></div>
               <div className="kv"><span>30 天</span><span>{money(voyage.forecast_ncr_by_pax_30d)}</span></div>
               <div className="kv"><span>60 天</span><span>{money(voyage.forecast_ncr_by_pax_60d)}</span></div>

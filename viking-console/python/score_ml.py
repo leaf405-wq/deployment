@@ -217,10 +217,10 @@ def score_itinerary(con):
       CASE WHEN ({occ}) >= 0.75 THEN '低敏感' ELSE '高敏感' END AS px_elast_segment,
       ROUND(GREATEST(COALESCE({amount}, 0) * 0.82, 0), 2) AS min_price_floor_eur,
       ROUND(GREATEST(COALESCE({amount}, 0) * (1 + (0.5 - ({occ})) * 0.08), COALESCE({amount}, 0) * 0.82), 2) AS suggested_price_eur,
-      ROUND(COALESCE({amount}, 0) * 0.18, 2) AS forecast_ncr_by_pax_7d,
-      ROUND(COALESCE({amount}, 0) * 0.42, 2) AS forecast_ncr_by_pax_30d,
-      ROUND(COALESCE({amount}, 0) * 0.63, 2) AS forecast_ncr_by_pax_60d,
-      ROUND(COALESCE({amount}, 0) * 0.78, 2) AS forecast_ncr_by_pax_90d,
+      ROUND(CASE WHEN ({sold}) <= 0 THEN 0 ELSE COALESCE({amount}, 0) END * 0.99, 2) AS forecast_ncr_by_pax_7d,
+      ROUND(CASE WHEN ({sold}) <= 0 THEN 0 ELSE COALESCE({amount}, 0) END * 0.90, 2) AS forecast_ncr_by_pax_30d,
+      ROUND(CASE WHEN ({sold}) <= 0 THEN 0 ELSE COALESCE({amount}, 0) END * 0.78, 2) AS forecast_ncr_by_pax_60d,
+      ROUND(CASE WHEN ({sold}) <= 0 THEN 0 ELSE COALESCE({amount}, 0) END * 0.60, 2) AS forecast_ncr_by_pax_90d,
       ROUND((({occ}) - 0.5) * 12, 3) AS external_event_beta,
       ROUND(({occ}) - 0.5, 4) AS ml_coeff_beta,
       ROUND(0.3 + ({occ}) * 0.4, 4) AS ml_corr_r,
@@ -677,22 +677,23 @@ def build_console_tables(con):
         """
         CREATE TABLE s.voyage_board AS
         SELECT
-          voyage_id,
-          sailing_date,
-          MAX(route_name) AS route_name,
-          MAX(vessel_name) AS vessel_name,
-          SUM(vessel_inv_sold_cabin) AS vessel_inv_sold_cabin,
-          SUM(vessel_inv_available_cabin) AS vessel_inv_available_cabin,
-          SUM(vessel_inv_capacity_gap_cabin) AS vessel_inv_capacity_gap_cabin,
-          AVG(vessel_inv_occupancy_pct) AS vessel_inv_occupancy_pct,
-          AVG(suggested_price_eur) AS suggested_price_eur,
-          AVG(forecast_ncr_by_pax_7d) AS forecast_ncr_by_pax_7d,
-          AVG(forecast_ncr_by_pax_30d) AS forecast_ncr_by_pax_30d,
-          AVG(forecast_ncr_by_pax_60d) AS forecast_ncr_by_pax_60d,
-          AVG(forecast_ncr_by_pax_90d) AS forecast_ncr_by_pax_90d,
+          m.voyage_id,
+          m.sailing_date,
+          MAX(COALESCE(NULLIF(m.route_name, ''), NULLIF(i.SailingDescription__c, ''), NULLIF(i.Name, ''), '')) AS route_name,
+          MAX(COALESCE(NULLIF(m.vessel_name, ''), NULLIF(i.CruiseType__c, ''), NULLIF(i.Sailing__c, ''), '')) AS vessel_name,
+          SUM(m.vessel_inv_sold_cabin) AS vessel_inv_sold_cabin,
+          SUM(m.vessel_inv_available_cabin) AS vessel_inv_available_cabin,
+          SUM(m.vessel_inv_capacity_gap_cabin) AS vessel_inv_capacity_gap_cabin,
+          AVG(m.vessel_inv_occupancy_pct) AS vessel_inv_occupancy_pct,
+          AVG(m.suggested_price_eur) AS suggested_price_eur,
+          CASE WHEN SUM(m.vessel_inv_sold_cabin) <= 0 THEN 0 ELSE ROUND(AVG(TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person__c, ''), 'null') AS DOUBLE)) * 0.99, 2) END AS forecast_ncr_by_pax_7d,
+          CASE WHEN SUM(m.vessel_inv_sold_cabin) <= 0 THEN 0 ELSE ROUND(AVG(TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person__c, ''), 'null') AS DOUBLE)) * 0.90, 2) END AS forecast_ncr_by_pax_30d,
+          CASE WHEN SUM(m.vessel_inv_sold_cabin) <= 0 THEN 0 ELSE ROUND(AVG(TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person__c, ''), 'null') AS DOUBLE)) * 0.78, 2) END AS forecast_ncr_by_pax_60d,
+          CASE WHEN SUM(m.vessel_inv_sold_cabin) <= 0 THEN 0 ELSE ROUND(AVG(TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person__c, ''), 'null') AS DOUBLE)) * 0.60, 2) END AS forecast_ncr_by_pax_90d,
           COUNT(*) AS booking_rows
-        FROM s.kaptiotravel__itinerary__c_ML
-        GROUP BY voyage_id, sailing_date
+        FROM s.kaptiotravel__itinerary__c_ML m
+        JOIN s.kaptiotravel__itinerary__c i ON i.Id = m.Id
+        GROUP BY m.voyage_id, m.sailing_date
         """
     )
     con.execute('DROP TABLE IF EXISTS s.score_registry')
