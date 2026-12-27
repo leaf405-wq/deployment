@@ -269,7 +269,7 @@ function WebiqStatic() {
         <div className="grid g23">
           <div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-              <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--navy)" }}>标准化系数 β · NCR（€k）/ 船仓使用率（pt）</span>
+              <span className="sec-coef-h" style={{ marginBottom: 0 }}>标准化系数 β · NCR（€k）/ 船仓使用率（pt）</span>
               <span className="tiny">n = 10,000 示例航次 · adj. R² 0.68 · VIF &lt; 3</span>
             </div>
             {WEBIQ_FEATURES.map((item) => {
@@ -278,7 +278,7 @@ function WebiqStatic() {
                 <div className={`ext-row webiq${picked === item.k ? " sel" : ""}`} key={item.k} onClick={() => setPicked(item.k)}>
                   <div className="ext-name" title={`${item.n} · ${item.cat} · 置信度 ${item.conf} · 半衰期 ${item.decay} 天`}>{item.n}</div>
                   <div className="ext-track"><div className="ext-zero"></div><div className="ext-bar" style={{ left: item.b < 0 ? `${50 - width}%` : "50%", width: `${width}%`, background: item.b < 0 ? "#B4472F" : "#2E7D5B" }}></div></div>
-                  <div className={`ext-val ${item.b < 0 ? "ext-neg" : "ext-pos"}`}>{signedEuro(item.b)} / {signedPt(item.c)}</div>
+                  <div className={`ext-val ${item.b < 0 ? "ext-neg" : "ext-pos"}`}>{signedEuro(item.b)} NCR / {signedPt(item.c)} 使用率</div>
                 </div>
               );
             })}
@@ -1105,9 +1105,10 @@ export default function App() {
                 <div className="card-h"><div className="card-t">外部因素回归 · 对 NCR 与船仓使用率的有符号影响<small>dim_event_ML 有符号 β · 行程 ML 船舱使用率</small></div><span className="tiny">总共 {num(sec.event_page?.total ?? sec.events.length)} 条</span></div>
                 <div className="card-b">
                   <div className="chart-stat" style={{ marginBottom: 10 }}>船舱使用率 <b>{pct(sec.cabin_occupancy)}</b> · 已订 <b>{num(sec.sold_cabins)}</b> 舱 · 待售 <b>{num(sec.available_cabins)}</b> 舱 · 来自行程 ML 表</div>
-                  <div className="grid g23">
-                    <div>
-                      <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--navy)", marginBottom: 8 }}>标准化系数 β · NCR / 船仓使用率</div>
+                  <div className="grid g23 sec-split">
+                    <div className="sec-coef">
+                      <div className="sec-coef-h">标准化系数 β · NCR / 船仓使用率</div>
+                      <div className="ext-list">
                       {sec.events.map((e, i) => {
                         const beta = Number(e.event_beta_signed ?? e.beta) || 0;
                         const ncr = Number(e.event_impact_ncr_ek) || 0;
@@ -1115,17 +1116,17 @@ export default function App() {
                         const width = Math.min(48, Math.abs(beta) * 18);
                         const signed = (value, digits = 2) => `${value < 0 ? "−" : "+"}${Math.abs(value).toFixed(digits)}`;
                         return (
-                          <div className={`ext-row${pickedEvent === i ? " sel" : ""}`} key={`${e.title}-${e.event_date || ""}-${i}`} onClick={() => setPickedEvent(i)}>
+                          <div className={`ext-row live${pickedEvent === i ? " sel" : ""}`} key={`${e.title}-${e.event_date || ""}-${i}`} onClick={() => setPickedEvent(i)}>
                             <div className="ext-name">{e.title}</div>
                             <div className="ext-track"><div className="ext-zero"></div><div className="ext-bar" style={{ left: beta < 0 ? `${50 - width}%` : "50%", width: `${width}%`, background: beta < 0 ? "#B4472F" : "#2E7D5B" }}></div></div>
-                            <div className={`ext-val ${beta < 0 ? "ext-neg" : "ext-pos"}`}>β {signed(beta)} · {signed(ncr, 1)} / {signed(occ, 1)}pt</div>
+                            <div className={`ext-val ${beta < 0 ? "ext-neg" : "ext-pos"}`}>β {signed(beta)} · NCR {signed(ncr)} · 使用率 {signed(occ)}pt</div>
                           </div>
                         );
                       })}
-                      <div className="note" style={{ marginTop: 10 }}>β、NCR 影响和使用率影响都来自 dim_event_ML。红色为负向，绿色为正向。系数只用于复核与重预测，不触发自动调价。</div>
+                      </div>
                     </div>
-                    <div>
-                      <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--navy)", marginBottom: 8 }}>活动事件流</div>
+                    <div className="sec-feed">
+                      <div className="sec-coef-h">活动事件流</div>
                       {sec.events.map((e, i) => (
                         <div className={`wq-item${pickedEvent === i ? " sel" : ""}`} key={`feed-${e.title}-${i}`} onClick={() => setPickedEvent(i)}>
                           <div className="wq-title">{e.title}</div>
@@ -1133,9 +1134,9 @@ export default function App() {
                           <div className="wq-beta">β = {Number(e.event_beta_signed || 0).toFixed(2)} · NCR {Number(e.event_impact_ncr_ek || 0).toFixed(2)} · 使用率影响 {Number(e.event_impact_occupancy_pt || 0).toFixed(2)}pt · 置信度 {Number(e.event_confidence || 0).toFixed(2)} · 半衰期 {e.event_half_life_days || "—"} 天</div>
                         </div>
                       ))}
-                      <div className="note">{pickedEvent == null ? "点击事件或系数行查看映射与建议。" : `${sec.events[pickedEvent]?.title} · β ${Number(sec.events[pickedEvent]?.event_beta_signed || 0).toFixed(2)} · NCR 影响 ${Number(sec.events[pickedEvent]?.event_impact_ncr_ek || 0).toFixed(2)} · 使用率影响 ${Number(sec.events[pickedEvent]?.event_impact_occupancy_pt || 0).toFixed(2)} pt。船舱使用率 ${pct(sec.cabin_occupancy)}。`}</div>
                     </div>
                   </div>
+                  <div className="note" style={{ marginTop: 10 }}>β 由活动响应概率换算。未报价、且状态不是到场时，概率 0.30，β 为 −1.20。同名活动按报名记录平均，红色为负向，绿色为正向。系数只用于复核与重预测，不触发自动调价。{pickedEvent == null ? " 点击事件或系数行查看映射与建议。" : ` ${sec.events[pickedEvent]?.title} · β ${Number(sec.events[pickedEvent]?.event_beta_signed || 0).toFixed(2)} · NCR 影响 ${Number(sec.events[pickedEvent]?.event_impact_ncr_ek || 0).toFixed(2)} · 使用率影响 ${Number(sec.events[pickedEvent]?.event_impact_occupancy_pt || 0).toFixed(2)} pt。船舱使用率 ${pct(sec.cabin_occupancy)}。`}</div>
                 </div>
                 <Pager shown={sec.event_page?.shown ?? sec.events.length} page={sec.event_page?.page ?? 1} pages={sec.event_page?.pages ?? 1} total={sec.event_page?.total ?? sec.events.length} unit="条事件" onPage={setEventPage} />
               </div>
