@@ -108,6 +108,9 @@ export default function App() {
   const [wi, setWi] = useState({ horizon_days: 90, web_spend_k: 120, wecom_spend_k: 90, phone_spend_k: 60, buy_spend_k: 40, discount_pct: 8, early_bird_pct: 35 });
   const [wiOut, setWiOut] = useState(null);
   const [search, setSearch] = useState("");
+  const [stageFilter, setStageFilter] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [idFilter, setIdFilter] = useState("全部");
   const [demo, setDemo] = useState(null);
   const [demoBusy, setDemoBusy] = useState(false);
   const [live, setLive] = useState(true);
@@ -149,10 +152,11 @@ export default function App() {
 
   useEffect(() => {
     const handle = setTimeout(() => {
-      api.crm(search).then(setCrm).catch(() => {});
+      if (!live) return;
+      api.crm({ q: search, stage: stageFilter, category: categoryFilter }).then(setCrm).catch(() => {});
     }, 250);
     return () => clearTimeout(handle);
-  }, [search]);
+  }, [search, stageFilter, categoryFilter, live]);
 
   function go(v) {
     setView(v);
@@ -270,43 +274,110 @@ export default function App() {
 
           {view === "VikingID" && viking && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">VikingID 身份中心</div><div className="page-sub">按 S3 源表分别统计身份键，源对象不改写</div></div></div>
+              <div className="page-head"><div><div className="page-title">VikingID 身份中心 · 归并规则</div><div className="page-sub">先合成一个人，再写三类标签。护照优先关联最早账号，多手机号临时归并，补齐证件后拆分。</div></div></div>
               <div className="grid g4 mb16">
-                <Kpi lab="来源键合计" val={viking.total} unit="个" chg="去重统计" />
-                <Kpi lab="线索编号" val={viking.merged} unit="个" chg="Dim_Lead" />
+                <Kpi lab="来源键总数" val={viking.total} unit="个" chg="身份键合计" />
+                <Kpi lab="线索编号" val={viking.merged} unit="个" chg="已进入归并" />
+                <Kpi lab="待补身份" val={viking.hold} unit="行" chg="缺少手机、微信和档案号" warn />
                 <Kpi lab="行程 VikingID" val={viking.vikingIds} unit="个" chg="旅程表" />
-                <Kpi lab="源表" val="14" unit="张" chg="只读" />
               </div>
-              <div className="card"><table><thead><tr><th>来源键</th><th>数量</th><th>处理</th></tr></thead>
-                <tbody>{viking.rows.map((r) => (
-                  <tr key={r.source_type}><td>{r.source_type}</td><td>{r.key_count}</td><td>{r.clean_action}</td></tr>
-                ))}</tbody></table></div>
+              <div className="card mb16"><div className="card-h"><div className="card-t">客户标识规则对照表</div></div>
+                <table><thead><tr><th>规则类型</th><th>触发条件</th><th>处理逻辑</th></tr></thead><tbody>
+                  <tr><td><span className="badge b-green">跨账号客户合并</span></td><td>通过护照号识别为同一客户</td><td>历史出行记录关联到最早的账号，避免首航日早于账号创建时间。</td></tr>
+                  <tr><td><span className="badge b-gold">多手机号临时归并</span></td><td>没有护照或身份证，只留有多个手机号</td><td>多个手机号暂时归到同一个 VikingID 下。</td></tr>
+                  <tr><td><span className="badge b-blue">独立身份拆分</span></td><td>后续提供护照或身份证</td><td>拆成独立完整身份，并重建历史旅程。</td></tr>
+                </tbody></table>
+              </div>
+              <div className="card mb16"><div className="card-h"><div className="card-t">清洗四步</div></div>
+                <div className="card-b"><div className="steps">
+                  <div className="step"><div className="n">01 / 认人</div><div className="t">收成一个 VikingID</div><div className="d">手机、微信、档案号和行程编号归到同一个人。</div></div>
+                  <div className="step"><div className="n">02 / 冲突</div><div className="t">临时归并，待强身份拆分</div><div className="d">没有强标识时先挂在已有编号上，补齐证件后再拆分。</div></div>
+                  <div className="step"><div className="n">03 / 挂起</div><div className="t">身份键不齐先挂起</div><div className="d">没有手机、微信和档案号的行先挂起，不新建第二个人。</div></div>
+                  <div className="step"><div className="n">04 / 每天重刷</div><div className="t">全量合并后开放</div><div className="d">冲突未写完的行不进入跟进名单。</div></div>
+                </div></div>
+              </div>
+              <div className="grid g23">
+                <div className="card"><div className="card-h"><div className="card-t">后台名单 · 一行一个来源键</div>
+                  <div className="chips" style={{ margin: 0 }}>{["全部", "已合并", "挂起"].map((name) => <span key={name} className={`chip${idFilter === name ? " on" : ""}`} onClick={() => setIdFilter(name)}>{name}</span>)}</div>
+                </div>
+                  <table><thead><tr><th>来源</th><th>原值</th><th>VikingID</th><th>冲突</th><th>清洗</th><th>三类标签</th><th>阶段</th></tr></thead>
+                    <tbody>{(viking.rows || []).filter((r) => idFilter === "全部" || r.merge_status === idFilter).map((r, i) => (
+                      <tr key={`${r.viking_id}-${r.source_type}-${i}`} onClick={() => openCustomer(r.viking_id)}><td>{r.source_type}</td><td className="mono">{r.source_mask}</td><td className="mono"><b>{r.viking_id}</b></td><td>{r.conflict_text}</td><td>{r.clean_action}</td><td><span className="badge b-gold">{r.tag_class}</span></td><td>{r.stage}</td></tr>
+                    ))}</tbody></table>
+                </div>
+                <div className="card"><div className="card-h"><div className="card-t">三类标签写在行上</div></div><div className="card-b">
+                  <div style={{ marginBottom: 13 }}><div className="badge b-gold">营销 Lead</div><div style={{ fontSize: 11.5, marginTop: 6 }}>还在获客到报价，或沉默，或取消后要挽回。</div></div>
+                  <div style={{ marginBottom: 13 }}><div className="badge b-blue">个人 / 身份</div><div style={{ fontSize: 11.5, marginTop: 6 }}>已经能对上历史客人，不新建档。</div></div>
+                  <div style={{ marginBottom: 13 }}><div className="badge b-navy">运营部</div><div style={{ fontSize: 11.5, marginTop: 6 }}>已订、在付、在走。取消和履约也在这一类。</div></div>
+                </div></div>
+              </div>
             </section>
           )}
 
           {view === "crm" && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">用户画像 · 动态分群</div><div className="page-sub">Dim_Lead 与 Demo/Dim_Lead_ML</div></div></div>
-              <div className="card"><table><thead><tr><th>线索编号</th><th>电话</th><th>城市</th><th>分类</th><th>阶段</th><th>概率</th><th>状态</th></tr></thead>
-                <tbody>{crmRows.map((r) => (
-                  <tr key={r.customer_id} onClick={() => openCustomer(r.customer_id)}><td className="mono"><b>{r.customer_id}</b></td><td className="mono">{r.phone_mask}</td><td>{r.city}</td><td>{r.segment_tag}</td><td className="stage">{r.stage_pred}</td><td>{pct(r.ml_propensity_prob)}</td><td>{r.status_text}</td></tr>
-                ))}</tbody></table></div>
+              <div className="page-head"><div><div className="page-title">用户画像 · 动态分群</div><div className="page-sub">按 S1–S7 阶段和 8 类动态分类筛选今天要联系的人</div></div></div>
+              <div className="card mb16"><div className="card-b">
+                <div className="chips">
+                  <span className={`chip${!stageFilter ? " on" : ""}`} onClick={() => setStageFilter("")}>全部阶段</span>
+                  {[["S1", "获客"], ["S2", "互动"], ["S3", "资格"], ["S4", "报价"], ["S5", "预订"], ["S6", "履约"], ["S7", "挽回"]].map(([id, label]) => (
+                    <span key={id} className={`chip${stageFilter === id ? " on" : ""}`} onClick={() => setStageFilter(id)}>{id} {label}</span>
+                  ))}
+                </div>
+                <div className="chips" style={{ margin: 0 }}>
+                  <span className={`chip${!categoryFilter ? " on" : ""}`} onClick={() => setCategoryFilter("")}>全部细分</span>
+                  {["1 复购家庭", "2 首航客人", "3 履约在途", "4 付款风险", "5 服务问题", "6 高意向", "7 沉默 ≥30 天", "8 取消挽回"].map((name) => (
+                    <span key={name} className={`chip${categoryFilter === name ? " on" : ""}`} onClick={() => setCategoryFilter(name)}>{name}</span>
+                  ))}
+                </div>
+              </div></div>
+              <div className="card mb16"><div className="card-h"><div className="card-t">标签体系与核心客群画像</div></div>
+                <div className="card-b grid g3">
+                  <div><div className="badge b-navy">事实与画像标签</div><div style={{ fontSize: 11.5, marginTop: 7 }}>城市、渠道、线索状态和历史出行，以当前库里的统计为准。</div></div>
+                  <div><div className="badge b-gold">S1–S7 维度标签</div><div style={{ fontSize: 11.5, marginTop: 7 }}>阶段来自 Demo 线索结果，分类按阶段、客群和风险动态划分。</div></div>
+                  <div><div className="badge b-green">输出边界</div><div style={{ fontSize: 11.5, marginTop: 7 }}>本页给出分层和跟进建议，不直接执行外呼或营销动作。</div></div>
+                </div>
+              </div>
+              <div className="grid g23">
+                <div className="card"><div className="card-h"><div className="card-t">今天要联系的人</div></div>
+                  <table><thead><tr><th>VikingID</th><th>电话</th><th>邮件</th><th>地址</th><th>分类</th><th>阶段</th><th>状态</th><th>警示</th></tr></thead>
+                    <tbody>{crmRows.map((r) => (
+                      <tr key={r.customer_id} onClick={() => openCustomer(r.customer_id)}><td className="mono"><b>{r.customer_id}</b></td><td className="mono">{r.phone_mask || "—"}</td><td>{r.email_mask || "—"}</td><td>{r.address || r.city || "—"}</td><td><span className="badge b-gold">{r.category || r.segment_tag}</span></td><td className="stage">{r.stage_pred}</td><td>{r.status_text}</td><td className="warncell">{r.alert_text}</td></tr>
+                    ))}</tbody></table>
+                </div>
+                <div className="card"><div className="card-h"><div className="card-t">一个人 · 一个 VikingID</div></div><div className="card-b">
+                  {(crm?.categories || []).map((c) => (
+                    <div key={c.category} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: "1px solid #EEF2F6" }}><span>{c.category}</span><b>{num(c.count)}</b></div>
+                  ))}
+                </div></div>
+              </div>
             </section>
           )}
 
           {view === "agent" && agent && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">坐席任务台 · 今日优先跟进</div><div className="page-sub">dim_task_all 按任务优先级排序</div></div></div>
+              <div className="page-head"><div><div className="page-title">坐席任务台 · 今日优先跟进</div><div className="page-sub">按线索意向和风险排序，意向得分来自线索结果，不再使用同一任务分</div></div></div>
               <div className="grid g4 mb16">
-                <Kpi lab="任务" val={agent.pending} unit="条" chg="任务表" />
-                <Kpi lab="高优先级" val={agent.high} unit="条" chg="转化概率 ≥ 70%" />
-                <Kpi lab="NCR 风险" val={tower.kpis.ncr} unit="人" chg="需复核" warn />
-                <Kpi lab="接通率" val={pct(tower.kpis.connectRate)} unit="" chg="通话明细" />
+                <Kpi lab="待呼任务" val={agent.pending} unit="条" chg="未开始" />
+                <Kpi lab="高意向" val={agent.high} unit="人" chg="意向 ≥ 75%" />
+                <Kpi lab="NCR 风险" val={agent.ncr} unit="人" chg="需复核" warn />
+                <Kpi lab="已接通" val={agent.connected} unit="通" chg="通话明细" />
               </div>
-              <div className="card"><table><thead><tr><th>线索编号</th><th>电话</th><th>意向</th><th>分类</th><th>状态</th><th>动作</th></tr></thead>
-                <tbody>{agent.rows.map((r) => (
-                  <tr key={r.task_id} onClick={() => openCustomer(r.customer_id)}><td className="mono"><b>{r.customer_id || "—"}</b></td><td className="mono">{r.phone_mask}</td><td>{pct(r.ml_propensity_prob)}</td><td>{r.segment_tag || r.Category}</td><td>{r.stage || "—"} · {r.Status}</td><td className="warncell">{r.task_recommended_action}</td></tr>
-                ))}</tbody></table></div>
+              <div className="card"><div className="card-h"><div className="card-t">坐席任务清单</div></div>
+                <table><thead><tr><th>优先</th><th>VikingID</th><th>电话</th><th>意向得分</th><th>分类</th><th>阶段 / 状态</th><th>NCR 风险</th><th>警示与动作</th></tr></thead>
+                  <tbody>{agent.rows.map((r) => (
+                    <tr key={r.task_id} onClick={() => openCustomer(r.customer_id)}>
+                      <td><span className="badge b-gold">{String(r.rank).padStart(2, "0")}</span></td>
+                      <td className="mono"><b>{r.customer_id || "—"}</b></td>
+                      <td className="mono">{r.phone_mask || "—"}</td>
+                      <td><b>{pct(r.ml_propensity_prob)}</b> <span className="tiny">{Number(r.ml_propensity_prob) >= 0.7 ? "高" : "中"}</span></td>
+                      <td><span className="badge b-gold">{r.category}</span></td>
+                      <td>{r.stage || "—"} · {r.status_text || "—"}</td>
+                      <td><span className={`badge ${r.ncr_risk === "高" ? "b-red" : "b-green"}`}>{r.ncr_risk}</span></td>
+                      <td className="warncell">{r.alert_text}</td>
+                    </tr>
+                  ))}</tbody></table>
+              </div>
             </section>
           )}
 

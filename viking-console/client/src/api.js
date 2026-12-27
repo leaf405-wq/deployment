@@ -89,7 +89,14 @@ export const api = {
   ask: (q) => req(`/api/console/genie/ask?q=${encodeURIComponent(q)}`),
   feedback: (body) => req("/api/console/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   vikingid: () => req("/api/console/vikingid"),
-  crm: (q = "") => req(`/api/console/crm${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  crm: (filters = {}) => {
+    const params = new URLSearchParams();
+    if (filters.q) params.set("q", filters.q);
+    if (filters.stage) params.set("stage", filters.stage);
+    if (filters.category) params.set("category", filters.category);
+    const query = params.toString();
+    return req(`/api/console/crm${query ? `?${query}` : ""}`);
+  },
   agent: () => req("/api/console/agent"),
   ncr: () => req("/api/console/ncr"),
   security: () => req("/api/console/security"),

@@ -87,6 +87,63 @@ function publicLead(row) {
   return { ...rest, phone_mask: maskPhone(mobile_phone), viking_id: row.customer_id };
 }
 
+const CATEGORY_SQL = `
+  CASE
+    WHEN m.stage_pred = 'S7' THEN '8 取消挽回'
+    WHEN m.stage_pred = 'S6' THEN '3 履约在途'
+    WHEN m.stage_pred = 'S5' AND CAST(COALESCE(m.ncr_risk_score, 0) AS REAL) >= 0.12 THEN '4 付款风险'
+    WHEN l.Status = 'Unqualified' THEN '5 服务问题'
+    WHEN m.stage_pred = 'S2' THEN '7 沉默 ≥30 天'
+    WHEN l.LeadSegment IN ('Past Pax', 'Previous Buyer') THEN '1 复购家庭'
+    WHEN CAST(COALESCE(m.ml_propensity_prob, 0) AS REAL) >= 0.75 OR l.LeadSegment = 'Quoted not Book' OR m.stage_pred = 'S4' THEN '6 高意向'
+    ELSE '2 首航客人'
+  END
+`;
+
+function categoryOf(row) {
+  const stage = row.stage_pred || "";
+  const segment = row.segment_tag || row.LeadSegment || "";
+  const status = row.status_text || row.Status || "";
+  const propensity = Number(row.ml_propensity_prob) || 0;
+  const risk = Number(row.ncr_risk_score) || 0;
+  if (stage === "S7") return "8 取消挽回";
+  if (stage === "S6") return "3 履约在途";
+  if (stage === "S5" && risk >= 0.12) return "4 付款风险";
+  if (status === "Unqualified") return "5 服务问题";
+  if (stage === "S2") return "7 沉默 ≥30 天";
+  if (segment === "Past Pax" || segment === "Previous Buyer") return "1 复购家庭";
+  if (propensity >= 0.75 || segment === "Quoted not Book" || stage === "S4") return "6 高意向";
+  return "2 首航客人";
+}
+
+function alertFor(row) {
+  const stage = row.stage_pred || "S1";
+  const status = row.status_text || row.Status || "";
+  if (stage === "S7") return "舱位已释放 → 挽回专案";
+  if (stage === "S6") return "出行前资料未齐 → 提醒补齐";
+  if (stage === "S5" && Number(row.ncr_risk_score) >= 0.12) return "尾款未付 → 财务协同";
+  if (stage === "S5") return "订金已付 → 核对尾款安排";
+  if (stage === "S4" && Number(row.ml_propensity_prob) >= 0.7) return "报价待确认 → 优先外呼";
+  if (stage === "S4") return "已报价未回复 → 跟进报价";
+  if (stage === "S3") return "资格已过 → 推送方案";
+  if (stage === "S2") return "互动后未推进 → 唤醒跟进";
+  if ((row.segment_tag || row.LeadSegment) === "Past Pax") return "老客问新航线 → 不新建档";
+  if (status === "New") return "今日留资 → 首次外呼";
+  return "按当前阶段安排跟进并记录结果";
+}
+
+function tagClass(row) {
+  if (row.stage_pred === "S5" || row.stage_pred === "S6") return "运营部";
+  if (row.LeadSegment === "Past Pax" || row.LeadSegment === "Previous Buyer") return "个人 / 身份";
+  return "营销 Lead";
+}
+
+function maskKey(value) {
+  const text = String(value || "");
+  if (text.length < 6) return text ? "****" : "—";
+  return `${text.slice(0, 3)}***${text.slice(-2)}`;
+}
+
 function recommendations(row) {
   const stage = row.stage_pred || "S1";
   const prob = pct(row.ml_propensity_prob);
@@ -372,60 +429,172 @@ app.post("/api/console/feedback", wrap((req, res) => {
 }));
 
 app.get("/api/console/vikingid", wrap((_req, res) => {
-  const rows = all("SELECT * FROM identity_board");
-  const total = rows.reduce((s, r) => s + Number(r.key_count || 0), 0);
-  const lead = rows.find((r) => r.source_type === "LeadId")?.key_count || 0;
-  const viking = rows.find((r) => r.source_type === "VikingId")?.key_count || 0;
+  const counts = all("SELECT * FROM identity_board");
+  const total = counts.reduce((s, r) => s + Number(r.key_count || 0), 0);
+  const lead = counts.find((r) => r.source_type === "LeadId")?.key_count || 0;
+  const viking = counts.find((r) => r.source_type === "VikingId")?.key_count || 0;
+  const hold = get(`
+    SELECT COUNT(*) AS n FROM Dim_Lead
+    WHERE COALESCE(MobilePhone, '') = '' AND COALESCE(WeChatUnionId, '') = '' AND COALESCE(ProfileId, '') = ''
+  `).n;
+  const samples = all(`
+    SELECT l.LeadId AS customer_id, l.MobilePhone, l.WeChatUnionId, l.ProfileId, l.LeadSegment, l.Status AS status_text,
+           m.stage_pred, m.ml_propensity_prob, m.ncr_risk_score
+    FROM Dim_Lead l
+    LEFT JOIN Dim_Lead_ML m ON m.LeadId = l.LeadId
+    WHERE l.LeadId IN (
+      SELECT LeadId FROM (
+        SELECT LeadId, ROW_NUMBER() OVER (PARTITION BY stage_pred ORDER BY CAST(ml_propensity_prob AS REAL) DESC) AS rn
+        FROM Dim_Lead_ML
+      ) WHERE rn = 1
+    )
+    ORDER BY m.stage_pred
+  `);
+  const rows = [];
+  for (const sample of samples) {
+    const merged = Boolean(sample.MobilePhone || sample.WeChatUnionId || sample.ProfileId);
+    if (sample.MobilePhone) {
+      rows.push({
+        source_type: "手机",
+        source_mask: maskPhone(sample.MobilePhone),
+        viking_id: sample.customer_id,
+        conflict_text: sample.WeChatUnionId ? "与微信同一人" : "无",
+        clean_action: merged ? "直接并入" : "挂起，不进样本",
+        tag_class: tagClass(sample),
+        stage: sample.stage_pred || "—",
+        merge_status: merged ? "已合并" : "挂起",
+      });
+    }
+    if (sample.WeChatUnionId && rows.length < 10) {
+      rows.push({
+        source_type: "微信",
+        source_mask: maskKey(sample.WeChatUnionId),
+        viking_id: sample.customer_id,
+        conflict_text: "与手机同一人",
+        clean_action: "并入，不新建",
+        tag_class: tagClass(sample),
+        stage: sample.stage_pred || "—",
+        merge_status: "已合并",
+      });
+    }
+  }
   res.json({
     total,
     merged: lead,
-    hold: 0,
+    hold,
     mergedRate: total ? lead / total : 0,
     vikingIds: viking,
-    rows: rows.map((r) => ({
-      source_type: r.source_type,
-      source_mask: `${r.key_count} 个去重键`,
-      viking_id: "",
-      conflict_text: "按来源键分别统计",
-      clean_action: "源表只读",
-      stage: "",
-      key_count: r.key_count,
-    })),
+    counts,
+    rows,
   });
 }));
 
 app.get("/api/console/crm", wrap((req, res) => {
   const q = String(req.query.q || "").trim();
-  const sql = q
-    ? `${leadSelect()} WHERE l.LeadId LIKE ? OR l.City LIKE ? OR l.LeadSegment LIKE ? ORDER BY COALESCE(m.ml_propensity_prob, 0) DESC LIMIT 80`
-    : `${leadSelect()} ORDER BY COALESCE(m.ml_propensity_prob, 0) DESC LIMIT 80`;
-  const rows = (q ? all(sql, [`%${q}%`, `%${q}%`, `%${q}%`]) : all(sql)).map(publicLead);
-  res.json({ rows });
+  const stage = String(req.query.stage || "").trim();
+  const category = String(req.query.category || "").trim();
+  const where = [];
+  const params = [];
+  if (q) {
+    where.push("(l.LeadId LIKE ? OR l.City LIKE ? OR l.LeadSegment LIKE ?)");
+    params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+  }
+  if (stage) {
+    where.push("m.stage_pred = ?");
+    params.push(stage);
+  }
+  if (category) {
+    where.push(`${CATEGORY_SQL} = ?`);
+    params.push(category);
+  }
+  const mixed = !q && !stage && !category;
+  const sql = mixed
+    ? `${leadSelect()} WHERE l.LeadId IN (
+        SELECT LeadId FROM (
+          SELECT LeadId, ROW_NUMBER() OVER (PARTITION BY stage_pred ORDER BY ml_propensity_prob DESC) AS rn
+          FROM Dim_Lead_ML
+        ) WHERE rn <= 3
+      ) ORDER BY m.stage_pred, COALESCE(m.ml_propensity_prob, 0) DESC`
+    : `${leadSelect()} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY COALESCE(m.ml_propensity_prob, 0) DESC LIMIT 40`;
+  const rows = all(sql, mixed ? [] : params).map((row) => {
+    const lead = publicLead(row);
+    return {
+      ...lead,
+      category: null,
+      email_mask: "—",
+      address: [row.city, row.Province].filter(Boolean).join(" · ") || row.city || "—",
+      alert_text: alertFor(row),
+    };
+  });
+  const stageCounts = all(`SELECT m.stage_pred AS stage, COUNT(*) AS count FROM Dim_Lead_ML m GROUP BY 1 ORDER BY 1`);
+  const categoryCounts = all(`
+    SELECT ${CATEGORY_SQL} AS category, COUNT(*) AS count
+    FROM Dim_Lead l
+    LEFT JOIN Dim_Lead_ML m ON m.LeadId = l.LeadId
+    GROUP BY 1
+    ORDER BY 1
+  `);
+  const decorated = rows.map((row) => ({ ...row, category: categoryOf(row) }));
+  res.json({ rows: decorated, stages: stageCounts, categories: categoryCounts });
 }));
 
 app.get("/api/console/agent", wrap((_req, res) => {
-  const pending = get("SELECT COUNT(*) AS n FROM dim_task_all").n;
-  const high = get("SELECT COUNT(*) AS n FROM dim_task_all_ML WHERE task_conversion_prob >= 0.7").n;
-  const rows = all(`
-    SELECT t.Id AS task_id, t.LeadId AS customer_id, t.Subject, t.Status, t.Category,
-           l.MobilePhone AS mobile_phone, l.LeadSegment AS segment_tag, l.Status AS status_text,
-           m.stage_pred, tm.task_priority_score, tm.task_conversion_prob, tm.task_recommended_action
-    FROM dim_task_all_ML tm
-    JOIN dim_task_all t ON t.Id = tm.Id
-    LEFT JOIN Dim_Lead l ON l.LeadId = t.LeadId
-    LEFT JOIN Dim_Lead_ML m ON m.LeadId = t.LeadId
-    ORDER BY tm.task_priority_score DESC
-    LIMIT 80
-  `).map((r) => ({
-    ...r,
+  const pending = get("SELECT COUNT(*) AS n FROM dim_task_all WHERE Status = 'Not Started'").n;
+  const high = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE ml_propensity_prob >= 0.75").n;
+  const ncr = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE ncr_risk_score >= 0.6").n;
+  const connected = get("SELECT COUNT(*) AS n FROM fact_aliyun_cdr_detail_ML WHERE connected = 1").n;
+  const picks = [
+    ["S4", "CAST(COALESCE(m.ml_propensity_prob, 0) AS REAL) >= 0.75"],
+    ["S2", "CAST(COALESCE(m.ml_propensity_prob, 0) AS REAL) < 0.6"],
+    ["S5", "CAST(COALESCE(m.ncr_risk_score, 0) AS REAL) >= 0.12"],
+    ["S7", "1 = 1"],
+    ["S6", "1 = 1"],
+    ["S3", "1 = 1"],
+    ["S2", "l.LeadSegment = 'Past Pax'"],
+    ["S1", "l.Status = 'New'"],
+  ];
+  const picked = [];
+  for (const [stage, extra] of picks) {
+    const found = all(`
+      SELECT l.LeadId AS customer_id, l.MobilePhone AS mobile_phone, l.LeadSegment AS segment_tag,
+             l.Status AS status_text, l.LeadSegment, m.stage_pred, m.ml_propensity_prob, m.ncr_risk_score
+      FROM Dim_Lead_ML m
+      JOIN Dim_Lead l ON l.LeadId = m.LeadId
+      WHERE m.stage_pred = ? AND ${extra} AND COALESCE(l.MobilePhone, '') <> ''
+      ORDER BY CAST(COALESCE(m.ml_propensity_prob, 0) AS REAL) DESC
+      LIMIT 1
+    `, [stage]);
+    const lower = all(`
+      SELECT l.LeadId AS customer_id, l.MobilePhone AS mobile_phone, l.LeadSegment AS segment_tag,
+             l.Status AS status_text, l.LeadSegment, m.stage_pred, m.ml_propensity_prob, m.ncr_risk_score
+      FROM Dim_Lead_ML m
+      JOIN Dim_Lead l ON l.LeadId = m.LeadId
+      WHERE m.stage_pred = ? AND ${extra} AND COALESCE(l.MobilePhone, '') <> ''
+      ORDER BY CAST(COALESCE(m.ml_propensity_prob, 0) AS REAL) ASC
+      LIMIT 1
+    `, [stage]);
+    picked.push(...found, ...lower.filter((row) => !found.some((item) => item.customer_id === row.customer_id)));
+  }
+  const seen = new Set();
+  const unique = picked.filter((row) => {
+    if (seen.has(row.customer_id)) return false;
+    seen.add(row.customer_id);
+    return true;
+  });
+  const rows = unique.map((r, index) => ({
+    task_id: r.customer_id,
+    customer_id: r.customer_id,
     viking_id: r.customer_id,
     phone_mask: maskPhone(r.mobile_phone),
-    mobile_phone: undefined,
-    ml_propensity_prob: r.task_conversion_prob,
+    ml_propensity_prob: Number(r.ml_propensity_prob) || 0,
+    category: categoryOf(r),
     stage: r.stage_pred,
-    alert_text: r.task_recommended_action,
+    status_text: r.status_text,
+    ncr_risk: Number(r.ncr_risk_score) >= 0.6 ? "高" : "低",
+    alert_text: alertFor(r),
+    rank: index + 1,
   }));
-  res.json({ pending, high, ncr: high, rows });
+  res.json({ pending, high, ncr, connected, rows });
 }));
 
 app.get("/api/console/ncr", wrap((_req, res) => {
