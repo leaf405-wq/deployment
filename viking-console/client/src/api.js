@@ -13,7 +13,7 @@ export const api = {
   ask: (q) => req(`/api/console/genie/ask?q=${encodeURIComponent(q)}`),
   feedback: (body) => req("/api/console/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   vikingid: () => req("/api/console/vikingid"),
-  crm: () => req("/api/console/crm"),
+  crm: (q = "") => req(`/api/console/crm${q ? `?q=${encodeURIComponent(q)}` : ""}`),
   agent: () => req("/api/console/agent"),
   ncr: () => req("/api/console/ncr"),
   security: () => req("/api/console/security"),

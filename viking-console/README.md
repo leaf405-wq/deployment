@@ -1,30 +1,31 @@
 # Viking Call Center+ 控制台
 
-React 前端 + Node.js 中间层 + Python 打分，全部连接 SQLite。
+React 前端 + Node.js 中间层 + Python 处理。源数据是 AWS 中国区 S3 桶 `viking-dbx-s3` 里的 14 张 CSV，不再使用 `sample.db`。
 
-## 数据库路径
+## 数据约定
 
-程序按下面顺序找库：
+- 源对象位于桶根目录，程序只下载、不改写。
+- Python 把 14 张表装入本地 SQLite `data/viking.db`，供 Node.js 查询。
+- 规格中的新增字段写入 `<表名>_ML`。
+- 结果上传到 `s3://viking-dbx-s3/Demo/<表名>_ML.csv`。
+- 行程、付款、客诉三张表在 S3 上的文件名带双下划线，例如 `kaptiotravel__itinerary__c.csv`。结果文件沿用同一表名。
 
-1. 环境变量 `VIKING_DB_PATH`
-2. `/Users/a1234/Documents/Viking/sample.db`
-3. `/Users/a1234/Downloads/sample.db`
-4. `viking-console/data/sample.db`
+## 凭证
 
-当前云端环境读不到 Mac 路径 `/Users/a1234/Documents/Viking/sample.db`，因此先连仓库里的样例库。把真实库放到上述任一可读路径后，重新跑 Python 打分即可。截图中的真实表名包括 `kaptiotravel__itinerary__c` 和 `sample_data`。
+不要把访问密钥写进仓库。运行前设置：
 
-约束：
-
-- 原始 14 张表只读，不会 `ALTER`
-- ML 结果写入 `<老表>_ML`
-- 新结果表可以新增
+```bash
+export AWS_ACCESS_KEY_ID=...
+export AWS_SECRET_ACCESS_KEY=...
+export AWS_DEFAULT_REGION=cn-northwest-1
+```
 
 ## 运行
 
 ```bash
 cd viking-console
-python3 python/prepare_db.py
-python3 python/score_ml.py
+python3 -m pip install duckdb boto3
+python3 python/run_pipeline.py
 npm install
 npm run server
 # 另一个终端

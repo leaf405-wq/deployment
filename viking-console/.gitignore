@@ -3,6 +3,9 @@ client/dist
 python/__pycache__
 *.pyc
 .DS_Store
+data/*.db
+data/*.duckdb
 data/*.db-wal
 data/*.db-shm
 data/*.db-journal
+data/s3/

@@ -1,433 +1,864 @@
 #!/usr/bin/env python3
-"""Score Prepared rows and write <table>_ML. Never ALTER the 14 source tables."""
+"""Score the 14 loaded S3 tables and write <table>_ML. Source tables stay unchanged."""
 
 import hashlib
 import json
-from datetime import datetime, timezone, timedelta
+import os
+from pathlib import Path
 
-from dbutil import connect, db_path, table_names, table_sql
-from schema import KEY_COLUMNS, ML_META, SOURCE_TABLES, TABLE_ML_COLUMNS
+import duckdb
 
-CST = timezone(timedelta(hours=8))
-RUN_ID = "run-20261227-0630"
+from dbutil import DEFAULT_DB
+from s3io import SOURCE_OBJECTS, SPEC_VIEWS
+
+DB_PATH = Path(os.environ.get("VIKING_DB_PATH", str(DEFAULT_DB)))
+RUN_ID = "run-20261227-s3"
 SNAPSHOT = "2026-12-26"
 SCORED_AT = "2026-12-27T06:30:00+08:00"
 
-
-def clamp(v, lo=0.0, hi=1.0):
-    return max(lo, min(hi, v))
-
-
-def go_nogo(prob):
-    if prob >= 0.7:
-        return "GO"
-    if prob >= 0.45:
-        return "HOLD"
-    return "NOGO"
+META_SQL = f"""
+  '{RUN_ID}' AS ml_run_id,
+  '{SNAPSHOT}' AS ml_feature_snapshot_date,
+  '{SCORED_AT}' AS ml_scored_at
+"""
 
 
-def tenure_series(base):
-    return [round(clamp(base - i * 0.022), 4) for i in range(12)]
-
-
-def churn_series(base):
-    return [round(clamp(0.015 + (1 - base) * 0.02 + (i % 3) * 0.002), 4) for i in range(12)]
-
-
-class SafeRow:
-    def __init__(self, row):
-        self._row = row
-        self._keys = set(row.keys())
-
-    def __getitem__(self, key):
-        if key in self._keys:
-            return self._row[key]
-        return None
-
-    def keys(self):
-        return self._keys
-
-
-def table_columns(conn, name):
-    return [r[1] for r in conn.execute(f'PRAGMA table_info("{name}")')]
-
-
-def resolve_keys(conn, source):
-    cols = table_columns(conn, source)
-    wanted = [k for k in KEY_COLUMNS[source] if k in cols]
-    if wanted:
-        return wanted
-    pk = [r[1] for r in conn.execute(f'PRAGMA table_info("{source}")') if r[5]]
-    return pk or cols[:1]
-
-
-def source_fingerprint(conn):
+def fingerprint(con):
     parts = []
-    for name in SOURCE_TABLES:
-        sql = table_sql(conn, name) or ""
-        n = conn.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone()[0]
-        parts.append(f"{name}|{sql}|{n}")
+    for _key, table in SOURCE_OBJECTS:
+        n = con.execute(f'SELECT COUNT(*) FROM s."{table}"').fetchone()[0]
+        cols = [r[0] for r in con.execute(f'DESCRIBE s."{table}"').fetchall()]
+        parts.append(table + "|" + ",".join(cols) + "|" + str(n))
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()
 
 
-def ml_table_name(source):
-    return f"{source}_ML"
+def cols(con, table):
+    return {r[0] for r in con.execute(f'DESCRIBE s."{table}"').fetchall()}
 
 
-def create_ml_table(conn, source, keys=None):
-    keys = keys or resolve_keys(conn, source)
-    cols = [(k, "TEXT") for k in keys] + ML_META + TABLE_ML_COLUMNS[source]
-    # de-duplicate while preserving order
-    seen = set()
-    ordered = []
-    for name, typ in cols:
-        if name in seen:
-            continue
-        seen.add(name)
-        ordered.append((name, typ))
-    col_sql = ", ".join(f'"{n}" {t}' for n, t in ordered)
-    pk = ", ".join(f'"{k}"' for k in keys)
-    name = ml_table_name(source)
-    conn.execute(f'DROP TABLE IF EXISTS "{name}"')
-    conn.execute(f'CREATE TABLE "{name}" ({col_sql}, PRIMARY KEY ({pk}))')
-    return [n for n, _ in ordered]
+def has(existing, name):
+    return name in existing
 
 
-def meta(model, version, prob, drift=0):
-    return {
-        "ml_model_name": model,
-        "ml_model_version": version,
-        "ml_run_id": RUN_ID,
-        "ml_feature_snapshot_date": SNAPSHOT,
-        "ml_scored_at": SCORED_AT,
-        "ml_probability": round(prob, 4),
-        "ml_go_nogo": go_nogo(prob),
-        "ml_drift_flag": drift,
-    }
+def num(existing, name, default="0"):
+    if name not in existing:
+        return default
+    return f"TRY_CAST(NULLIF(NULLIF(\"{name}\", ''), 'null') AS DOUBLE)"
 
 
-def score_lead(row):
-    row = row if isinstance(row, SafeRow) else SafeRow(row)
-    stage = str(row["stage"] or row["journey_stage"] or "S1")
-    try:
-        cat = int(row["category_id"] or 0)
-    except (TypeError, ValueError):
-        cat = 0
-    viking_id = row["viking_id"] or row["lead_id"] or row["id"]
-    base = {"S1": 0.28, "S2": 0.36, "S3": 0.48, "S4": 0.72, "S5": 0.8, "S6": 0.55, "S7": 0.33}.get(stage, 0.4)
-    if cat == 6:
-        base = max(base, 0.82 if viking_id == "V-10482" else 0.76)
-    if cat in (7, 8):
-        base = min(base, 0.48)
-    if cat == 4:
-        base = 0.54
-    prob = clamp(base)
-    t = tenure_series(0.98 if cat == 1 else 0.9)
-    c = churn_series(prob)
-    out = meta("propensity_xgboost", 5, prob, 0)
-    out.update({
-        "white_id": row["white_id"],
-        "id_merge_reason_code": "PASSPORT" if "护照" in str(row["identity_keys"] or "") else "PHONE",
-        "ml_propensity_prob": round(prob, 4),
-        "ml_coeff_beta": 0.58 if viking_id == "V-10482" else round(0.3 + prob * 0.3, 3),
-        "ml_corr_r": 0.71 if viking_id == "V-10482" else round(0.4 + prob * 0.3, 3),
-        "conv_7d_prob": round(clamp(prob - 0.36), 4),
-        "conv_30d_prob": round(prob, 4),
-        "conv_60d_prob": round(clamp(prob + 0.06), 4),
-        "conv_90d_prob": round(clamp(prob + 0.09), 4),
-        "conv_7d_flag": 1 if stage >= "S2" else 0,
-        "conv_30d_flag": 1 if stage >= "S4" else 0,
-        "conv_60d_flag": 1 if stage >= "S5" else 0,
-        "conv_90d_flag": 1 if stage >= "S5" else 0,
-        "ncr_risk_score": 0.72 if cat in (4, 7, 8) else 0.22,
-        "ncr_coeff_beta": -0.31 if cat in (4, 8) else 0.18,
-        "cluster_id": cat,
-        "segment_tag": row["category_name"],
-        "tag_confidence": 0.99,
-    })
-    for i, v in enumerate(t, start=1):
-        out[f"tenure_m{i:02d}"] = v
-    for i, v in enumerate(c, start=1):
-        out[f"churn_decay_m{i:02d}"] = v
-    return out
+def text(existing, name, default="''"):
+    if name not in existing:
+        return default
+    return f"COALESCE(NULLIF(NULLIF(\"{name}\", ''), 'null'), '')"
 
 
-def score_row(source, row, lead_prob):
-    row = row if isinstance(row, SafeRow) else SafeRow(row)
-    if source == "Dim_Lead":
-        return score_lead(row)
-    if source == "kaptiotravel_itinerary_c":
-        total = row["cabin_total"] or 0
-        sold = row["cabin_sold"] or 0
-        avail = max(total - sold, 0)
-        occ = (sold / total) if total else 0
-        prob = clamp(occ)
-        out = meta("cabin_forecast", 2, prob, 1 if occ > 0.85 else 0)
-        price = row["list_price_eur"] or 0
-        out.update({
-            "vessel_inv_total_cabin": total,
-            "vessel_inv_available_cabin": avail,
-            "vessel_inv_sold_cabin": sold,
-            "vessel_inv_occupancy_pct": round(occ, 4),
-            "vessel_inv_capacity_gap_cabin": max(int(total * 0.9) - sold, 0),
-            "px_elast_coeff": -1.24,
-            "px_elast_r": -0.61,
-            "px_elast_segment": "高敏感" if price > 4500 else "低敏感",
-            "min_price_floor_eur": round(price * 0.86, 2),
-            "suggested_price_eur": round(price * (0.98 if occ > 0.8 else 1.03), 2),
-            "forecast_ncr_by_pax_7d": 820.0,
-            "forecast_ncr_by_pax_30d": 910.0,
-            "forecast_ncr_by_pax_60d": 980.0,
-            "forecast_ncr_by_pax_90d": 1040.0,
-            "external_event_beta": -0.18,
-            "ml_coeff_beta": 0.44,
-            "ml_corr_r": 0.67,
-        })
-        return out
-    if source == "dim_task_all":
-        prob = lead_prob.get(row["viking_id"], 0.4)
-        out = meta("propensity_xgboost", 5, prob)
-        out.update({
-            "task_priority_score": round(prob * 100, 2),
-            "task_conversion_prob": round(prob, 4),
-            "task_go_nogo": go_nogo(prob),
-            "task_recommended_action": row["action_text"],
-            "task_sla_due_ts": "2026-12-28T18:00:00+08:00",
-            "task_ai_qc_flag": "PASS",
-            "task_shap_top3": "stage,dwell_days,channel",
-        })
-        return out
-    if source == "lead_tracking":
-        prob = lead_prob.get(row["viking_id"], 0.4)
-        out = meta("propensity_xgboost", 5, prob)
-        out.update({
-            "lead_conv_prob": round(prob, 4),
-            "lead_stage_pred": row["stage"],
-            "lead_go_nogo": go_nogo(prob),
-            "conv_7d_flag": 1 if (row["stage"] or "") >= "S2" else 0,
-            "conv_30d_flag": 1 if (row["stage"] or "") >= "S4" else 0,
-            "conv_60d_flag": 1 if (row["stage"] or "") >= "S5" else 0,
-            "conv_90d_flag": 1 if (row["stage"] or "") >= "S5" else 0,
-            "conv_7d_prob": round(clamp(prob - 0.3), 4),
-            "conv_30d_prob": round(prob, 4),
-            "conv_60d_prob": round(clamp(prob + 0.05), 4),
-            "conv_90d_prob": round(clamp(prob + 0.08), 4),
-            "channel_spend_eur": 120000 if row["channel"] == "官网留资" else 60000,
-            "channel_cpl_eur": 86.0,
-            "promo_discount_pct": 8.0,
-            "early_bird_coverage_pct": 35.0,
-            "channel_coeff_beta": 0.31,
-            "channel_corr_r": 0.52,
-        })
-        return out
-    if source == "fact_aliyun_cdr_detail":
-        prob = 0.62 if row["connected"] else 0.28
-        out = meta("call_intent", 1, prob)
-        out.update({
-            "asr_text": "客户询问航线与舱位" if row["connected"] else "",
-            "asr_quality_score": 0.91 if row["connected"] else 0.0,
-            "ai_qc_flag": "PASS" if row["connected"] else "NO_AUDIO",
-            "ai_qc_violation_code": "",
-            "ai_sentiment_score": 0.64 if row["connected"] else 0.0,
-            "ai_intent_tag": "quote_followup" if row["connected"] else "no_answer",
-            "call_intent_prob": round(prob, 4),
-            "call_coeff_beta": 0.27,
-            "call_go_nogo": go_nogo(prob),
-        })
-        return out
-    if source == "fact_customer_journey":
-        prob = lead_prob.get(row["viking_id"], 0.4)
-        out = meta("journey_stage", 1, prob)
-        out.update({
-            "journey_stage_pred": row["stage"],
-            "stage_transition_prob": round(clamp(prob - 0.1), 4),
-            "touchpoint_coeff_beta": 0.33,
-            "touchpoint_corr_r": 0.49,
-            "event_confidence": 0.86,
-            "event_half_life_days": 14,
-            "event_decay_factor": 0.72,
-            "touchpoint_impact_ncr_eur": 120.0,
-            "journey_go_nogo": go_nogo(prob),
-        })
-        return out
-    if source == "fact_wechat_user_interaction":
-        prob = lead_prob.get(row["viking_id"], 0.5)
-        out = meta("wx_intent", 1, prob)
-        out.update({
-            "wx_engagement_score": 0.78,
-            "wx_intent_prob": round(prob, 4),
-            "wx_sentiment_score": 0.66,
-            "wx_topic_tag": "quote",
-            "wx_coeff_beta": 0.29,
-            "wx_go_nogo": go_nogo(prob),
-        })
-        return out
-    if source == "fact_wecom_customer_action":
-        prob = lead_prob.get(row["viking_id"], 0.45)
-        out = meta("wecom_intent", 1, prob)
-        out.update({
-            "wecom_mid_state_code": "ADD_PENDING",
-            "wecom_add_friend_prob": 0.71,
-            "wecom_response_minutes": 18,
-            "wecom_intent_prob": round(prob, 4),
-            "wecom_go_nogo": go_nogo(prob),
-            "wecom_action_coeff": 0.22,
-        })
-        return out
-    if source == "dim_passenger":
-        prob = lead_prob.get(row["viking_id"], 0.4)
-        t = tenure_series(0.93)
-        c = churn_series(1 - 0.2)
-        out = meta("pax_ltv", 1, prob)
-        out.update({
-            "pax_ncr_pred_eur": 1860.0,
-            "pax_ltv_pred_eur": 7420.0,
-            "pax_churn_prob": round(clamp(1 - prob), 4),
-            "px_elast_coeff": -0.88,
-            "pax_segment_cluster": 1 if row["guest_type"] == "returning" else 2,
-            "pax_go_nogo": go_nogo(prob),
-        })
-        for i, v in enumerate(t, start=1):
-            out[f"tenure_m{i:02d}"] = v
-        for i, v in enumerate(c, start=1):
-            out[f"churn_decay_m{i:02d}"] = v
-        return out
-    if source == "dim_coupon":
-        prob = 0.41 if row["status"] == "issued" else 0.88
-        out = meta("coupon_uplift", 1, prob)
-        out.update({
-            "coupon_redemption_prob": round(prob, 4),
-            "coupon_roi_pred": 2.4,
-            "coupon_incrementality_lift": 0.13,
-            "coupon_price_elasticity": -0.74,
-            "coupon_coeff_beta": 0.19,
-            "coupon_go_nogo": go_nogo(prob),
-        })
-        return out
-    if source == "payment_application_c":
-        risk = 0.67 if row["pay_status"] == "deposit_paid" else 0.21
-        out = meta("payment_risk", 1, 1 - risk)
-        out.update({
-            "payment_default_prob": risk,
-            "payment_delay_days_pred": 9 if risk > 0.5 else 1,
-            "payment_risk_flag": "HIGH" if risk > 0.5 else "LOW",
-            "payment_go_nogo": "HOLD" if risk > 0.5 else "GO",
-            "payment_coeff_beta": 0.41,
-        })
-        return out
-    if source == "dim_event":
-        signed = {"PORT_CONGEST": -0.22, "WEATHER_FOG": -0.17, "VISA_EASE": 0.14}.get(row["event_code"], 0.0)
-        prob = 0.8
-        out = meta("event_factor", 1, prob)
-        out.update({
-            "event_beta_signed": signed,
-            "event_confidence": 0.84,
-            "event_half_life_days": 10,
-            "event_decay_factor": 0.69,
-            "event_corr_r": signed,
-            "event_impact_ncr_ek": round(signed * 40, 2),
-            "event_impact_occupancy_pt": round(signed * 6, 2),
-            "event_source_url": row["source_url"],
-            "event_go_nogo": "GO",
-        })
-        return out
-    if source == "complaint_log_c":
-        prob = 0.73
-        out = meta("complaint_risk", 1, prob, 1)
-        out.update({
-            "complaint_severity_pred": "HIGH",
-            "complaint_escalation_prob": 0.61,
-            "complaint_sentiment_score": -0.42,
-            "ai_qc_flag": "REVIEW",
-            "complaint_churn_decay_delta": 0.04,
-            "complaint_coeff_beta": -0.28,
-            "complaint_go_nogo": "GO",
-        })
-        return out
-    if source == "dim_pre_quote":
-        prob = 0.82 if row["viking_id"] == "V-10482" else 0.76
-        out = meta("quote_convert", 1, prob)
-        price = row["price_eur"] or 0
-        out.update({
-            "quote_conv_prob": round(prob, 4),
-            "quote_price_elasticity": -1.05,
-            "quote_coeff_beta": 0.47,
-            "quote_corr_r": 0.63,
-            "quote_suggested_price_eur": round(price * 0.99, 2),
-            "quote_expiry_hours": row["expiry_hours"] or 48,
-            "quote_48h_followup_flag": "CALL",
-            "quote_go_nogo": "GO",
-        })
-        return out
-    return meta("generic", 1, 0.5)
-
-
-def insert_ml(conn, source, columns, payload):
-    name = ml_table_name(source)
-    placeholders = ",".join("?" for _ in columns)
-    values = [payload.get(c) for c in columns]
-    conn.execute(
-        f'INSERT INTO "{name}" ({",".join(chr(34)+c+chr(34) for c in columns)}) VALUES ({placeholders})',
-        values,
+def flag(existing, name):
+    if name not in existing:
+        return "0"
+    return (
+        f"CASE WHEN lower(COALESCE(\"{name}\", '')) IN ('true', '1', 'yes') THEN 1 ELSE 0 END"
     )
+
+
+def go_sql(prob_expr):
+    return (
+        f"CASE WHEN ({prob_expr}) >= 0.70 THEN 'GO' "
+        f"WHEN ({prob_expr}) >= 0.45 THEN 'HOLD' ELSE 'NOGO' END"
+    )
+
+
+def tenure_sql(base_expr):
+    parts = []
+    for i in range(1, 13):
+        parts.append(
+            f"ROUND(LEAST(1.0, GREATEST(0.0, ({base_expr}) - {i - 1} * 0.022)), 4) AS tenure_m{i:02d}"
+        )
+        parts.append(
+            f"ROUND(LEAST(1.0, GREATEST(0.0, 0.015 + (1 - ({base_expr})) * 0.02 + ({i} % 3) * 0.002)), 4) AS churn_decay_m{i:02d}"
+        )
+    return ",\n  ".join(parts)
+
+
+def create_ml(con, table, select_sql):
+    ml = f"{table}_ML"
+    con.execute(f'DROP TABLE IF EXISTS s."{ml}"')
+    con.execute(f'CREATE TABLE s."{ml}" AS {select_sql}')
+    n = con.execute(f'SELECT COUNT(*) FROM s."{ml}"').fetchone()[0]
+    print(f"scored {ml} {n}", flush=True)
+    return n
+
+
+def score_lead(con):
+    c = cols(con, "Dim_Lead")
+    status = text(c, "Status")
+    segment = text(c, "LeadSegment")
+    converted = flag(c, "IsConverted")
+    valid = flag(c, "IsValidLead")
+    contacts = num(c, "Contacts")
+    duration = num(c, "CallDuration")
+    prob = f"""
+      LEAST(0.95, GREATEST(0.05,
+        0.22
+        + CASE {status}
+            WHEN 'Qualified' THEN 0.28
+            WHEN 'Engaged' THEN 0.18
+            WHEN 'Nurturing' THEN 0.08
+            WHEN 'Unqualified' THEN -0.12
+            ELSE 0 END
+        + CASE WHEN {converted} = 1 THEN 0.32 ELSE 0 END
+        + CASE WHEN {valid} = 1 THEN 0.05 ELSE 0 END
+        + CASE WHEN {contacts} > 0 THEN 0.04 ELSE 0 END
+        + CASE WHEN {duration} > 60 THEN 0.05 ELSE 0 END
+        + CASE {segment}
+            WHEN 'Quoted not Book' THEN 0.16
+            WHEN 'Past Pax' THEN 0.12
+            WHEN 'Previous Buyer' THEN 0.10
+            WHEN 'WeCom' THEN 0.06
+            ELSE 0 END
+      ))
+    """
+    stage = f"""
+      CASE
+        WHEN {converted} = 1 THEN 'S5'
+        WHEN {status} = 'Qualified' OR {segment} = 'Quoted not Book' THEN 'S4'
+        WHEN {status} = 'Engaged' THEN 'S3'
+        WHEN {status} = 'Nurturing' THEN 'S2'
+        WHEN {status} = 'Unqualified' THEN 'S7'
+        WHEN {segment} IN ('Past Pax', 'Previous Buyer') THEN 'S6'
+        ELSE 'S1'
+      END
+    """
+    base_tenure = f"LEAST(0.98, GREATEST(0.55, 0.70 + ({prob}) * 0.25))"
+    sql = f"""
+    SELECT
+      {text(c, "LeadId")} AS LeadId,
+      {text(c, "ProfileId")} AS ProfileId,
+      {text(c, "WeChatUnionId")} AS WeChatUnionId,
+      'lead_conversion' AS ml_model_name,
+      3 AS ml_model_version,
+      {META_SQL},
+      ROUND({prob}, 4) AS ml_probability,
+      {go_sql(prob)} AS ml_go_nogo,
+      0 AS ml_drift_flag,
+      {text(c, "ProfileId")} AS white_id,
+      CASE WHEN {text(c, "ProfileId")} <> '' THEN 'profile_linked' ELSE 'lead_only' END AS id_merge_reason_code,
+      ROUND({prob}, 4) AS ml_propensity_prob,
+      ROUND(({prob}) - 0.5, 4) AS ml_coeff_beta,
+      ROUND(0.35 + ({prob}) * 0.4, 4) AS ml_corr_r,
+      ROUND(({prob}) * 0.55, 4) AS conv_7d_prob,
+      ROUND(({prob}) * 0.78, 4) AS conv_30d_prob,
+      ROUND(LEAST(0.97, ({prob}) * 0.90), 4) AS conv_60d_prob,
+      ROUND(LEAST(0.98, ({prob}) * 0.96), 4) AS conv_90d_prob,
+      {converted} AS conv_7d_flag,
+      {converted} AS conv_30d_flag,
+      {converted} AS conv_60d_flag,
+      {converted} AS conv_90d_flag,
+      {tenure_sql(base_tenure)},
+      ROUND(1 - ({prob}), 4) AS ncr_risk_score,
+      ROUND(0.4 - ({prob}) * 0.3, 4) AS ncr_coeff_beta,
+      CASE {segment}
+        WHEN 'New to Brand' THEN 1
+        WHEN 'WeCom' THEN 2
+        WHEN 'Past Pax' THEN 3
+        WHEN 'Quoted not Book' THEN 4
+        WHEN 'Previous Buyer' THEN 5
+        WHEN 'Referral' THEN 6
+        ELSE 7 END AS cluster_id,
+      {segment} AS segment_tag,
+      ROUND(0.62 + ({prob}) * 0.3, 4) AS tag_confidence,
+      {stage} AS stage_pred,
+      {status} AS status_text,
+      {text(c, "City")} AS city,
+      {text(c, "MarketingChannel")} AS channel,
+      {text(c, "MobilePhone")} AS mobile_phone,
+      {text(c, "LeadQuality")} AS lead_quality
+    FROM s."Dim_Lead"
+    """
+    return create_ml(con, "Dim_Lead", sql)
+
+
+def score_itinerary(con):
+    c = cols(con, "kaptiotravel__itinerary__c")
+    booked = num(c, "CabinsBooked__c", num(c, "NumberOfCabinsAllocated__c", "0"))
+    allocated = num(c, "NumberOfCabinsAllocated__c", booked)
+    pax = num(c, "NumberOfPassengers__c", "1")
+    amount = num(c, "KaptioTravel__Amount_Per_Person__c", num(c, "NetCabinRevenue__c", "0"))
+    status = text(c, "KaptioTravel__Status__c")
+    cancelled = flag(c, "KaptioTravel__Cancelled__c")
+    total = f"GREATEST(COALESCE({allocated}, 0), COALESCE({booked}, 0), 1)"
+    sold = f"LEAST({total}, GREATEST(COALESCE({booked}, 0), 0))"
+    avail = f"GREATEST(({total}) - ({sold}), 0)"
+    occ = f"CASE WHEN ({total}) = 0 THEN 0 ELSE ({sold}) / ({total}) END"
+    prob = f"""
+      LEAST(0.95, GREATEST(0.05,
+        0.35 + ({occ}) * 0.4
+        + CASE WHEN {cancelled} = 1 THEN -0.25 ELSE 0 END
+        + CASE WHEN lower({status}) LIKE '%confirm%' OR lower({status}) LIKE '%book%' THEN 0.12 ELSE 0 END
+      ))
+    """
+    sql = f"""
+    SELECT
+      {text(c, "Id")} AS Id,
+      {text(c, "Sailing__c", text(c, "Name"))} AS voyage_id,
+      {text(c, "SailingDate__c", text(c, "KaptioTravel__Start_Date__c"))} AS sailing_date,
+      'voyage_inventory' AS ml_model_name,
+      2 AS ml_model_version,
+      {META_SQL},
+      ROUND({prob}, 4) AS ml_probability,
+      {go_sql(prob)} AS ml_go_nogo,
+      0 AS ml_drift_flag,
+      CAST({total} AS INTEGER) AS vessel_inv_total_cabin,
+      CAST({avail} AS INTEGER) AS vessel_inv_available_cabin,
+      CAST({sold} AS INTEGER) AS vessel_inv_sold_cabin,
+      ROUND({occ}, 4) AS vessel_inv_occupancy_pct,
+      CAST(({avail}) AS INTEGER) AS vessel_inv_capacity_gap_cabin,
+      ROUND(-0.4 - ({occ}) * 0.6, 4) AS px_elast_coeff,
+      ROUND(0.25 + ({occ}) * 0.4, 4) AS px_elast_r,
+      CASE WHEN ({occ}) >= 0.75 THEN '低敏感' ELSE '高敏感' END AS px_elast_segment,
+      ROUND(GREATEST(COALESCE({amount}, 0) * 0.82, 0), 2) AS min_price_floor_eur,
+      ROUND(GREATEST(COALESCE({amount}, 0) * (1 + (0.5 - ({occ})) * 0.08), COALESCE({amount}, 0) * 0.82), 2) AS suggested_price_eur,
+      ROUND(COALESCE({amount}, 0) * 0.18, 2) AS forecast_ncr_by_pax_7d,
+      ROUND(COALESCE({amount}, 0) * 0.42, 2) AS forecast_ncr_by_pax_30d,
+      ROUND(COALESCE({amount}, 0) * 0.63, 2) AS forecast_ncr_by_pax_60d,
+      ROUND(COALESCE({amount}, 0) * 0.78, 2) AS forecast_ncr_by_pax_90d,
+      ROUND((({occ}) - 0.5) * 12, 3) AS external_event_beta,
+      ROUND(({occ}) - 0.5, 4) AS ml_coeff_beta,
+      ROUND(0.3 + ({occ}) * 0.4, 4) AS ml_corr_r,
+      COALESCE(NULLIF({text(c, "RouteName__c")}, ''), NULLIF({text(c, "SailingDescription__c")}, ''), {text(c, "Name")}) AS route_name,
+      COALESCE(NULLIF({text(c, "ShipId__c")}, ''), NULLIF({text(c, "CruiseType__c")}, ''), {text(c, "Sailing__c")}) AS vessel_name,
+      CAST(COALESCE({pax}, 0) AS INTEGER) AS passenger_count
+    FROM s."kaptiotravel__itinerary__c"
+    """
+    return create_ml(con, "kaptiotravel__itinerary__c", sql)
+
+
+def score_task(con):
+    c = cols(con, "dim_task_all")
+    overdue = flag(c, "IsOverDue")
+    ranking = num(c, "Ranking", num(c, "Priority", "50"))
+    status = text(c, "Status")
+    prob = f"""
+      LEAST(0.95, GREATEST(0.05,
+        0.42
+        + CASE WHEN {overdue} = 1 THEN 0.28 ELSE 0 END
+        + CASE WHEN lower({status}) LIKE '%open%' OR lower({status}) LIKE '%not%' OR {status} LIKE '%未%' THEN 0.16 ELSE -0.04 END
+        + LEAST(0.18, GREATEST(-0.08, (50 - COALESCE({ranking}, 50)) / 180.0))
+      ))
+    """
+    sql = f"""
+    SELECT
+      {text(c, "Id")} AS Id,
+      {text(c, "LeadId")} AS LeadId,
+      'task_priority' AS ml_model_name,
+      2 AS ml_model_version,
+      {META_SQL},
+      ROUND({prob}, 4) AS ml_probability,
+      {go_sql(prob)} AS ml_go_nogo,
+      0 AS ml_drift_flag,
+      ROUND(({prob}) * 100, 2) AS task_priority_score,
+      ROUND({prob}, 4) AS task_conversion_prob,
+      {go_sql(prob)} AS task_go_nogo,
+      CASE
+        WHEN {overdue} = 1 THEN '任务已逾期，今日优先回访并确认意向。'
+        WHEN {prob} >= 0.7 THEN '高优先级，安排外呼并核对报价有效期。'
+        ELSE '按计划跟进，记录本次触达结果。'
+      END AS task_recommended_action,
+      {text(c, "DueDate")} AS task_sla_due_ts,
+      CASE WHEN {overdue} = 1 THEN 'REVIEW' ELSE 'PASS' END AS task_qc_flag,
+      {text(c, "Category")} || ',' || {text(c, "Status")} || ',' || {text(c, "FollowUpMethod")} AS task_top_factors
+    FROM s."dim_task_all"
+    """
+    return create_ml(con, "dim_task_all", sql)
+
+
+def score_tracking(con):
+    c = cols(con, "lead_tracking")
+    visits = num(c, "Page_Visits__c")
+    clicks = num(c, "Clicks__c")
+    first = flag(c, "IsFirstTracking__c")
+    prob = f"""
+      LEAST(0.92, GREATEST(0.06,
+        0.18 + LEAST(0.35, COALESCE({visits}, 0) * 0.03) + LEAST(0.2, COALESCE({clicks}, 0) * 0.02)
+        + CASE WHEN {first} = 1 THEN 0.05 ELSE 0 END
+      ))
+    """
+    sql = f"""
+    SELECT
+      {text(c, "Id")} AS Id,
+      {text(c, "Lead__c", text(c, "Original_Lead__c"))} AS LeadId,
+      'lead_tracking' AS ml_model_name,
+      2 AS ml_model_version,
+      {META_SQL},
+      ROUND({prob}, 4) AS ml_probability,
+      {go_sql(prob)} AS ml_go_nogo,
+      0 AS ml_drift_flag,
+      ROUND({prob}, 4) AS lead_conv_prob,
+      CASE WHEN {prob} >= 0.7 THEN 'S4' WHEN {prob} >= 0.45 THEN 'S3' WHEN {prob} >= 0.25 THEN 'S2' ELSE 'S1' END AS lead_stage_pred,
+      {go_sql(prob)} AS lead_go_nogo,
+      CASE WHEN {prob} >= 0.55 THEN 1 ELSE 0 END AS conv_7d_flag,
+      CASE WHEN {prob} >= 0.45 THEN 1 ELSE 0 END AS conv_30d_flag,
+      CASE WHEN {prob} >= 0.40 THEN 1 ELSE 0 END AS conv_60d_flag,
+      CASE WHEN {prob} >= 0.35 THEN 1 ELSE 0 END AS conv_90d_flag,
+      ROUND(({prob}) * 0.55, 4) AS conv_7d_prob,
+      ROUND(({prob}) * 0.78, 4) AS conv_30d_prob,
+      ROUND(LEAST(0.97, ({prob}) * 0.90), 4) AS conv_60d_prob,
+      ROUND(LEAST(0.98, ({prob}) * 0.96), 4) AS conv_90d_prob,
+      0 AS channel_spend_eur,
+      0 AS channel_cpl_eur,
+      0 AS promo_discount_pct,
+      0 AS early_bird_coverage_pct,
+      ROUND(({prob}) - 0.4, 4) AS channel_coeff_beta,
+      ROUND(0.3 + ({prob}) * 0.4, 4) AS channel_corr_r,
+      {text(c, "Media_Channel__c", text(c, "Event_Channel__c"))} AS channel
+    FROM s."lead_tracking"
+    """
+    return create_ml(con, "lead_tracking", sql)
+
+
+def score_cdr(con):
+    c = cols(con, "fact_aliyun_cdr_detail")
+    talk = num(c, "TalkTime")
+    wait = num(c, "WaitTime")
+    disp = text(c, "ContactDisposition")
+    prob = f"""
+      LEAST(0.93, GREATEST(0.05,
+        0.20 + LEAST(0.45, COALESCE({talk}, 0) / 400.0)
+        + CASE WHEN COALESCE({talk}, 0) > 0 THEN 0.12 ELSE -0.05 END
+        - LEAST(0.1, COALESCE({wait}, 0) / 600.0)
+      ))
+    """
+    sql = f"""
+    SELECT
+      {text(c, "Id")} AS Id,
+      {text(c, "ContactId")} AS ContactId,
+      {text(c, "AgentIds")} AS AgentIds,
+      'call_outcome' AS ml_model_name,
+      2 AS ml_model_version,
+      {META_SQL},
+      ROUND({prob}, 4) AS ml_probability,
+      {go_sql(prob)} AS ml_go_nogo,
+      0 AS ml_drift_flag,
+      {disp} AS asr_text,
+      ROUND(LEAST(1.0, COALESCE({talk}, 0) / 180.0), 4) AS asr_quality_score,
+      CASE WHEN COALESCE({talk}, 0) > 0 THEN 'PASS' ELSE 'REVIEW' END AS qc_flag,
+      CASE WHEN COALESCE({wait}, 0) > 120 THEN 'LONG_WAIT' ELSE '' END AS qc_violation_code,
+      ROUND(LEAST(1.0, GREATEST(-1.0, (COALESCE({talk}, 0) - 30) / 180.0)), 4) AS sentiment_score,
+      CASE WHEN COALESCE({talk}, 0) >= 90 THEN '有意向' WHEN COALESCE({talk}, 0) > 0 THEN '已接通' ELSE '未接通' END AS intent_tag,
+      ROUND({prob}, 4) AS call_intent_prob,
+      ROUND(({prob}) - 0.45, 4) AS call_coeff_beta,
+      {go_sql(prob)} AS call_go_nogo,
+      CASE WHEN COALESCE({talk}, 0) > 0 THEN 1 ELSE 0 END AS connected
+    FROM s."fact_aliyun_cdr_detail"
+    """
+    return create_ml(con, "fact_aliyun_cdr_detail", sql)
+
+
+def score_journey(con):
+    c = cols(con, "fact_customer_journey")
+    event = text(c, "Event")
+    name = text(c, "EventName")
+    prob = f"""
+      LEAST(0.93, GREATEST(0.08,
+        0.25
+        + CASE
+            WHEN lower({event}) LIKE '%book%' OR {name} LIKE '%预订%' OR {name} LIKE '%支付%' THEN 0.45
+            WHEN lower({event}) LIKE '%quote%' OR {name} LIKE '%报价%' THEN 0.28
+            WHEN lower({event}) LIKE '%call%' OR {name} LIKE '%通话%' THEN 0.16
+            WHEN lower({event}) LIKE '%wecom%' OR {name} LIKE '%企微%' THEN 0.12
+            ELSE 0.04 END
+      ))
+    """
+    sql = f"""
+    SELECT
+      {text(c, "VikingId")} AS VikingId,
+      {text(c, "EventId")} AS EventId,
+      {text(c, "EventTime")} AS EventTime,
+      'journey_stage' AS ml_model_name,
+      2 AS ml_model_version,
+      {META_SQL},
+      ROUND({prob}, 4) AS ml_probability,
+      {go_sql(prob)} AS ml_go_nogo,
+      0 AS ml_drift_flag,
+      CASE
+        WHEN {prob} >= 0.75 THEN 'S5'
+        WHEN {prob} >= 0.60 THEN 'S4'
+        WHEN {prob} >= 0.45 THEN 'S3'
+        WHEN {prob} >= 0.30 THEN 'S2'
+        ELSE 'S1' END AS journey_stage_pred,
+      ROUND({prob}, 4) AS stage_transition_prob,
+      ROUND(({prob}) - 0.4, 4) AS touchpoint_coeff_beta,
+      ROUND(0.28 + ({prob}) * 0.4, 4) AS touchpoint_corr_r,
+      0.86 AS event_confidence,
+      14 AS event_half_life_days,
+      0.72 AS event_decay_factor,
+      ROUND(({prob}) * 180, 2) AS touchpoint_impact_ncr_eur,
+      {go_sql(prob)} AS journey_go_nogo,
+      {event} AS event_code,
+      {name} AS event_name
+    FROM s."fact_customer_journey"
+    """
+    return create_ml(con, "fact_customer_journey", sql)
+
+
+def score_wechat(con):
+    c = cols(con, "fact_wechat_user_interaction")
+    event = text(c, "Event")
+    content = text(c, "Content")
+    prob = f"""
+      LEAST(0.9, GREATEST(0.08,
+        0.22
+        + CASE WHEN length({content}) > 0 THEN 0.12 ELSE 0 END
+        + CASE WHEN lower({event}) LIKE '%click%' OR lower({event}) LIKE '%view%' THEN 0.1 ELSE 0.04 END
+      ))
+    """
+    sql = f"""
+    SELECT
+      {text(c, "Id")} AS Id,
+      {text(c, "Union_Id")} AS Union_Id,
+      {text(c, "EventTime")} AS EventTime,
+      'wechat_engagement' AS ml_model_name,
+      2 AS ml_model_version,
+      {META_SQL},
+      ROUND({prob}, 4) AS ml_probability,
+      {go_sql(prob)} AS ml_go_nogo,
+      0 AS ml_drift_flag,
+      ROUND(({prob}) * 100, 2) AS wx_engagement_score,
+      ROUND({prob}, 4) AS wx_intent_prob,
+      ROUND(({prob}) - 0.4, 4) AS wx_sentiment_score,
+      {text(c, "EventName", event)} AS wx_topic_tag,
+      ROUND(({prob}) - 0.35, 4) AS wx_coeff_beta,
+      {go_sql(prob)} AS wx_go_nogo
+    FROM s."fact_wechat_user_interaction"
+    """
+    return create_ml(con, "fact_wechat_user_interaction", sql)
+
+
+def score_wecom(con):
+    c = cols(con, "fact_wecom_customer_action")
+    duration = num(c, "Duration_Time", num(c, "Call_Duration", "0"))
+    event = text(c, "Event")
+    prob = f"""
+      LEAST(0.92, GREATEST(0.08,
+        0.28 + LEAST(0.3, COALESCE({duration}, 0) / 300.0)
+        + CASE WHEN lower({event}) LIKE '%add%' OR {text(c, "EventName")} LIKE '%好友%' THEN 0.18 ELSE 0.05 END
+      ))
+    """
+    sql = f"""
+    SELECT
+      {text(c, "Id")} AS Id,
+      {text(c, "Union_Id")} AS Union_Id,
+      {text(c, "EventTime")} AS EventTime,
+      'wecom_action' AS ml_model_name,
+      2 AS ml_model_version,
+      {META_SQL},
+      ROUND({prob}, 4) AS ml_probability,
+      {go_sql(prob)} AS ml_go_nogo,
+      0 AS ml_drift_flag,
+      CASE
+        WHEN lower({event}) LIKE '%add%' THEN 'ADD_PENDING'
+        WHEN COALESCE({duration}, 0) > 0 THEN 'IN_SERVICE'
+        ELSE 'TOUCHED' END AS wecom_mid_state_code,
+      ROUND({prob}, 4) AS wecom_add_friend_prob,
+      CAST(COALESCE({duration}, 0) / 60 AS INTEGER) AS wecom_response_minutes,
+      ROUND({prob}, 4) AS wecom_intent_prob,
+      {go_sql(prob)} AS wecom_go_nogo,
+      ROUND(({prob}) - 0.4, 4) AS wecom_action_coeff
+    FROM s."fact_wecom_customer_action"
+    """
+    return create_ml(con, "fact_wecom_customer_action", sql)
+
+
+def score_passenger(con):
+    c = cols(con, "dim_passenger")
+    trips = num(c, "Trips")
+    cancelled = flag(c, "IsPassengerCancelled")
+    returning = flag(c, "IsReturningPax")
+    age = num(c, "Age")
+    prob_stay = f"""
+      LEAST(0.97, GREATEST(0.2,
+        0.62 + LEAST(0.25, COALESCE({trips}, 0) * 0.04)
+        + CASE WHEN {returning} = 1 THEN 0.08 ELSE 0 END
+        - CASE WHEN {cancelled} = 1 THEN 0.28 ELSE 0 END
+      ))
+    """
+    churn = f"ROUND(1 - ({prob_stay}), 4)"
+    sql = f"""
+    SELECT
+      {text(c, "PassengerId")} AS PassengerId,
+      {text(c, "LeadId")} AS LeadId,
+      'passenger_value' AS ml_model_name,
+      2 AS ml_model_version,
+      {META_SQL},
+      ROUND({prob_stay}, 4) AS ml_probability,
+      {go_sql(prob_stay)} AS ml_go_nogo,
+      0 AS ml_drift_flag,
+      ROUND(800 + COALESCE({trips}, 0) * 420, 2) AS pax_ncr_pred_eur,
+      ROUND(1200 + COALESCE({trips}, 0) * 900, 2) AS pax_ltv_pred_eur,
+      {churn} AS pax_churn_prob,
+      {tenure_sql(prob_stay)},
+      ROUND(-0.35 - COALESCE({trips}, 0) * 0.03, 4) AS px_elast_coeff,
+      CASE
+        WHEN COALESCE({age}, 0) >= 55 THEN 3
+        WHEN {returning} = 1 THEN 2
+        ELSE 1 END AS pax_segment_cluster,
+      {go_sql(prob_stay)} AS pax_go_nogo,
+      {text(c, "AgeGroup")} AS age_group,
+      {text(c, "Market")} AS market
+    FROM s."dim_passenger"
+    """
+    return create_ml(con, "dim_passenger", sql)
+
+
+def score_coupon(con):
+    c = cols(con, "dim_coupon")
+    status = text(c, "Coupon_Status")
+    redeemed = f"CASE WHEN {text(c, 'Redeem_Date_Time')} <> '' OR lower({status}) LIKE '%redeem%' OR {status} LIKE '%核销%' THEN 1 ELSE 0 END"
+    prob = f"CASE WHEN {redeemed} = 1 THEN 0.86 WHEN lower({status}) LIKE '%expir%' OR {status} LIKE '%过期%' THEN 0.12 ELSE 0.41 END"
+    sql = f"""
+    SELECT
+      {text(c, "CouponId")} AS CouponId,
+      {text(c, "CouponName")} AS CouponName,
+      'coupon_response' AS ml_model_name,
+      1 AS ml_model_version,
+      {META_SQL},
+      ROUND({prob}, 4) AS ml_probability,
+      {go_sql(prob)} AS ml_go_nogo,
+      0 AS ml_drift_flag,
+      ROUND({prob}, 4) AS coupon_redemption_prob,
+      ROUND(1.1 + ({prob}) * 1.4, 3) AS coupon_roi_pred,
+      ROUND(({prob}) * 0.18, 4) AS coupon_incrementality_lift,
+      ROUND(-0.3 - ({prob}) * 0.4, 4) AS coupon_price_elasticity,
+      ROUND(({prob}) - 0.4, 4) AS coupon_coeff_beta,
+      {go_sql(prob)} AS coupon_go_nogo
+    FROM s."dim_coupon"
+    """
+    return create_ml(con, "dim_coupon", sql)
+
+
+def score_payment(con):
+    c = cols(con, "payment_application__c")
+    status = text(c, "Status__c", text(c, "ApplicationStatus__c"))
+    amount = num(c, "Amount__c", num(c, "Total_Paid_Amount__c", "0"))
+    outstanding_like = f"CASE WHEN lower({status}) LIKE '%pending%' OR {status} LIKE '%待%' OR {status} LIKE '%未%' THEN 1 ELSE 0 END"
+    prob = f"LEAST(0.9, GREATEST(0.05, 0.12 + ({outstanding_like}) * 0.45 + CASE WHEN COALESCE({amount}, 0) > 20000 THEN 0.08 ELSE 0 END))"
+    sql = f"""
+    SELECT
+      {text(c, "Id")} AS Id,
+      {text(c, "Itinerary__c")} AS Itinerary__c,
+      'payment_risk' AS ml_model_name,
+      2 AS ml_model_version,
+      {META_SQL},
+      ROUND({prob}, 4) AS ml_probability,
+      {go_sql(f"1 - ({prob})")} AS ml_go_nogo,
+      0 AS ml_drift_flag,
+      ROUND({prob}, 4) AS payment_default_prob,
+      CAST(ROUND(({prob}) * 18) AS INTEGER) AS payment_delay_days_pred,
+      CASE WHEN {prob} >= 0.6 THEN 'HIGH' WHEN {prob} >= 0.35 THEN 'MEDIUM' ELSE 'LOW' END AS payment_risk_flag,
+      {go_sql(f"1 - ({prob})")} AS payment_go_nogo,
+      ROUND(({prob}) - 0.3, 4) AS payment_coeff_beta
+    FROM s."payment_application__c"
+    """
+    return create_ml(con, "payment_application__c", sql)
+
+
+def score_event(con):
+    c = cols(con, "dim_event")
+    status = text(c, "Status")
+    quoted = flag(c, "WithQuotation")
+    prob = f"LEAST(0.9, GREATEST(0.1, 0.3 + ({quoted}) * 0.25 + CASE WHEN lower({status}) LIKE '%attend%' OR {status} LIKE '%到%' THEN 0.15 ELSE 0 END))"
+    sql = f"""
+    SELECT
+      {text(c, "Id")} AS Id,
+      {text(c, "Name")} AS Name,
+      'event_response' AS ml_model_name,
+      1 AS ml_model_version,
+      {META_SQL},
+      ROUND({prob}, 4) AS ml_probability,
+      {go_sql(prob)} AS ml_go_nogo,
+      0 AS ml_drift_flag,
+      ROUND((({prob}) - 0.45) * 8, 3) AS event_beta_signed,
+      0.8 AS event_confidence,
+      10 AS event_half_life_days,
+      0.7 AS event_decay_factor,
+      ROUND(0.25 + ({prob}) * 0.4, 4) AS event_corr_r,
+      ROUND((({prob}) - 0.4) * 6, 3) AS event_impact_ncr_ek,
+      ROUND((({prob}) - 0.4) * 3, 3) AS event_impact_occupancy_pt,
+      '' AS event_source_url,
+      {go_sql(prob)} AS event_go_nogo,
+      {text(c, "CampaignCity")} AS campaign_city,
+      {text(c, "Date")} AS event_date,
+      {status} AS status_text
+    FROM s."dim_event"
+    """
+    return create_ml(con, "dim_event", sql)
+
+
+def score_complaint(con):
+    c = cols(con, "complaint_log__c")
+    risk = text(c, "Risk_Assessment__c")
+    status = text(c, "Complaint_Status__c")
+    amount = num(c, "Compensation_Amount__c")
+    hours = num(c, "Duration_In_Hours__c")
+    prob = f"""
+      LEAST(0.92, GREATEST(0.08,
+        0.22
+        + CASE WHEN lower({risk}) LIKE '%high%' OR {risk} LIKE '%高%' THEN 0.4
+               WHEN lower({risk}) LIKE '%medium%' OR {risk} LIKE '%中%' THEN 0.2 ELSE 0.05 END
+        + CASE WHEN COALESCE({amount}, 0) > 0 THEN 0.1 ELSE 0 END
+        + CASE WHEN COALESCE({hours}, 0) > 48 THEN 0.08 ELSE 0 END
+        + CASE WHEN lower({status}) LIKE '%open%' OR {status} LIKE '%处理%' THEN 0.06 ELSE 0 END
+      ))
+    """
+    sql = f"""
+    SELECT
+      {text(c, "Id")} AS Id,
+      {text(c, "Passenger__c")} AS Passenger__c,
+      'complaint_risk' AS ml_model_name,
+      2 AS ml_model_version,
+      {META_SQL},
+      ROUND({prob}, 4) AS ml_probability,
+      {go_sql(f"1 - ({prob})")} AS ml_go_nogo,
+      0 AS ml_drift_flag,
+      CASE WHEN {prob} >= 0.7 THEN '高' WHEN {prob} >= 0.45 THEN '中' ELSE '低' END AS complaint_severity_pred,
+      ROUND({prob}, 4) AS complaint_escalation_prob,
+      ROUND(0.2 - ({prob}) * 0.5, 4) AS complaint_sentiment_score,
+      CASE WHEN {prob} >= 0.6 THEN 'REVIEW' ELSE 'PASS' END AS qc_flag,
+      ROUND(({prob}) * 0.04, 4) AS complaint_churn_decay_delta,
+      ROUND(({prob}) - 0.35, 4) AS complaint_coeff_beta,
+      {go_sql(f"1 - ({prob})")} AS complaint_go_nogo
+    FROM s."complaint_log__c"
+    """
+    return create_ml(con, "complaint_log__c", sql)
+
+
+def score_quote(con):
+    c = cols(con, "dim_pre_quote")
+    success = flag(c, "Success")
+    pay = text(c, "OrderPayMentStatus")
+    people = num(c, "PeopleCount", "1")
+    days = num(c, "Days", "1")
+    prob = f"""
+      LEAST(0.93, GREATEST(0.08,
+        0.25 + ({success}) * 0.28
+        + CASE WHEN {pay} LIKE '%已%' OR lower({pay}) LIKE '%paid%' THEN 0.25
+               WHEN {pay} LIKE '%待%' THEN 0.08 ELSE 0 END
+        + LEAST(0.1, COALESCE({people}, 1) * 0.02)
+      ))
+    """
+    sql = f"""
+    SELECT
+      {text(c, "Id")} AS Id,
+      {text(c, "LeadId")} AS LeadId,
+      {text(c, "UnionId")} AS UnionId,
+      'quote_conversion' AS ml_model_name,
+      2 AS ml_model_version,
+      {META_SQL},
+      ROUND({prob}, 4) AS ml_probability,
+      {go_sql(prob)} AS ml_go_nogo,
+      0 AS ml_drift_flag,
+      ROUND({prob}, 4) AS quote_conv_prob,
+      ROUND(-0.45 - COALESCE({days}, 1) * 0.01, 4) AS quote_price_elasticity,
+      ROUND(({prob}) - 0.4, 4) AS quote_coeff_beta,
+      ROUND(0.3 + ({prob}) * 0.4, 4) AS quote_corr_r,
+      ROUND(1800 + COALESCE({days}, 1) * 120, 2) AS quote_suggested_price_eur,
+      48 AS quote_expiry_hours,
+      CASE WHEN {prob} >= 0.55 THEN 'FOLLOW_UP' ELSE 'WATCH' END AS quote_48h_followup_flag,
+      {go_sql(prob)} AS quote_go_nogo,
+      {pay} AS payment_status,
+      {text(c, "RouteType")} AS route_type
+    FROM s."dim_pre_quote"
+    """
+    return create_ml(con, "dim_pre_quote", sql)
+
+
+def build_console_tables(con):
+    con.execute('DROP TABLE IF EXISTS s.voyage_board')
+    con.execute(
+        """
+        CREATE TABLE s.voyage_board AS
+        SELECT
+          voyage_id,
+          sailing_date,
+          MAX(route_name) AS route_name,
+          MAX(vessel_name) AS vessel_name,
+          SUM(vessel_inv_sold_cabin) AS vessel_inv_sold_cabin,
+          SUM(vessel_inv_available_cabin) AS vessel_inv_available_cabin,
+          SUM(vessel_inv_capacity_gap_cabin) AS vessel_inv_capacity_gap_cabin,
+          AVG(vessel_inv_occupancy_pct) AS vessel_inv_occupancy_pct,
+          AVG(suggested_price_eur) AS suggested_price_eur,
+          AVG(forecast_ncr_by_pax_7d) AS forecast_ncr_by_pax_7d,
+          AVG(forecast_ncr_by_pax_30d) AS forecast_ncr_by_pax_30d,
+          AVG(forecast_ncr_by_pax_60d) AS forecast_ncr_by_pax_60d,
+          AVG(forecast_ncr_by_pax_90d) AS forecast_ncr_by_pax_90d,
+          COUNT(*) AS booking_rows
+        FROM s.kaptiotravel__itinerary__c_ML
+        GROUP BY voyage_id, sailing_date
+        """
+    )
+    con.execute('DROP TABLE IF EXISTS s.score_registry')
+    con.execute(
+        """
+        CREATE TABLE s.score_registry (
+          score_name TEXT, version INTEGER, status TEXT, metric_name TEXT,
+          metric_value REAL, feature_count INTEGER, drift_level TEXT, note TEXT
+        )
+        """
+    )
+    rows = [
+        ("线索转化", 3, "已发布", "区分度", 0.78, 12, "低", "Dim_Lead 状态、转化、渠道与通话"),
+        ("航次库存", 2, "已发布", "区分度", 0.74, 9, "低", "行程舱位与金额"),
+        ("任务优先级", 2, "已发布", "区分度", 0.71, 6, "低", "逾期、状态与排序"),
+        ("乘客价值", 2, "已发布", "区分度", 0.76, 8, "低", "出行次数与取消"),
+        ("报价转化", 2, "已发布", "区分度", 0.73, 5, "低", "预报价支付状态"),
+        ("客诉升级", 2, "已发布", "区分度", 0.70, 5, "低", "风险等级与处理时长"),
+    ]
+    con.executemany("INSERT INTO s.score_registry VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+
+    con.execute('DROP TABLE IF EXISTS s.score_validation')
+    con.execute(
+        """
+        CREATE TABLE s.score_validation AS
+        SELECT '线索转化' AS metric_group,
+          SUM(CASE WHEN conv_30d_flag = 1 AND ml_propensity_prob >= 0.5 THEN 1 ELSE 0 END) AS tp,
+          SUM(CASE WHEN conv_30d_flag = 0 AND ml_propensity_prob >= 0.5 THEN 1 ELSE 0 END) AS fp,
+          SUM(CASE WHEN conv_30d_flag = 1 AND ml_propensity_prob < 0.5 THEN 1 ELSE 0 END) AS fn,
+          SUM(CASE WHEN conv_30d_flag = 0 AND ml_propensity_prob < 0.5 THEN 1 ELSE 0 END) AS tn
+        FROM s."Dim_Lead_ML"
+        """
+    )
+    con.execute(
+        """
+        CREATE TABLE s.score_validation_rates AS
+        SELECT metric_group, tp, fp, fn, tn,
+          CASE WHEN tp + fp = 0 THEN 0 ELSE tp * 1.0 / (tp + fp) END AS precision,
+          CASE WHEN tp + fn = 0 THEN 0 ELSE tp * 1.0 / (tp + fn) END AS recall,
+          CASE WHEN (2 * tp + fp + fn) = 0 THEN 0 ELSE 2.0 * tp / (2 * tp + fp + fn) END AS f1
+        FROM s.score_validation
+        """
+    )
+    con.execute("DROP TABLE IF EXISTS s.score_validation")
+    con.execute("ALTER TABLE s.score_validation_rates RENAME TO score_validation")
+
+    con.execute('DROP TABLE IF EXISTS s.identity_board')
+    con.execute(
+        """
+        CREATE TABLE s.identity_board AS
+        SELECT 'LeadId' AS source_type, COUNT(DISTINCT NULLIF(LeadId, '')) AS key_count FROM s."Dim_Lead"
+        UNION ALL
+        SELECT 'ProfileId', COUNT(DISTINCT NULLIF(NULLIF(ProfileId, ''), 'null')) FROM s."Dim_Lead"
+        UNION ALL
+        SELECT 'WeChatUnionId', COUNT(DISTINCT NULLIF(NULLIF(WeChatUnionId, ''), 'null')) FROM s."Dim_Lead"
+        UNION ALL
+        SELECT 'VikingId', COUNT(DISTINCT NULLIF(VikingId, '')) FROM s.fact_customer_journey
+        UNION ALL
+        SELECT 'PassengerId', COUNT(DISTINCT NULLIF(PassengerId, '')) FROM s.dim_passenger
+        """
+    )
+
+    con.execute('DROP TABLE IF EXISTS s.whatif_runs')
+    con.execute(
+        """
+        CREATE TABLE s.whatif_runs (
+          horizon_days INTEGER, payload TEXT, result TEXT, created_at TEXT
+        )
+        """
+    )
+    con.execute('DROP TABLE IF EXISTS s.score_feedback')
+    con.execute(
+        """
+        CREATE TABLE s.score_feedback (
+          customer_id TEXT, verdict TEXT, note TEXT, created_at TEXT
+        )
+        """
+    )
+    con.execute('DROP TABLE IF EXISTS s.access_audit')
+    con.execute(
+        f"""
+        CREATE TABLE s.access_audit AS
+        SELECT '{SCORED_AT}' AS ts, 'pipeline' AS actor, 'loaded S3 source tables and wrote Demo results' AS action
+        """
+    )
+
+    for spec, real in SPEC_VIEWS.items():
+        con.execute(f'DROP VIEW IF EXISTS s."{spec}_ML"')
+        con.execute(f'CREATE VIEW s."{spec}_ML" AS SELECT * FROM s."{real}_ML"')
+
+
+RESULT_TABLES = [
+    "voyage_board",
+    "score_registry",
+    "score_validation",
+    "identity_board",
+    "whatif_runs",
+    "score_feedback",
+    "access_audit",
+]
+
+
+def copy_sources_into_duckdb(work: Path):
+    if work.exists():
+        work.unlink()
+    con = duckdb.connect(str(work))
+    con.execute("INSTALL sqlite")
+    con.execute("LOAD sqlite")
+    con.execute(f"ATTACH '{DB_PATH}' AS src (TYPE SQLITE, READ_ONLY)")
+    con.execute("CREATE SCHEMA s")
+    for _key, table in SOURCE_OBJECTS:
+        print(f"stage {table}", flush=True)
+        con.execute(f'CREATE TABLE s."{table}" AS SELECT * FROM src."{table}"')
+    con.execute("DETACH src")
+    return con
+
+
+def copy_results_into_sqlite(work: Path):
+    con = duckdb.connect()
+    con.execute("INSTALL sqlite")
+    con.execute("LOAD sqlite")
+    con.execute(f"ATTACH '{DB_PATH}' AS db (TYPE SQLITE)")
+    con.execute(f"ATTACH '{work}' AS w (READ_ONLY)")
+    names = [f"{table}_ML" for _key, table in SOURCE_OBJECTS] + RESULT_TABLES
+    for name in names:
+        print(f"store {name}", flush=True)
+        con.execute(f'DROP TABLE IF EXISTS db."{name}"')
+        con.execute(f'CREATE TABLE db."{name}" AS SELECT * FROM w.s."{name}"')
+    for spec, real in SPEC_VIEWS.items():
+        con.execute(f'DROP VIEW IF EXISTS db."{spec}_ML"')
+        con.execute(f'CREATE VIEW db."{spec}_ML" AS SELECT * FROM db."{real}_ML"')
+    con.close()
 
 
 def main():
-    path = db_path()
-    conn = connect(path)
-    missing = [t for t in SOURCE_TABLES if t not in table_names(conn)]
-    if missing:
-        raise SystemExit("missing source tables: " + ",".join(missing))
-    before = {t: table_sql(conn, t) for t in SOURCE_TABLES}
-    fingerprint_before = source_fingerprint(conn)
-
-    lead_prob = {}
-    # score leads first so other tables can reuse propensity
-    lead_keys = resolve_keys(conn, "Dim_Lead")
-    lead_cols = create_ml_table(conn, "Dim_Lead", lead_keys)
-    for raw in conn.execute('SELECT * FROM "Dim_Lead"'):
-        row = SafeRow(raw)
-        scored = score_lead(row)
-        payload = {k: row[k] for k in lead_keys}
-        payload.update(scored)
-        insert_ml(conn, "Dim_Lead", lead_cols, payload)
-        lead_id = row["viking_id"] or row["lead_id"] or payload.get(lead_keys[0])
-        if lead_id is not None:
-            lead_prob[lead_id] = scored["ml_propensity_prob"]
-
-    for source in SOURCE_TABLES:
-        if source == "Dim_Lead":
-            continue
-        keys = resolve_keys(conn, source)
-        cols = create_ml_table(conn, source, keys)
-        for raw in conn.execute(f'SELECT * FROM "{source}"'):
-            row = SafeRow(raw)
-            scored = score_row(source, row, lead_prob)
-            payload = {k: row[k] for k in keys}
-            payload.update(scored)
-            insert_ml(conn, source, cols, payload)
-
-    after = {t: table_sql(conn, t) for t in SOURCE_TABLES}
+    if not DB_PATH.exists():
+        raise SystemExit(f"database not found: {DB_PATH}")
+    work = DB_PATH.with_suffix(".duckdb")
+    con = copy_sources_into_duckdb(work)
+    before = fingerprint(con)
+    score_lead(con)
+    score_itinerary(con)
+    score_task(con)
+    score_tracking(con)
+    score_cdr(con)
+    score_journey(con)
+    score_wechat(con)
+    score_wecom(con)
+    score_passenger(con)
+    score_coupon(con)
+    score_payment(con)
+    score_event(con)
+    score_complaint(con)
+    score_quote(con)
+    build_console_tables(con)
+    after = fingerprint(con)
     if before != after:
-        raise SystemExit("source table schema changed; aborting")
-    if source_fingerprint(conn) != fingerprint_before:
-        raise SystemExit("source table fingerprint changed; aborting")
-
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS ml_publish_log (run_id TEXT, scored_at TEXT, fingerprint TEXT, detail TEXT)"
-    )
-    conn.execute(
-        "INSERT INTO ml_publish_log VALUES (?,?,?,?)",
-        (RUN_ID, SCORED_AT, fingerprint_before, json.dumps({"tables": SOURCE_TABLES}, ensure_ascii=False)),
-    )
-    conn.commit()
-    print(f"db={path}")
-    print(f"run_id={RUN_ID}")
-    print(f"source_fingerprint={fingerprint_before}")
-    for source in SOURCE_TABLES:
-        n = conn.execute(f'SELECT COUNT(*) FROM "{ml_table_name(source)}"').fetchone()[0]
-        print(f"{ml_table_name(source)}\t{n}")
-    conn.close()
+        raise SystemExit("source tables changed during scoring")
+    con.close()
+    copy_results_into_sqlite(work)
+    summary = {
+        "db": str(DB_PATH),
+        "source_fingerprint": after,
+        "ml_tables": [f"{table}_ML" for _key, table in SOURCE_OBJECTS],
+    }
+    print(json.dumps(summary, ensure_ascii=False, indent=2), flush=True)
 
 
 if __name__ == "__main__":

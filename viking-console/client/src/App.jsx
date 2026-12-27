@@ -2,29 +2,45 @@ import { useEffect, useMemo, useState } from "react";
 import { api, pct } from "./api.js";
 
 const NAMES = {
-  tower: "Control Tower",
+  tower: "经营总览",
   VikingID: "VikingID 身份中心",
-  crm: "用户画像模型",
+  crm: "用户画像",
   agent: "坐席任务台",
-  ml: "ML Model Tower",
-  ml2: "ML Model Tower 2",
-  ml3: "ML Model Tower 3",
+  ml: "预测监控",
+  ml2: "预测验证",
+  ml3: "销量仿真",
   data: "数据需求清单",
-  ncr: "NCR / AI 结果",
-  sec: "安全管控塔",
-  chat: "ChatBI 问数",
+  ncr: "NCR 结果",
+  sec: "安全管控",
+  chat: "问数",
 };
 
 const NAV = [
-  ["工作台", [["VikingID", "VikingID 身份中心"], ["crm", "用户画像模型"], ["data", "数据需求清单"], ["agent", "坐席任务台"]]],
-  ["模型与治理", [["tower", "Control Tower"], ["ml", "ML Model Tower"], ["ml2", "ML Model Tower 2"], ["ml3", "ML Model Tower 3"], ["sec", "Security Tower"], ["ncr", "NCR / AI 结果"], ["chat", "ChatBI 问数"]]],
+  ["工作台", [["VikingID", "VikingID 身份中心"], ["crm", "用户画像"], ["data", "数据需求清单"], ["agent", "坐席任务台"]]],
+  ["经营与治理", [["tower", "经营总览"], ["ml", "预测监控"], ["ml2", "预测验证"], ["ml3", "销量仿真"], ["sec", "安全管控"], ["ncr", "NCR 结果"], ["chat", "问数"]]],
 ];
+
+function num(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return n ?? "—";
+  return v.toLocaleString("zh-CN");
+}
+
+function day(value) {
+  return String(value || "").slice(0, 10) || "—";
+}
+
+function money(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return "—";
+  return Math.round(v).toLocaleString("zh-CN");
+}
 
 function Kpi({ lab, val, unit, chg, warn }) {
   return (
     <div className="card kpi">
       <div className="lab">{lab}</div>
-      <div className="val">{val}<span> {unit}</span></div>
+      <div className="val">{typeof val === "number" ? num(val) : val}<span> {unit}</span></div>
       <div className={`chg${warn ? " warn" : ""}`}>{chg}</div>
     </div>
   );
@@ -45,7 +61,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [feedbackMsg, setFeedbackMsg] = useState("");
   const [q, setQ] = useState("");
-  const [chat, setChat] = useState([{ role: "a", text: "你好，我是 Viking Call Center+ 问数助手。所有数字来自 SQLite sample.db。" }]);
+  const [chat, setChat] = useState([{ role: "a", text: "你好，可以问渠道转化、客户分层、NCR 风险或跟进优先级。数字来自 S3 十四张表入库后的业务库。" }]);
   const [wi, setWi] = useState({ horizon_days: 90, web_spend_k: 120, wecom_spend_k: 90, phone_spend_k: 60, buy_spend_k: 40, discount_pct: 8, early_bird_pct: 35 });
   const [wiOut, setWiOut] = useState(null);
   const [search, setSearch] = useState("");
@@ -57,13 +73,19 @@ export default function App() {
         const failed = results.filter((r) => r.status === "rejected").map((r) => r.reason?.message || "request failed");
         setHealth(val(0)); setTower(val(1)); setViking(val(2)); setCrm(val(3)); setAgent(val(4)); setModels(val(5)); setNcr(val(6)); setSec(val(7)); setTables(val(8));
         if (!val(1)) setError(failed[0] || "tower api failed");
-        else if (failed.length) setError("");
       });
   }, []);
 
   useEffect(() => {
     api.whatif(wi).then(setWiOut).catch(() => {});
   }, [wi]);
+
+  useEffect(() => {
+    const handle = setTimeout(() => {
+      api.crm(search).then(setCrm).catch(() => {});
+    }, 250);
+    return () => clearTimeout(handle);
+  }, [search]);
 
   function go(v) {
     setView(v);
@@ -72,6 +94,7 @@ export default function App() {
 
   async function openCustomer(id) {
     if (!id) return;
+    setFeedbackMsg("");
     setCustomer(await api.customer(id));
   }
 
@@ -84,14 +107,10 @@ export default function App() {
     setQ("");
   }
 
-  const crmRows = useMemo(() => {
-    const rows = crm?.rows || [];
-    if (!search.trim()) return rows;
-    return rows.filter((r) => String(r.viking_id).includes(search.trim()));
-  }, [crm, search]);
+  const crmRows = useMemo(() => crm?.rows || [], [crm]);
 
-  if (error) return <div className="err">无法连接数据库 API：{error}</div>;
-  if (!tower) return <div className="loading">正在从 SQLite 加载控制台…</div>;
+  if (error) return <div className="err">无法连接业务库 API：{error}</div>;
+  if (!tower) return <div className="loading">正在从 S3 业务库加载控制台…</div>;
 
   return (
     <div className="app">
@@ -109,32 +128,32 @@ export default function App() {
             </div>
           ))}
         </div>
-        <div className="side-foot"><span className="dot"></span>SYS · ONLINE<br />数据刷新 <b>T+1 06:30</b><br />SQLite · {health?.dbPath?.split("/").slice(-2).join("/")}</div>
+        <div className="side-foot"><span className="dot"></span>SYS · ONLINE<br />数据刷新 <b>T+1 06:30</b><br />S3 · viking-dbx-s3</div>
       </aside>
       <div className="main">
         <div className="top">
           <div className="crumb">Viking 数据平台&nbsp; /&nbsp; <b>{NAMES[view]}</b></div>
           <div className="top-right">
-            <span className="pill"><span className="dot"></span>已连接 sample.db</span>
-            <div className="search"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索 VikingID / 客户" /></div>
+            <span className="pill"><span className="dot"></span>已连接 S3 十四张表</span>
+            <div className="search"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索线索编号 / 城市" /></div>
             <div className="avatar">CC</div>
           </div>
         </div>
         <div className="content">
           {view === "tower" && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">Control Tower · 经营总览</div><div className="page-sub">数字来自 Dim_Lead / _ML 与航次库存表</div></div></div>
+              <div className="page-head"><div><div className="page-title">经营总览</div><div className="page-sub">数字来自 S3 源表与 Demo 结果表</div></div></div>
               <div className="grid g4 mb16">
-                <Kpi lab="今日待跟进" val={tower.kpis.follow} unit="人" chg="来自 Dim_Lead" />
-                <Kpi lab="高意向线索" val={tower.kpis.high} unit="人" chg="分类 6 / 高概率" />
+                <Kpi lab="待跟进线索" val={tower.kpis.follow} unit="人" chg="Dim_Lead" />
+                <Kpi lab="高意向线索" val={tower.kpis.high} unit="人" chg="转化概率 ≥ 75%" />
                 <Kpi lab="NCR 风险名单" val={tower.kpis.ncr} unit="人" chg="需今日复核" warn />
-                <Kpi lab="接通率" val={pct(tower.kpis.connectRate)} unit="" chg="fact_aliyun_cdr_detail" />
+                <Kpi lab="接通率" val={pct(tower.kpis.connectRate)} unit="" chg="通话明细" />
               </div>
               <div className="grid g23 mb16">
-                <div className="card"><div className="card-h"><div className="card-t">Customer Journey 漏斗</div></div>
+                <div className="card"><div className="card-h"><div className="card-t">客户阶段分布</div></div>
                   <div className="card-b">
                     {tower.stages.map((s) => (
-                      <div className="funnel-row" key={s.stage}><div className="funnel-lab"><b>{s.stage}</b></div><div className="funnel-track"><div className="funnel-fill" style={{ width: `${Math.max(8, (s.count / Math.max(tower.kpis.follow, 1)) * 100)}%` }}></div></div><div className="funnel-val"><b>{s.count}</b></div></div>
+                      <div className="funnel-row" key={s.stage}><div className="funnel-lab"><b>{s.stage}</b></div><div className="funnel-track"><div className="funnel-fill" style={{ width: `${Math.max(8, (s.count / Math.max(tower.kpis.follow, 1)) * 100)}%` }}></div></div><div className="funnel-val"><b>{num(s.count)}</b></div></div>
                     ))}
                   </div>
                 </div>
@@ -147,15 +166,15 @@ export default function App() {
                 </div>
               </div>
               <div className="card mb16"><div className="card-h"><div className="card-t">航次库存与缺口</div></div>
-                <table><thead><tr><th>航次</th><th>船名</th><th>航线</th><th>已售</th><th>剩余</th><th>缺口</th><th>建议价</th></tr></thead>
+                <table><thead><tr><th>航次</th><th>日期</th><th>航线</th><th>已订舱位</th><th>剩余舱位</th><th>待售缺口</th><th>建议价</th></tr></thead>
                   <tbody>{tower.voyages.map((v) => (
-                    <tr key={v.voyage_id}><td className="mono">{v.voyage_id}</td><td>{v.vessel_name}</td><td>{v.route_name}</td><td>{v.vessel_inv_sold_cabin}</td><td>{v.vessel_inv_available_cabin}</td><td>{v.vessel_inv_capacity_gap_cabin}</td><td>€{v.suggested_price_eur}</td></tr>
+                    <tr key={`${v.voyage_id}-${v.sailing_date}`}><td className="mono">{v.voyage_id || "—"}</td><td>{day(v.sailing_date)}</td><td>{v.route_name || "—"}</td><td>{num(v.vessel_inv_sold_cabin)}</td><td>{num(v.vessel_inv_available_cabin)}</td><td>{num(v.vessel_inv_capacity_gap_cabin)}</td><td>{Number(v.suggested_price_eur) > 100000 ? "—" : money(v.suggested_price_eur)}</td></tr>
                   ))}</tbody></table>
               </div>
               <div className="card"><div className="card-h"><div className="card-t">今日重点</div></div>
-                <table><thead><tr><th>VikingID</th><th>分类</th><th>阶段</th><th>状态</th><th>警示</th><th>概率</th></tr></thead>
+                <table><thead><tr><th>线索编号</th><th>分类</th><th>阶段</th><th>状态</th><th>城市</th><th>概率</th></tr></thead>
                   <tbody>{tower.focus.map((r) => (
-                    <tr key={r.viking_id} onClick={() => openCustomer(r.viking_id)}><td className="mono"><b>{r.viking_id}</b></td><td>{r.category_id} {r.category_name}</td><td className="stage">{r.stage}</td><td>{r.status_text}</td><td className="warncell">{r.alert_text}</td><td>{pct(r.ml_propensity_prob)}</td></tr>
+                    <tr key={r.customer_id} onClick={() => openCustomer(r.customer_id)}><td className="mono"><b>{r.customer_id}</b></td><td>{r.segment_tag}</td><td className="stage">{r.stage_pred}</td><td>{r.status_text}</td><td>{r.city}</td><td>{pct(r.ml_propensity_prob)}</td></tr>
                   ))}</tbody></table>
               </div>
             </section>
@@ -163,58 +182,58 @@ export default function App() {
 
           {view === "VikingID" && viking && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">VikingID 身份中心</div><div className="page-sub">dim_vikingid_mapping · 挂起行不进模型</div></div></div>
+              <div className="page-head"><div><div className="page-title">VikingID 身份中心</div><div className="page-sub">按 S3 源表分别统计身份键，源对象不改写</div></div></div>
               <div className="grid g4 mb16">
-                <Kpi lab="来源键总数" val={viking.total} unit="行" chg="mapping 表" />
-                <Kpi lab="已合并" val={pct(viking.mergedRate)} unit="" chg={`${viking.merged} 行`} />
-                <Kpi lab="挂起" val={viking.hold} unit="行" chg="不进模型" warn />
+                <Kpi lab="来源键合计" val={viking.total} unit="个" chg="去重统计" />
+                <Kpi lab="线索编号" val={viking.merged} unit="个" chg="Dim_Lead" />
+                <Kpi lab="行程 VikingID" val={viking.vikingIds} unit="个" chg="旅程表" />
                 <Kpi lab="源表" val="14" unit="张" chg="只读" />
               </div>
-              <div className="card"><table><thead><tr><th>来源</th><th>原值</th><th>VikingID</th><th>冲突</th><th>清洗</th><th>阶段</th></tr></thead>
-                <tbody>{viking.rows.map((r, i) => (
-                  <tr key={i} onClick={() => openCustomer(r.viking_id)}><td>{r.source_type}</td><td className="mono">{r.source_mask}</td><td className="mono"><b>{r.viking_id || "—"}</b></td><td>{r.conflict_text}</td><td>{r.clean_action}</td><td>{r.stage || "—"}</td></tr>
+              <div className="card"><table><thead><tr><th>来源键</th><th>数量</th><th>处理</th></tr></thead>
+                <tbody>{viking.rows.map((r) => (
+                  <tr key={r.source_type}><td>{r.source_type}</td><td>{r.key_count}</td><td>{r.clean_action}</td></tr>
                 ))}</tbody></table></div>
             </section>
           )}
 
           {view === "crm" && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">用户画像模型 · 动态分群</div><div className="page-sub">Dim_Lead + Dim_Lead_ML</div></div></div>
-              <div className="card"><table><thead><tr><th>VikingID</th><th>电话</th><th>地址</th><th>分类</th><th>阶段</th><th>概率</th><th>警示</th></tr></thead>
+              <div className="page-head"><div><div className="page-title">用户画像 · 动态分群</div><div className="page-sub">Dim_Lead 与 Demo/Dim_Lead_ML</div></div></div>
+              <div className="card"><table><thead><tr><th>线索编号</th><th>电话</th><th>城市</th><th>分类</th><th>阶段</th><th>概率</th><th>状态</th></tr></thead>
                 <tbody>{crmRows.map((r) => (
-                  <tr key={r.viking_id} onClick={() => openCustomer(r.viking_id)}><td className="mono"><b>{r.viking_id}</b></td><td className="mono">{r.phone_mask}</td><td>{r.city}</td><td>{r.category_id} {r.category_name}</td><td className="stage">{r.stage}</td><td>{pct(r.ml_propensity_prob)}</td><td className="warncell">{r.alert_text}</td></tr>
+                  <tr key={r.customer_id} onClick={() => openCustomer(r.customer_id)}><td className="mono"><b>{r.customer_id}</b></td><td className="mono">{r.phone_mask}</td><td>{r.city}</td><td>{r.segment_tag}</td><td className="stage">{r.stage_pred}</td><td>{pct(r.ml_propensity_prob)}</td><td>{r.status_text}</td></tr>
                 ))}</tbody></table></div>
             </section>
           )}
 
           {view === "agent" && agent && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">坐席任务台 · 今日优先跟进</div><div className="page-sub">dim_task_all_ML 按转化概率排序</div></div></div>
+              <div className="page-head"><div><div className="page-title">坐席任务台 · 今日优先跟进</div><div className="page-sub">dim_task_all 按任务优先级排序</div></div></div>
               <div className="grid g4 mb16">
-                <Kpi lab="待呼" val={agent.pending} unit="人" chg="任务表" />
-                <Kpi lab="高意向" val={agent.high} unit="人" chg="分类 6" />
-                <Kpi lab="NCR 风险" val={agent.ncr} unit="人" chg="需复核" warn />
-                <Kpi lab="已接通" val={pct(tower.kpis.connectRate)} unit="" chg="CDR" />
+                <Kpi lab="任务" val={agent.pending} unit="条" chg="任务表" />
+                <Kpi lab="高优先级" val={agent.high} unit="条" chg="转化概率 ≥ 70%" />
+                <Kpi lab="NCR 风险" val={tower.kpis.ncr} unit="人" chg="需复核" warn />
+                <Kpi lab="接通率" val={pct(tower.kpis.connectRate)} unit="" chg="通话明细" />
               </div>
-              <div className="card"><table><thead><tr><th>VikingID</th><th>电话</th><th>意向</th><th>分类</th><th>阶段</th><th>动作</th></tr></thead>
+              <div className="card"><table><thead><tr><th>线索编号</th><th>电话</th><th>意向</th><th>分类</th><th>状态</th><th>动作</th></tr></thead>
                 <tbody>{agent.rows.map((r) => (
-                  <tr key={r.task_id} onClick={() => openCustomer(r.viking_id)}><td className="mono"><b>{r.viking_id}</b></td><td className="mono">{r.phone_mask}</td><td>{pct(r.ml_propensity_prob)}</td><td>{r.segment_tag}</td><td>{r.stage} · {r.status_text}</td><td className="warncell">{r.alert_text} → {r.task_recommended_action || r.action_text}</td></tr>
+                  <tr key={r.task_id} onClick={() => openCustomer(r.customer_id)}><td className="mono"><b>{r.customer_id || "—"}</b></td><td className="mono">{r.phone_mask}</td><td>{pct(r.ml_propensity_prob)}</td><td>{r.segment_tag || r.Category}</td><td>{r.stage || "—"} · {r.Status}</td><td className="warncell">{r.task_recommended_action}</td></tr>
                 ))}</tbody></table></div>
             </section>
           )}
 
           {view === "ml" && models && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">ML Tower · 模型监控</div><div className="page-sub">ml_model_registry + 航次预测列</div></div></div>
+              <div className="page-head"><div><div className="page-title">预测监控</div><div className="page-sub">评分版本、区分度与航次预测</div></div></div>
               <div className="grid g3 mb16">
                 {models.models.map((m) => (
-                  <div className="card model" key={m.model_name}><div className="mh"><div className="mn">{m.model_name}</div><span className="badge b-green">{m.status}</span></div><div className="ma">{m.auc} <span>AUC</span></div><div className="md">{m.algo} · {m.note}</div><div className="meta"><span>v{m.model_version}</span><span>特征 {m.feature_count}</span><span>漂移 {m.drift_level}</span></div></div>
+                  <div className="card model" key={m.score_name}><div className="mh"><div className="mn">{m.score_name}</div><span className="badge b-green">{m.status}</span></div><div className="ma">{m.metric_value} <span>{m.metric_name}</span></div><div className="md">{m.note}</div><div className="meta"><span>v{m.version}</span><span>特征 {m.feature_count}</span><span>漂移 {m.drift_level}</span></div></div>
                 ))}
               </div>
               <div className="card"><div className="card-h"><div className="card-t">航次 7/30/60/90 预测</div></div>
-                <table><thead><tr><th>航次</th><th>7d</th><th>30d</th><th>60d</th><th>90d</th><th>使用率</th></tr></thead>
+                <table><thead><tr><th>航次</th><th>7天</th><th>30天</th><th>60天</th><th>90天</th><th>使用率</th></tr></thead>
                   <tbody>{models.voyages.map((v) => (
-                    <tr key={v.voyage_id}><td className="mono">{v.voyage_id}</td><td>{v.forecast_ncr_by_pax_7d}</td><td>{v.forecast_ncr_by_pax_30d}</td><td>{v.forecast_ncr_by_pax_60d}</td><td>{v.forecast_ncr_by_pax_90d}</td><td>{pct(v.vessel_inv_occupancy_pct)}</td></tr>
+                    <tr key={v.voyage_id}><td className="mono">{v.voyage_id}</td><td>{Number(v.forecast_ncr_by_pax_7d || 0).toFixed(0)}</td><td>{Number(v.forecast_ncr_by_pax_30d || 0).toFixed(0)}</td><td>{Number(v.forecast_ncr_by_pax_60d || 0).toFixed(0)}</td><td>{Number(v.forecast_ncr_by_pax_90d || 0).toFixed(0)}</td><td>{pct(v.vessel_inv_occupancy_pct)}</td></tr>
                   ))}</tbody></table>
               </div>
             </section>
@@ -222,18 +241,18 @@ export default function App() {
 
           {view === "ml2" && models && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">ML Tower 2 · 验证与特征治理</div></div></div>
+              <div className="page-head"><div><div className="page-title">预测验证</div><div className="page-sub">用线索实际转化核对评分结果</div></div></div>
               <div className="grid g2">
                 {models.validation.map((v) => (
                   <div className="card" key={v.metric_group}><div className="card-h"><div className="card-t">{v.metric_group} 结算</div></div>
                     <div className="card-b">
                       <div className="cm-grid">
-                        <div className="cm-cell tp"><div className="cm-k">TP</div><div className="cm-v">{v.tp}</div></div>
-                        <div className="cm-cell fp"><div className="cm-k">FP</div><div className="cm-v">{v.fp}</div></div>
-                        <div className="cm-cell fn"><div className="cm-k">FN</div><div className="cm-v">{v.fn}</div></div>
-                        <div className="cm-cell tn"><div className="cm-k">TN</div><div className="cm-v">{v.tn}</div></div>
+                        <div className="cm-cell tp"><div className="cm-k">判对且转化</div><div className="cm-v">{v.tp}</div></div>
+                        <div className="cm-cell fp"><div className="cm-k">判高但未转化</div><div className="cm-v">{v.fp}</div></div>
+                        <div className="cm-cell fn"><div className="cm-k">判低但已转化</div><div className="cm-v">{v.fn}</div></div>
+                        <div className="cm-cell tn"><div className="cm-k">判低且未转化</div><div className="cm-v">{v.tn}</div></div>
                       </div>
-                      <div className="cm-metrics"><span>精确率 <b>{pct(v.precision)}</b></span><span>召回率 <b>{pct(v.recall)}</b></span><span>F1 <b>{pct(v.f1)}</b></span></div>
+                      <div className="cm-metrics"><span>精确率 <b>{pct(v.precision)}</b></span><span>召回率 <b>{pct(v.recall)}</b></span><span>综合 <b>{pct(v.f1)}</b></span></div>
                     </div>
                   </div>
                 ))}
@@ -243,19 +262,19 @@ export default function App() {
 
           {view === "ml3" && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">ML Model Tower 3 · What-if</div><div className="page-sub">POST /api/console/whatif，结果写回 whatif_runs</div></div></div>
+              <div className="page-head"><div><div className="page-title">销量仿真</div><div className="page-sub">调整投入后重算营收、缺口与回报，结果只供复核</div></div></div>
               <div className="card"><div className="card-b">
                 <div className="wi-controls">
-                  {[["web_spend_k", "官网留资投入（€k）", 300], ["wecom_spend_k", "企微导流投入（€k）", 300], ["phone_spend_k", "电话咨询投入（€k）", 300], ["buy_spend_k", "外部采买投入（€k）", 300], ["discount_pct", "促销强度（折扣 %）", 25], ["early_bird_pct", "早鸟套餐投放（% 覆盖）", 100]].map(([k, lab, max]) => (
+                  {[["web_spend_k", "官网留资投入", 300], ["wecom_spend_k", "企微导流投入", 300], ["phone_spend_k", "电话咨询投入", 300], ["buy_spend_k", "外部采买投入", 300], ["discount_pct", "促销强度（折扣 %）", 25], ["early_bird_pct", "早鸟套餐投放（% 覆盖）", 100]].map(([k, lab, max]) => (
                     <div className="wi-slider" key={k}><div className="wi-lab"><span>{lab}</span><span className="wi-val">{wi[k]}</span></div><input type="range" min="0" max={max} value={wi[k]} onChange={(e) => setWi({ ...wi, [k]: Number(e.target.value) })} /></div>
                   ))}
                 </div>
                 {wiOut && (
                   <div className="wi-out">
-                    <div className="wi-kpi"><div className="k">仿真预测营收</div><div className="v">€{wiOut.revenue_ek}k</div></div>
-                    <div className="wi-kpi"><div className="k">销量缺口（舱位）</div><div className="v warn">{wiOut.cabin_gap}</div></div>
-                    <div className="wi-kpi"><div className="k">营销投入 ROI</div><div className="v good">{wiOut.roi}</div></div>
-                    <div className="wi-kpi"><div className="k">较静态队列测算提升</div><div className="v good">{wiOut.lift_pct}%</div></div>
+                    <div className="wi-kpi"><div className="k">仿真预测营收</div><div className="v">{num(wiOut.revenue_ek)} 千</div></div>
+                    <div className="wi-kpi"><div className="k">销量缺口（舱位）</div><div className="v warn">{num(wiOut.cabin_gap)}</div></div>
+                    <div className="wi-kpi"><div className="k">投入回报</div><div className="v good">{wiOut.roi}</div></div>
+                    <div className="wi-kpi"><div className="k">较静态测算提升</div><div className="v good">{wiOut.lift_pct}%</div></div>
                   </div>
                 )}
                 {wiOut && <div className="wi-rec">{wiOut.recommendation}</div>}
@@ -265,7 +284,7 @@ export default function App() {
 
           {view === "ncr" && ncr && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">NCR / AI 结果闭合</div><div className="page-sub">转化窗口来自 Dim_Lead_ML</div></div></div>
+              <div className="page-head"><div><div className="page-title">NCR 结果</div><div className="page-sub">转化窗口来自线索评分结果，高风险 {ncr.risk} 人</div></div></div>
               <div className="card"><table><thead><tr><th>窗口</th><th>转化率</th><th>样本</th></tr></thead>
                 <tbody>{ncr.windows.map((w) => <tr key={w.window}><td>{w.window} 天</td><td>{pct(w.rate)}</td><td>{w.sample}</td></tr>)}</tbody></table></div>
             </section>
@@ -273,11 +292,11 @@ export default function App() {
 
           {view === "sec" && sec && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">安全管控塔</div><div className="page-sub">dim_event_ML 外部事件 β</div></div></div>
+              <div className="page-head"><div><div className="page-title">安全管控</div><div className="page-sub">活动事件影响与访问留痕</div></div></div>
               <div className="grid g2">
-                <div className="card"><div className="card-h"><div className="card-t">外部事件</div></div>
-                  <table><thead><tr><th>事件</th><th>β</th><th>置信度</th></tr></thead>
-                    <tbody>{sec.events.map((e) => <tr key={e.title}><td>{e.title}</td><td>{e.event_beta_signed}</td><td>{e.event_confidence}</td></tr>)}</tbody></table>
+                <div className="card"><div className="card-h"><div className="card-t">活动事件</div></div>
+                  <table><thead><tr><th>事件</th><th>影响系数</th><th>置信度</th></tr></thead>
+                    <tbody>{sec.events.map((e, i) => <tr key={`${e.title}-${e.event_date}-${i}`}><td>{e.title}</td><td>{e.event_beta_signed}</td><td>{e.event_confidence}</td></tr>)}</tbody></table>
                 </div>
                 <div className="card"><div className="card-h"><div className="card-t">访问留痕</div></div><div className="card-b">{sec.audit.map((a) => <div className="tl" key={a.ts + a.action}><b>{a.ts}</b>{a.actor} · {a.action}</div>)}</div></div>
               </div>
@@ -286,15 +305,15 @@ export default function App() {
 
           {view === "data" && tables && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">数据需求清单 · 当前库表</div><div className="page-sub">{tables.dbPath}</div></div></div>
-              <div className="card"><table><thead><tr><th>表名</th><th>行数</th></tr></thead>
-                <tbody>{tables.tables.map((t) => <tr key={t.name}><td className="mono">{t.name}</td><td>{t.rows}</td></tr>)}</tbody></table></div>
+              <div className="page-head"><div><div className="page-title">数据需求清单 · 当前库表</div><div className="page-sub">源表来自 s3://viking-dbx-s3，结果写入 Demo/</div></div></div>
+              <div className="card"><table><thead><tr><th>表名</th><th>行数</th><th>位置</th></tr></thead>
+                <tbody>{tables.tables.map((t) => <tr key={t.name}><td className="mono">{t.name}</td><td>{t.rows}</td><td className="mono">{t.s3_key || "本地业务库"}</td></tr>)}</tbody></table></div>
             </section>
           )}
 
           {view === "chat" && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">ChatBI · 自然语言问数</div><div className="page-sub">GET /api/console/genie/ask · SQL-backed</div></div></div>
+              <div className="page-head"><div><div className="page-title">问数</div><div className="page-sub">问题由业务库查询回答</div></div></div>
               <div className="card chatwrap">
                 <div className="chatbody">{chat.map((m, i) => <div key={i} className={`msg ${m.role}`}>{m.text}</div>)}</div>
                 <div className="suggest">
@@ -309,19 +328,21 @@ export default function App() {
 
       {customer && (
         <div className="drawer on">
-          <div className="drawer-h"><div><div className="id">{customer.viking_id}</div><div className="sub">客户 360 · 来自 sample.db</div></div><span className="x" onClick={() => setCustomer(null)}>×</span></div>
+          <div className="drawer-h"><div><div className="id">{customer.customer_id || customer.viking_id}</div><div className="sub">客户详情 · 来自 S3 业务库</div></div><span className="x" onClick={() => setCustomer(null)}>×</span></div>
           <div className="drawer-b">
             <div className="dblock"><h4>身份与标签</h4>
               <div className="kv"><span>阶段</span><span>{customer.stage_pred}</span></div>
               <div className="kv"><span>转化概率</span><span>{pct(customer.ml_propensity_prob)}</span></div>
-              <div className="kv"><span>Go / NoGo</span><span>{customer.ml_go_nogo}</span></div>
-              <div className="kv"><span>模型</span><span>{customer.ml_model_name} v{customer.ml_model_version}</span></div>
+              <div className="kv"><span>跟进建议</span><span>{customer.ml_go_nogo}</span></div>
+              <div className="kv"><span>评分版本</span><span>{customer.ml_model_name} v{customer.ml_model_version}</span></div>
+              <div className="kv"><span>电话</span><span>{customer.phone_mask || "—"}</span></div>
+              <div className="kv"><span>城市</span><span>{customer.city || "—"}</span></div>
             </div>
             <div className="dblock"><h4>5 条跟进建议</h4>
-              {customer.recommendations.map((t, i) => <div key={i} style={{ marginBottom: 6 }}><b>{i + 1}.</b> {t}</div>)}
+              {(customer.recommendations || []).map((t, i) => <div key={i} style={{ marginBottom: 6 }}><b>{i + 1}.</b> {t}</div>)}
             </div>
-            <button className="btn primary" style={{ width: "100%", marginBottom: 8 }} onClick={async () => { await api.feedback({ viking_id: customer.viking_id, verdict: "yes" }); setFeedbackMsg("已记录 Yes"); }}>Yes</button>
-            <button className="btn" style={{ width: "100%" }} onClick={async () => { await api.feedback({ viking_id: customer.viking_id, verdict: "fix", note: "需要复核" }); setFeedbackMsg("已记录 Fix it"); }}>Fix it</button>
+            <button className="btn primary" style={{ width: "100%", marginBottom: 8 }} onClick={async () => { await api.feedback({ customer_id: customer.customer_id, verdict: "yes" }); setFeedbackMsg("已记录 Yes"); }}>Yes</button>
+            <button className="btn" style={{ width: "100%" }} onClick={async () => { await api.feedback({ customer_id: customer.customer_id, verdict: "fix", note: "需要复核" }); setFeedbackMsg("已记录 Fix it"); }}>Fix it</button>
             {feedbackMsg && <div className="note" style={{ marginTop: 10 }}>{feedbackMsg}</div>}
           </div>
         </div>

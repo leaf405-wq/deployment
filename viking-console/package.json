@@ -4,9 +4,10 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "db:prepare": "python3 python/prepare_db.py",
+    "db:load": "python3 python/load_s3.py",
     "db:score": "python3 python/score_ml.py",
-    "db": "npm run db:prepare && npm run db:score",
+    "db:publish": "python3 python/publish_s3.py",
+    "db": "python3 python/run_pipeline.py",
     "server": "node server/index.js",
     "client": "vite --config client/vite.config.js",
     "dev": "npm run db && concurrently -k \"npm run server\" \"npm run client\"",
