@@ -5,6 +5,7 @@ python/__pycache__
 .DS_Store
 data/*.db
 data/*.duckdb
+data/demo_analysis.json
 data/*.db-wal
 data/*.db-shm
 data/*.db-journal

@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import cors from "cors";
 import express from "express";
 import path from "node:path";
@@ -84,6 +85,58 @@ function recommendations(row) {
     "同步企微与旅程事件，补齐中间状态。",
   ];
 }
+
+let demoCache = null;
+let demoPending = null;
+
+function runDemoAnalysis(refresh) {
+  if (demoPending) return demoPending;
+  const script = path.resolve(__dirname, "../python/analyze_demo.py");
+  const cache = path.resolve(__dirname, "../data/demo_analysis.json");
+  demoPending = new Promise((resolve, reject) => {
+    const child = spawn("python3", refresh ? [script, "--refresh"] : [script], {
+      env: { ...process.env, VIKING_DEMO_CACHE: cache },
+    });
+    let out = "";
+    let err = "";
+    child.stdout.on("data", (chunk) => {
+      out += chunk;
+    });
+    child.stderr.on("data", (chunk) => {
+      err += chunk;
+    });
+    child.on("close", (code) => {
+      demoPending = null;
+      if (code !== 0) {
+        reject(new Error(err.trim() || `demo analysis exited ${code}`));
+        return;
+      }
+      try {
+        demoCache = JSON.parse(out);
+        resolve(demoCache);
+      } catch (parseErr) {
+        reject(parseErr);
+      }
+    });
+  });
+  return demoPending;
+}
+
+app.get("/api/console/demo", async (req, res) => {
+  try {
+    const refresh = String(req.query.refresh || "") === "1";
+    if (demoCache && !refresh) {
+      res.json(demoCache);
+      runDemoAnalysis(false).catch((err) => console.error(err));
+      return;
+    }
+    const data = await runDemoAnalysis(refresh);
+    res.json(data);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message || "demo analysis failed" });
+  }
+});
 
 app.get("/api/health", wrap((_req, res) => {
   const dbPath = resolveDbPath();

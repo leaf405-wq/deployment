@@ -8,6 +8,7 @@ React 前端 + Node.js 中间层 + Python 处理。源数据是 AWS 中国区 S3
 - Python 把 14 张表装入本地 SQLite `data/viking.db`，供 Node.js 查询。
 - 规格中的新增字段写入 `<表名>_ML`。
 - 结果上传到 `s3://viking-dbx-s3/Demo/<表名>_ML.csv`。
+- 控制台通过 `GET /api/console/demo` 直接读取 Demo 目录，汇总新增字段并刷新图形。`?refresh=1` 会重新分析。
 - 行程、付款、客诉三张表在 S3 上的文件名带双下划线，例如 `kaptiotravel__itinerary__c.csv`。结果文件沿用同一表名。
 
 ## 凭证

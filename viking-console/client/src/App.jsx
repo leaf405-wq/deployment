@@ -36,6 +36,49 @@ function money(n) {
   return Math.round(v).toLocaleString("zh-CN");
 }
 
+function LineChart({ labels, series }) {
+  const width = 400;
+  const height = 190;
+  const pad = { l: 36, r: 12, t: 12, b: 28 };
+  const values = series.flatMap((s) => s.values.map((v) => Number(v) || 0));
+  const max = Math.max(...values, 0.01);
+  const min = Math.min(...values, 0);
+  const span = max - min || 1;
+  const x = (i) => pad.l + (i * (width - pad.l - pad.r)) / Math.max(labels.length - 1, 1);
+  const y = (v) => pad.t + (1 - ((Number(v) || 0) - min) / span) * (height - pad.t - pad.b);
+  return (
+    <svg className="chart-svg" viewBox={`0 0 ${width} ${height}`}>
+      {[0, 0.5, 1].map((t) => {
+        const yy = pad.t + t * (height - pad.t - pad.b);
+        return <line key={t} x1={pad.l} x2={width - pad.r} y1={yy} y2={yy} stroke="#E6EDF3" />;
+      })}
+      {series.map((s) => (
+        <polyline
+          key={s.name}
+          fill="none"
+          stroke={s.color}
+          strokeWidth="2.2"
+          points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")}
+        />
+      ))}
+      {labels.map((lab, i) => (
+        <text key={lab} x={x(i)} y={height - 8} textAnchor="middle" fontSize="10" fill="#7A8897">{lab}</text>
+      ))}
+    </svg>
+  );
+}
+
+function Bars({ rows, labelKey, valueKey, format }) {
+  const max = Math.max(...rows.map((r) => Number(r[valueKey]) || 0), 1);
+  return rows.map((r) => (
+    <div className="barrow" key={r[labelKey]}>
+      <div className="bl">{r[labelKey]}</div>
+      <div className="bt"><div className="bf" style={{ width: `${Math.max(4, ((Number(r[valueKey]) || 0) / max) * 100)}%` }}></div></div>
+      <div className="bv">{format ? format(r[valueKey]) : num(r[valueKey])}</div>
+    </div>
+  ));
+}
+
 function Kpi({ lab, val, unit, chg, warn }) {
   return (
     <div className="card kpi">
@@ -65,6 +108,8 @@ export default function App() {
   const [wi, setWi] = useState({ horizon_days: 90, web_spend_k: 120, wecom_spend_k: 90, phone_spend_k: 60, buy_spend_k: 40, discount_pct: 8, early_bird_pct: 35 });
   const [wiOut, setWiOut] = useState(null);
   const [search, setSearch] = useState("");
+  const [demo, setDemo] = useState(null);
+  const [demoBusy, setDemoBusy] = useState(false);
 
   useEffect(() => {
     Promise.allSettled([api.health(), api.tower(), api.vikingid(), api.crm(), api.agent(), api.models(), api.ncr(), api.security(), api.tables()])
@@ -74,7 +119,17 @@ export default function App() {
         setHealth(val(0)); setTower(val(1)); setViking(val(2)); setCrm(val(3)); setAgent(val(4)); setModels(val(5)); setNcr(val(6)); setSec(val(7)); setTables(val(8));
         if (!val(1)) setError(failed[0] || "tower api failed");
       });
+    api.demo().then(setDemo).catch(() => {});
   }, []);
+
+  async function refreshDemo() {
+    setDemoBusy(true);
+    try {
+      setDemo(await api.demo(true));
+    } finally {
+      setDemoBusy(false);
+    }
+  }
 
   useEffect(() => {
     api.whatif(wi).then(setWiOut).catch(() => {});
@@ -134,7 +189,8 @@ export default function App() {
         <div className="top">
           <div className="crumb">Viking 数据平台&nbsp; /&nbsp; <b>{NAMES[view]}</b></div>
           <div className="top-right">
-            <span className="pill"><span className="dot"></span>已连接 S3 十四张表</span>
+            <span className="pill"><span className="dot"></span>{demo ? "已读取 S3 Demo 结果" : "已连接 S3 十四张表"}</span>
+            <button className="btn" onClick={refreshDemo} disabled={demoBusy}>{demoBusy ? "正在重读 Demo" : "重读 Demo"}</button>
             <div className="search"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索线索编号 / 城市" /></div>
             <div className="avatar">CC</div>
           </div>
@@ -142,25 +198,43 @@ export default function App() {
         <div className="content">
           {view === "tower" && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">经营总览</div><div className="page-sub">数字来自 S3 源表与 Demo 结果表</div></div></div>
+              <div className="page-head"><div><div className="page-title">经营总览</div><div className="page-sub">{demo ? `图形来自 ${demo.source} · ${demo.analyzed_at}` : "正在读取 S3 Demo 目录"}</div></div></div>
               <div className="grid g4 mb16">
-                <Kpi lab="待跟进线索" val={tower.kpis.follow} unit="人" chg="Dim_Lead" />
-                <Kpi lab="高意向线索" val={tower.kpis.high} unit="人" chg="转化概率 ≥ 75%" />
-                <Kpi lab="NCR 风险名单" val={tower.kpis.ncr} unit="人" chg="需今日复核" warn />
-                <Kpi lab="接通率" val={pct(tower.kpis.connectRate)} unit="" chg="通话明细" />
+                <Kpi lab="待跟进线索" val={demo?.kpis.leads ?? tower.kpis.follow} unit="人" chg="Demo/Dim_Lead_ML" />
+                <Kpi lab="高意向线索" val={demo?.kpis.high ?? tower.kpis.high} unit="人" chg="转化概率 ≥ 75%" />
+                <Kpi lab="NCR 风险名单" val={demo?.kpis.ncr ?? tower.kpis.ncr} unit="人" chg="需今日复核" warn />
+                <Kpi lab="接通率" val={pct(demo?.kpis.connect_rate ?? tower.kpis.connectRate)} unit="" chg="Demo 通话结果" />
               </div>
+              {demo && (
+                <div className="grid g2 mb16">
+                  <div className="card"><div className="card-h"><div className="card-t">7 / 30 / 60 / 90 天转化<small>Demo/Dim_Lead_ML</small></div></div>
+                    <div className="card-b">
+                      <div className="chart-legend"><span><i style={{ background: "#2E4C70" }}></i>平均转化概率</span></div>
+                      <LineChart labels={demo.windows.map((w) => `${w.window}天`)} series={[{ name: "转化", color: "#2E4C70", values: demo.windows.map((w) => w.rate) }]} />
+                      <div className="chart-stat">90 天平均 <b>{pct(demo.windows[3]?.rate)}</b></div>
+                    </div>
+                  </div>
+                  <div className="card"><div className="card-h"><div className="card-t">航次收入预测<small>Demo 行程结果表</small></div></div>
+                    <div className="card-b">
+                      <div className="chart-legend"><span><i style={{ background: "#B8860B" }}></i>每客预测收入</span></div>
+                      <LineChart labels={demo.forecast.map((w) => `${w.window}天`)} series={[{ name: "收入", color: "#B8860B", values: demo.forecast.map((w) => w.ncr) }]} />
+                      <div className="chart-stat">舱位使用率 <b>{pct(demo.kpis.occupancy)}</b> · 待售 <b>{num(demo.kpis.available_cabins)}</b></div>
+                    </div>
+                  </div>
+                </div>
+              )}
               <div className="grid g23 mb16">
                 <div className="card"><div className="card-h"><div className="card-t">客户阶段分布</div></div>
                   <div className="card-b">
-                    {tower.stages.map((s) => (
-                      <div className="funnel-row" key={s.stage}><div className="funnel-lab"><b>{s.stage}</b></div><div className="funnel-track"><div className="funnel-fill" style={{ width: `${Math.max(8, (s.count / Math.max(tower.kpis.follow, 1)) * 100)}%` }}></div></div><div className="funnel-val"><b>{num(s.count)}</b></div></div>
+                    {(demo?.stages || tower.stages).map((s) => (
+                      <div className="funnel-row" key={s.stage}><div className="funnel-lab"><b>{s.stage}</b></div><div className="funnel-track"><div className="funnel-fill" style={{ width: `${Math.max(8, (s.count / Math.max(demo?.kpis.leads || tower.kpis.follow, 1)) * 100)}%` }}></div></div><div className="funnel-val"><b>{num(s.count)}</b></div></div>
                     ))}
                   </div>
                 </div>
                 <div className="card"><div className="card-h"><div className="card-t">渠道转化对比</div></div>
                   <div className="card-b">
-                    {tower.channels.map((c) => (
-                      <div className="barrow" key={c.channel}><div className="bl">{c.channel}</div><div className="bt"><div className="bf" style={{ width: `${Math.max(6, c.rate * 100)}%` }}></div></div><div className="bv">{pct(c.rate)}</div></div>
+                    {(demo?.channels || tower.channels).map((c) => (
+                      <div className="barrow" key={c.channel}><div className="bl">{c.channel}</div><div className="bt"><div className="bf" style={{ width: `${Math.max(6, (c.rate || 0) * 100)}%` }}></div></div><div className="bv">{pct(c.rate)}</div></div>
                     ))}
                   </div>
                 </div>
@@ -230,6 +304,30 @@ export default function App() {
                   <div className="card model" key={m.score_name}><div className="mh"><div className="mn">{m.score_name}</div><span className="badge b-green">{m.status}</span></div><div className="ma">{m.metric_value} <span>{m.metric_name}</span></div><div className="md">{m.note}</div><div className="meta"><span>v{m.version}</span><span>特征 {m.feature_count}</span><span>漂移 {m.drift_level}</span></div></div>
                 ))}
               </div>
+              {demo && (
+                <div className="grid g2 mb16">
+                  <div className="card"><div className="card-h"><div className="card-t">近期航次收入预测</div></div>
+                    <div className="card-b">
+                      <LineChart
+                        labels={demo.voyage_series.map((v) => String(v.sailing_date).slice(5, 10))}
+                        series={[
+                          { name: "7天", color: "#2E4C70", values: demo.voyage_series.map((v) => v.ncr_7d) },
+                          { name: "90天", color: "#B8860B", values: demo.voyage_series.map((v) => v.ncr_90d) },
+                        ]}
+                      />
+                      <div className="chart-legend"><span><i style={{ background: "#2E4C70" }}></i>7 天</span><span><i style={{ background: "#B8860B" }}></i>90 天</span></div>
+                    </div>
+                  </div>
+                  <div className="card"><div className="card-h"><div className="card-t">逐月存续与流失</div></div>
+                    <div className="card-b">
+                      <LineChart labels={demo.tenure.map((_, i) => `M${i + 1}`)} series={[{ name: "存续", color: "#2E7D5B", values: demo.tenure }]} />
+                      <div className="chart-legend"><span><i style={{ background: "#2E7D5B" }}></i>逐月存续</span></div>
+                      <LineChart labels={demo.churn.map((_, i) => `M${i + 1}`)} series={[{ name: "流失", color: "#B4472F", values: demo.churn }]} />
+                      <div className="chart-legend"><span><i style={{ background: "#B4472F" }}></i>逐月流失</span></div>
+                    </div>
+                  </div>
+                </div>
+              )}
               <div className="card"><div className="card-h"><div className="card-t">航次 7/30/60/90 预测</div></div>
                 <table><thead><tr><th>航次</th><th>7天</th><th>30天</th><th>60天</th><th>90天</th><th>使用率</th></tr></thead>
                   <tbody>{models.voyages.map((v) => (
@@ -284,9 +382,14 @@ export default function App() {
 
           {view === "ncr" && ncr && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">NCR 结果</div><div className="page-sub">转化窗口来自线索评分结果，高风险 {ncr.risk} 人</div></div></div>
+              <div className="page-head"><div><div className="page-title">NCR 结果</div><div className="page-sub">转化窗口来自 Demo 结果表，高风险 {num(demo?.kpis.ncr ?? ncr.risk)} 人</div></div></div>
               <div className="card"><table><thead><tr><th>窗口</th><th>转化率</th><th>样本</th></tr></thead>
-                <tbody>{ncr.windows.map((w) => <tr key={w.window}><td>{w.window} 天</td><td>{pct(w.rate)}</td><td>{w.sample}</td></tr>)}</tbody></table></div>
+                <tbody>{(demo?.windows || ncr.windows).map((w) => <tr key={w.window}><td>{w.window} 天</td><td>{pct(w.rate)}</td><td>{num(demo?.kpis.leads ?? w.sample)}</td></tr>)}</tbody></table></div>
+              {demo && (
+                <div className="card" style={{ marginTop: 16 }}><div className="card-h"><div className="card-t">转化窗口曲线</div></div>
+                  <div className="card-b"><LineChart labels={demo.windows.map((w) => `${w.window}天`)} series={[{ name: "转化", color: "#2E4C70", values: demo.windows.map((w) => w.rate) }]} /></div>
+                </div>
+              )}
             </section>
           )}
 
@@ -296,7 +399,8 @@ export default function App() {
               <div className="grid g2">
                 <div className="card"><div className="card-h"><div className="card-t">活动事件</div></div>
                   <table><thead><tr><th>事件</th><th>影响系数</th><th>置信度</th></tr></thead>
-                    <tbody>{sec.events.map((e, i) => <tr key={`${e.title}-${e.event_date}-${i}`}><td>{e.title}</td><td>{e.event_beta_signed}</td><td>{e.event_confidence}</td></tr>)}</tbody></table>
+                    <tbody>{(demo?.events || sec.events).map((e, i) => <tr key={`${e.title}-${i}`}><td>{e.title}</td><td>{e.beta ?? e.event_beta_signed}</td><td>{e.confidence ?? e.event_confidence}</td></tr>)}</tbody></table>
+                  {demo && <div className="card-b"><Bars rows={demo.events.map((e) => ({ ...e, mag: Math.abs(Number(e.beta) || 0) }))} labelKey="title" valueKey="mag" format={(v) => Number(v).toFixed(2)} /></div>}
                 </div>
                 <div className="card"><div className="card-h"><div className="card-t">访问留痕</div></div><div className="card-b">{sec.audit.map((a) => <div className="tl" key={a.ts + a.action}><b>{a.ts}</b>{a.actor} · {a.action}</div>)}</div></div>
               </div>
@@ -305,7 +409,13 @@ export default function App() {
 
           {view === "data" && tables && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">数据需求清单 · 当前库表</div><div className="page-sub">源表来自 s3://viking-dbx-s3，结果写入 Demo/</div></div></div>
+              <div className="page-head"><div><div className="page-title">数据需求清单 · 当前库表</div><div className="page-sub">源表来自 s3://viking-dbx-s3，结果写入 Demo/。下方对象清单直接读取 Demo 目录。</div></div></div>
+              {demo && (
+                <div className="card mb16"><div className="card-h"><div className="card-t">Demo 目录对象</div></div>
+                  <table><thead><tr><th>对象</th><th>大小</th><th>更新时间</th></tr></thead>
+                    <tbody>{demo.objects.map((o) => <tr key={o.key}><td className="mono">{o.key}</td><td>{num(o.size)}</td><td>{o.last_modified}</td></tr>)}</tbody></table>
+                </div>
+              )}
               <div className="card"><table><thead><tr><th>表名</th><th>行数</th><th>位置</th></tr></thead>
                 <tbody>{tables.tables.map((t) => <tr key={t.name}><td className="mono">{t.name}</td><td>{t.rows}</td><td className="mono">{t.s3_key || "本地业务库"}</td></tr>)}</tbody></table></div>
             </section>

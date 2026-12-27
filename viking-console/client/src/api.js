@@ -18,6 +18,7 @@ export const api = {
   ncr: () => req("/api/console/ncr"),
   security: () => req("/api/console/security"),
   tables: () => req("/api/console/tables"),
+  demo: (refresh = false) => req(`/api/console/demo${refresh ? "?refresh=1" : ""}`),
 };
 
 export function pct(n) {
