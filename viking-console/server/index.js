@@ -489,54 +489,75 @@ app.get("/api/console/vikingid", wrap((_req, res) => {
   });
 }));
 
-app.get("/api/console/crm", wrap((req, res) => {
-  const q = String(req.query.q || "").trim();
-  const stage = String(req.query.stage || "").trim();
-  const category = String(req.query.category || "").trim();
-  const where = [];
-  const params = [];
-  if (q) {
-    where.push("(l.LeadId LIKE ? OR l.City LIKE ? OR l.LeadSegment LIKE ?)");
-    params.push(`%${q}%`, `%${q}%`, `%${q}%`);
-  }
-  if (stage) {
-    where.push("m.stage_pred = ?");
-    params.push(stage);
-  }
-  if (category) {
-    where.push(`${CATEGORY_SQL} = ?`);
-    params.push(category);
-  }
-  const mixed = !q && !stage && !category;
-  const sql = mixed
-    ? `${leadSelect()} WHERE l.LeadId IN (
-        SELECT LeadId FROM (
-          SELECT LeadId, ROW_NUMBER() OVER (PARTITION BY stage_pred ORDER BY ml_propensity_prob DESC) AS rn
-          FROM Dim_Lead_ML
-        ) WHERE rn <= 3
-      ) ORDER BY m.stage_pred, COALESCE(m.ml_propensity_prob, 0) DESC`
-    : `${leadSelect()} ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY COALESCE(m.ml_propensity_prob, 0) DESC LIMIT 40`;
-  const rows = all(sql, mixed ? [] : params).map((row) => {
-    const lead = publicLead(row);
-    return {
-      ...lead,
-      category: null,
-      email_mask: "—",
-      address: [row.city, row.Province].filter(Boolean).join(" · ") || row.city || "—",
-      alert_text: alertFor(row),
-    };
+let crmPending = null;
+
+function runCrmFromS3(query) {
+  const script = path.resolve(__dirname, "../python/crm_demo.py");
+  const parquet = path.resolve(__dirname, "../data/crm_leads.parquet");
+  const args = [script];
+  if (query.refresh) args.push("--refresh");
+  if (query.stage) args.push("--stage", query.stage);
+  if (query.category) args.push("--category", query.category);
+  if (query.sortAlert) args.push("--sort-alert");
+  const run = () => new Promise((resolve, reject) => {
+    const child = spawn("python3", args, {
+      env: { ...process.env, VIKING_CRM_PARQUET: parquet },
+    });
+    let out = "";
+    let err = "";
+    child.stdout.on("data", (chunk) => {
+      out += chunk;
+    });
+    child.stderr.on("data", (chunk) => {
+      err += chunk;
+    });
+    child.on("close", (code) => {
+      if (code !== 0) {
+        reject(new Error(err.trim() || `crm extract exited ${code}`));
+        return;
+      }
+      try {
+        resolve(JSON.parse(out));
+      } catch (parseErr) {
+        reject(parseErr);
+      }
+    });
   });
-  const stageCounts = all(`SELECT m.stage_pred AS stage, COUNT(*) AS count FROM Dim_Lead_ML m GROUP BY 1 ORDER BY 1`);
-  const categoryCounts = all(`
-    SELECT ${CATEGORY_SQL} AS category, COUNT(*) AS count
-    FROM Dim_Lead l
-    LEFT JOIN Dim_Lead_ML m ON m.LeadId = l.LeadId
-    GROUP BY 1
-    ORDER BY 1
-  `);
-  const decorated = rows.map((row) => ({ ...row, category: categoryOf(row) }));
-  res.json({ rows: decorated, stages: stageCounts, categories: categoryCounts });
-}));
+  if (crmPending) return crmPending.then(run);
+  crmPending = run().finally(() => {
+    crmPending = null;
+  });
+  return crmPending;
+}
+
+app.get("/api/console/crm", async (req, res) => {
+  try {
+    const stage = String(req.query.stage || "").trim();
+    const category = String(req.query.category || "").trim();
+    if (stage && !/^S[1-7]$/.test(stage)) {
+      res.status(400).json({ error: "invalid stage" });
+      return;
+    }
+    if (category && !/^[1-8]$/.test(category)) {
+      res.status(400).json({ error: "invalid category" });
+      return;
+    }
+    const data = await runCrmFromS3({
+      stage,
+      category,
+      refresh: String(req.query.refresh || "") === "1",
+      sortAlert: String(req.query.sort || "") === "alert",
+    });
+    const q = String(req.query.q || "").trim().toLowerCase();
+    if (q) {
+      data.rows = data.rows.filter((row) => `${row.viking_id} ${row.customer_id} ${row.city || ""} ${row.category}`.toLowerCase().includes(q));
+    }
+    res.json(data);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message || "crm extract failed" });
+  }
+});
 
 app.get("/api/console/agent", wrap((_req, res) => {
   const pending = get("SELECT COUNT(*) AS n FROM dim_task_all WHERE Status = 'Not Started'").n;

@@ -94,6 +94,8 @@ export const api = {
     if (filters.q) params.set("q", filters.q);
     if (filters.stage) params.set("stage", filters.stage);
     if (filters.category) params.set("category", filters.category);
+    if (filters.sort) params.set("sort", filters.sort);
+    if (filters.refresh) params.set("refresh", "1");
     const query = params.toString();
     return req(`/api/console/crm${query ? `?${query}` : ""}`);
   },

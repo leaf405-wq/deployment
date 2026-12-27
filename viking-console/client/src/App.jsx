@@ -4,7 +4,7 @@ import { api, loadConsole, pct } from "./api.js";
 const NAMES = {
   tower: "经营总览",
   VikingID: "VikingID 身份中心",
-  crm: "用户画像",
+  crm: "用户画像模型",
   agent: "坐席任务台",
   ml: "预测监控",
   ml2: "预测验证",
@@ -16,7 +16,7 @@ const NAMES = {
 };
 
 const NAV = [
-  ["工作台", [["VikingID", "VikingID 身份中心"], ["crm", "用户画像"], ["data", "数据需求清单"], ["agent", "坐席任务台"]]],
+  ["工作台", [["VikingID", "VikingID 身份中心"], ["crm", "用户画像模型"], ["data", "数据需求清单"], ["agent", "坐席任务台"]]],
   ["经营与治理", [["tower", "经营总览"], ["ml", "预测监控"], ["ml2", "预测验证"], ["ml3", "销量仿真"], ["sec", "安全管控"], ["ncr", "NCR 结果"], ["chat", "问数"]]],
 ];
 
@@ -110,6 +110,8 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
+  const [crmSort, setCrmSort] = useState("");
+  const [crmBusy, setCrmBusy] = useState(false);
   const [idFilter, setIdFilter] = useState("全部");
   const [demo, setDemo] = useState(null);
   const [demoBusy, setDemoBusy] = useState(false);
@@ -153,10 +155,33 @@ export default function App() {
   useEffect(() => {
     const handle = setTimeout(() => {
       if (!live) return;
-      api.crm({ q: search, stage: stageFilter, category: categoryFilter }).then(setCrm).catch(() => {});
+      setCrmBusy(true);
+      api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort }).then(setCrm).catch(() => {}).finally(() => setCrmBusy(false));
     }, 250);
     return () => clearTimeout(handle);
-  }, [search, stageFilter, categoryFilter, live]);
+  }, [search, stageFilter, categoryFilter, crmSort, live]);
+
+  async function refreshCrm() {
+    setCrmBusy(true);
+    try {
+      setCrm(await api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort, refresh: true }));
+    } finally {
+      setCrmBusy(false);
+    }
+  }
+
+  function downloadCrm() {
+    const lines = [["VikingID", "电话", "邮件", "地址", "分类", "阶段", "状态", "警示"].join(",")].concat(
+      (crm?.rows || []).map((r) => [r.viking_id, r.phone_mask, r.email_mask, r.address, r.category, r.stage_pred, r.status_text, r.alert_text].map((v) => `"${String(v || "").replaceAll('"', '""')}"`).join(",")),
+    );
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "profile-list.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
 
   function go(v) {
     setView(v);
@@ -316,8 +341,9 @@ export default function App() {
 
           {view === "crm" && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">用户画像 · 动态分群</div><div className="page-sub">按 S1–S7 阶段和 8 类动态分类筛选今天要联系的人</div></div></div>
-              <div className="card mb16"><div className="card-b">
+              <div className="page-head"><div><div className="page-title">用户画像模型 · 动态分群</div><div className="page-sub">8 个动态页 · 7 个 Journey · 事实标签 + S1–S7 维度标签 · 内容读取 s3://viking-dbx-s3/Demo/{crmBusy ? " · 正在读取" : ""}</div></div>
+                <div className="head-actions"><button className="btn" onClick={downloadCrm}>下载今日名单</button><button className="btn" onClick={refreshCrm}>重读 Demo</button><button className="btn primary" onClick={() => setCrmSort("alert")}>按警示排序</button></div></div>
+              <div className="card mb16"><div className="card-b" style={{ padding: "12px 16px" }}>
                 <div className="chips">
                   <span className={`chip${!stageFilter ? " on" : ""}`} onClick={() => setStageFilter("")}>全部阶段</span>
                   {[["S1", "获客"], ["S2", "互动"], ["S3", "资格"], ["S4", "报价"], ["S5", "预订"], ["S6", "履约"], ["S7", "挽回"]].map(([id, label]) => (
@@ -326,29 +352,39 @@ export default function App() {
                 </div>
                 <div className="chips" style={{ margin: 0 }}>
                   <span className={`chip${!categoryFilter ? " on" : ""}`} onClick={() => setCategoryFilter("")}>全部细分</span>
-                  {["1 复购家庭", "2 首航客人", "3 履约在途", "4 付款风险", "5 服务问题", "6 高意向", "7 沉默 ≥30 天", "8 取消挽回"].map((name) => (
-                    <span key={name} className={`chip${categoryFilter === name ? " on" : ""}`} onClick={() => setCategoryFilter(name)}>{name}</span>
+                  {[["1", "复购家庭"], ["2", "首航客人"], ["3", "履约在途"], ["4", "付款风险"], ["5", "服务问题"], ["6", "高意向"], ["7", "沉默 ≥30 天"], ["8", "取消挽回"]].map(([id, label]) => (
+                    <span key={id} className={`chip${categoryFilter === id ? " on" : ""}`} onClick={() => setCategoryFilter(id)}><span className="num">{id}</span>{label}</span>
                   ))}
                 </div>
               </div></div>
-              <div className="card mb16"><div className="card-h"><div className="card-t">标签体系与核心客群画像</div></div>
+              <div className="card mb16"><div className="card-h"><div className="card-t">标签体系与核心客群画像（数据锚定）<small>事实标签 + S1–S7 维度标签 + 历史行为；以数据统计结果为准，不预设主观分类</small></div><button className="btn" onClick={() => go("data")}>数据需求清单 →</button></div>
                 <div className="card-b grid g3">
-                  <div><div className="badge b-navy">事实与画像标签</div><div style={{ fontSize: 11.5, marginTop: 7 }}>城市、渠道、线索状态和历史出行，以当前库里的统计为准。</div></div>
-                  <div><div className="badge b-gold">S1–S7 维度标签</div><div style={{ fontSize: 11.5, marginTop: 7 }}>阶段来自 Demo 线索结果，分类按阶段、客群和风险动态划分。</div></div>
-                  <div><div className="badge b-green">输出边界</div><div style={{ fontSize: 11.5, marginTop: 7 }}>本页给出分层和跟进建议，不直接执行外呼或营销动作。</div></div>
+                  <div><div className="badge b-navy">事实与画像标签</div><div style={{ fontSize: 11.5, color: "var(--body)", marginTop: 7, lineHeight: 1.7 }}>城市来自 Dim_Lead_ML.city，市场和年龄段来自 dim_passenger_ML。客群结论以 Demo 统计为准。</div></div>
+                  <div><div className="badge b-gold">S1–S7 维度标签</div><div style={{ fontSize: 11.5, color: "var(--body)", marginTop: 7, lineHeight: 1.7 }}>阶段读取 Dim_Lead_ML.stage_pred，分类结合 segment_tag、ncr_risk_score、报价和投诉结果。</div></div>
+                  <div><div className="badge b-green">输出边界</div><div style={{ fontSize: 11.5, color: "var(--body)", marginTop: 7, lineHeight: 1.7 }}>本页输出分层和跟进建议，不直接执行外呼或营销动作。</div></div>
                 </div>
               </div>
               <div className="grid g23">
-                <div className="card"><div className="card-h"><div className="card-t">今天要联系的人</div></div>
+                <div className="card"><div className="card-h"><div className="card-t">今天要联系的人<small>电话 / 邮件 / 地址 / 分类 / 阶段 / 状态 / 警示</small></div><span className="tiny">{crm?.source || "Demo"}</span></div>
                   <table><thead><tr><th>VikingID</th><th>电话</th><th>邮件</th><th>地址</th><th>分类</th><th>阶段</th><th>状态</th><th>警示</th></tr></thead>
                     <tbody>{crmRows.map((r) => (
-                      <tr key={r.customer_id} onClick={() => openCustomer(r.customer_id)}><td className="mono"><b>{r.customer_id}</b></td><td className="mono">{r.phone_mask || "—"}</td><td>{r.email_mask || "—"}</td><td>{r.address || r.city || "—"}</td><td><span className="badge b-gold">{r.category || r.segment_tag}</span></td><td className="stage">{r.stage_pred}</td><td>{r.status_text}</td><td className="warncell">{r.alert_text}</td></tr>
+                      <tr key={r.customer_id} onClick={() => openCustomer(r.customer_id)}>
+                        <td className="mono"><b>{r.viking_id || r.customer_id}</b></td>
+                        <td className="mono">{r.phone_mask || "—"}</td>
+                        <td>{r.email_mask || "—"}</td>
+                        <td>{r.address || "—"}</td>
+                        <td><span className={`badge ${r.category_id >= 7 ? "b-red" : r.category_id === 6 ? "b-gold" : "b-blue"}`}>{r.category}</span></td>
+                        <td><span className="stage">{r.stage_pred}</span></td>
+                        <td>{r.status_text}</td>
+                        <td className="warncell">{r.alert_text}</td>
+                      </tr>
                     ))}</tbody></table>
                 </div>
-                <div className="card"><div className="card-h"><div className="card-t">一个人 · 一个 VikingID</div></div><div className="card-b">
+                <div className="card"><div className="card-h"><div className="card-t">一个人 · 一个 VikingID<small>8 页分类</small></div></div><div className="card-b">
                   {(crm?.categories || []).map((c) => (
-                    <div key={c.category} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: "1px solid #EEF2F6" }}><span>{c.category}</span><b>{num(c.count)}</b></div>
+                    <div className="kv" key={c.category_id || c.category}><span><span className="num" style={{ fontFamily: "Consolas", color: "#B8860B", marginRight: 6 }}>{c.category_id}</span>{c.category?.replace(/^\d+\s/, "")}</span><span>{num(c.count)} 人</span></div>
                   ))}
+                  <div className="note" style={{ marginTop: 14 }}>名单按 Demo 结果表字段匹配：VikingID 用 white_id，电话用 mobile_phone，阶段用 stage_pred，警示用报价跟进和付款状态。14 张 Demo 表里没有邮箱字段，所以邮件列为空。</div>
                 </div></div>
               </div>
             </section>
