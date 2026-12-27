@@ -1406,13 +1406,41 @@ app.get("/api/console/ncr", wrap((req, res) => {
   });
 }));
 
+function eventDateBound(value) {
+  const text = String(value || "");
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
+}
+
 app.get("/api/console/security", wrap((req, res) => {
   const paging = pageArgs(req, 5);
+  const from = eventDateBound(req.query.from);
+  const to = eventDateBound(req.query.to);
+  const dateSql = [];
+  const dateParams = [];
+  if (from) {
+    dateSql.push("substr(event_date, 1, 10) >= ?");
+    dateParams.push(from);
+  }
+  if (to) {
+    dateSql.push("substr(event_date, 1, 10) <= ?");
+    dateParams.push(to);
+  }
+  const where = dateSql.length
+    ? `WHERE event_date IS NOT NULL AND event_date NOT IN ('', 'null') AND ${dateSql.join(" AND ")}`
+    : "";
+  const bounds = get(`
+    SELECT MIN(substr(event_date, 1, 10)) AS date_min,
+           MAX(substr(event_date, 1, 10)) AS date_max
+    FROM dim_event_ML
+    WHERE event_date IS NOT NULL AND event_date NOT IN ('', 'null')
+  `);
   const total = get(`
     SELECT COUNT(*) AS n FROM (
-      SELECT 1 FROM dim_event_ML GROUP BY COALESCE(NULLIF(Name, ''), Id)
+      SELECT 1 FROM dim_event_ML
+      ${where}
+      GROUP BY COALESCE(NULLIF(Name, ''), Id)
     )
-  `).n;
+  `, dateParams).n;
   const events = all(`
     SELECT COALESCE(NULLIF(Name, ''), Id) AS title,
            MAX(CASE WHEN event_date IS NULL OR event_date IN ('', 'null') THEN NULL ELSE event_date END) AS event_date,
@@ -1424,10 +1452,11 @@ app.get("/api/console/security", wrap((req, res) => {
            AVG(CAST(event_impact_occupancy_pt AS REAL)) AS event_impact_occupancy_pt,
            AVG(CAST(event_decay_factor AS REAL)) AS event_decay_factor
     FROM dim_event_ML
+    ${where}
     GROUP BY COALESCE(NULLIF(Name, ''), Id)
     ORDER BY event_date IS NULL, event_date DESC, title ASC
     LIMIT ? OFFSET ?
-  `, [paging.size, paging.offset]);
+  `, [...dateParams, paging.size, paging.offset]);
   const cabin = get(`
     SELECT AVG(CAST(vessel_inv_occupancy_pct AS REAL)) AS occupancy,
            SUM(CAST(vessel_inv_sold_cabin AS REAL)) AS sold,
@@ -1444,6 +1473,10 @@ app.get("/api/console/security", wrap((req, res) => {
     cabin_occupancy: Number(cabin?.occupancy) || 0,
     sold_cabins: Number(cabin?.sold) || 0,
     available_cabins: Number(cabin?.available) || 0,
+    date_min: bounds?.date_min || "",
+    date_max: bounds?.date_max || "",
+    from,
+    to,
   });
 }));
 

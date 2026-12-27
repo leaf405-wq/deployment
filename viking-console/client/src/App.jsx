@@ -224,20 +224,25 @@ const WEBIQ_FEATURES = [
 ];
 
 const WEBIQ_EVENTS = [
-  { k: "route_diversion", sev: "高", cls: "b-red", src: "WebIQ · 河道管理局公告", t: "帕绍泊位因应急河道施工关闭；01/12 多瑙河改挂替代港口", sail: "01/12 多瑙河", act: "重算 30 天 / 7 天预测；向运营发布调整后泊位窗口；暂缓 90 天舱位分配。" },
-  { k: "water_level", sev: "高", cls: "b-red", src: "WebIQ · 水文数据", t: "科隆段莱茵河水位上涨 +1.6 米；桥梁净空限制上层甲板通行", sail: "04/10 莱茵河", act: "运行净空约束情景；复核上层甲板舱位库存；不自动调价。" },
-  { k: "political", sev: "高", cls: "b-red", src: "WebIQ · 旅行警示", t: "主要客源国申根签证审理延迟；登船 no-show 风险上升", sail: "S5–S6 共 3 个航次", act: "在 NCR 名单中标记护照 / no-show 风险；触发主动证件核查。" },
-  { k: "resupply", sev: "中", cls: "b-gold", src: "WebIQ · 港口运营", t: "供应商召回后临时在林茨补给停靠；增加泊位费并压缩行程", sail: "01/12 多瑙河", act: "将补给成本计入净贡献复核；更新岸上游览库存。" },
-  { k: "weather", sev: "高", cls: "b-red", src: "WebIQ · 海事气象", t: "北海风暴窗口预报；12/25 北欧峡湾挂靠有取消风险", sail: "12/25 北欧", act: "重算挂靠风险；准备客人沟通模板与补偿准备金。" },
-  { k: "congestion", sev: "中", cls: "b-gold", src: "WebIQ · 港口状态", t: "阿姆斯特丹泊位拥堵使周转 +6 小时；后续到港缓冲收窄", sail: "05/20 波罗的海", act: "复核接驳时间与岸上预订；暂不变更已公布行程。" },
-  { k: "fuel", sev: "中", cls: "b-gold", src: "WebIQ · 大宗商品行情", t: "船用燃油环比 +9%；长航段附加费承压", sail: "03/01 北欧", act: "将成本增量输入净贡献敏感性；交财务复核。" },
-  { k: "health_advisory", sev: "中", cls: "b-gold", src: "WebIQ · 公共卫生", t: "挂靠港公共卫生提示；两项岸上游览暂时停售", sail: "02/02 地中海", act: "暂停受影响游览推荐；在 30 天 / 7 天监测退订。" },
-  { k: "demand_surge", sev: "正向", cls: "b-green", src: "WebIQ · 目的地委员会", t: "目的地旅游推广使邮轮咨询量 +22%", sail: "05/20 波罗的海", act: "提高早鸟舱位建议；任何调价动作前先监测转化。" },
-  { k: "fx_shift", sev: "正向", cls: "b-green", src: "WebIQ · 外汇监测", t: "欧元相对主要客源货币走弱；船上消费预期改善", sail: "全部示例航次", act: "调整收入预测中的附加消费假设；最低限价保持不变。" },
-  { k: "promo_response", sev: "正向", cls: "b-green", src: "WebIQ · 活动监测", t: "WebIQ 触发早鸟套餐抵消改道行程的取消", sail: "01/12 多瑙河", act: "记录增量响应供归因复核；无对照组不得宣称增量效果。" },
+  { k: "route_diversion", sev: "高", cls: "b-red", src: "WebIQ · 河道管理局公告", t: "帕绍泊位因应急河道施工关闭；01/12 多瑙河改挂替代港口", sail: "01/12 多瑙河", date: "2027-01-12", act: "重算 30 天 / 7 天预测；向运营发布调整后泊位窗口；暂缓 90 天舱位分配。" },
+  { k: "water_level", sev: "高", cls: "b-red", src: "WebIQ · 水文数据", t: "科隆段莱茵河水位上涨 +1.6 米；桥梁净空限制上层甲板通行", sail: "04/10 莱茵河", date: "2027-04-10", act: "运行净空约束情景；复核上层甲板舱位库存；不自动调价。" },
+  { k: "political", sev: "高", cls: "b-red", src: "WebIQ · 旅行警示", t: "主要客源国申根签证审理延迟；登船 no-show 风险上升", sail: "S5–S6 共 3 个航次", date: "2027-01-18", act: "在 NCR 名单中标记护照 / no-show 风险；触发主动证件核查。" },
+  { k: "resupply", sev: "中", cls: "b-gold", src: "WebIQ · 港口运营", t: "供应商召回后临时在林茨补给停靠；增加泊位费并压缩行程", sail: "01/12 多瑙河", date: "2027-01-12", act: "将补给成本计入净贡献复核；更新岸上游览库存。" },
+  { k: "weather", sev: "高", cls: "b-red", src: "WebIQ · 海事气象", t: "北海风暴窗口预报；12/25 北欧峡湾挂靠有取消风险", sail: "12/25 北欧", date: "2026-12-25", act: "重算挂靠风险；准备客人沟通模板与补偿准备金。" },
+  { k: "congestion", sev: "中", cls: "b-gold", src: "WebIQ · 港口状态", t: "阿姆斯特丹泊位拥堵使周转 +6 小时；后续到港缓冲收窄", sail: "05/20 波罗的海", date: "2027-05-20", act: "复核接驳时间与岸上预订；暂不变更已公布行程。" },
+  { k: "fuel", sev: "中", cls: "b-gold", src: "WebIQ · 大宗商品行情", t: "船用燃油环比 +9%；长航段附加费承压", sail: "03/01 北欧", date: "2027-03-01", act: "将成本增量输入净贡献敏感性；交财务复核。" },
+  { k: "health_advisory", sev: "中", cls: "b-gold", src: "WebIQ · 公共卫生", t: "挂靠港公共卫生提示；两项岸上游览暂时停售", sail: "02/02 地中海", date: "2027-02-02", act: "暂停受影响游览推荐；在 30 天 / 7 天监测退订。" },
+  { k: "demand_surge", sev: "正向", cls: "b-green", src: "WebIQ · 目的地委员会", t: "目的地旅游推广使邮轮咨询量 +22%", sail: "05/20 波罗的海", date: "2027-05-20", act: "提高早鸟舱位建议；任何调价动作前先监测转化。" },
+  { k: "fx_shift", sev: "正向", cls: "b-green", src: "WebIQ · 外汇监测", t: "欧元相对主要客源货币走弱；船上消费预期改善", sail: "全部示例航次", date: "2026-12-28", act: "调整收入预测中的附加消费假设；最低限价保持不变。" },
+  { k: "promo_response", sev: "正向", cls: "b-green", src: "WebIQ · 活动监测", t: "WebIQ 触发早鸟套餐抵消改道行程的取消", sail: "01/12 多瑙河", date: "2027-01-12", act: "记录增量响应供归因复核；无对照组不得宣称增量效果。" },
 ];
 
-const WEBIQ_BATCHES = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 0]];
+function inDateRange(date, from, to) {
+  if (!date) return !from && !to;
+  if (from && date < from) return false;
+  if (to && date > to) return false;
+  return true;
+}
 
 function signedEuro(value) {
   return `${value < 0 ? "−" : "+"}€${Math.abs(value).toFixed(1)}k`;
@@ -247,21 +252,29 @@ function signedPt(value) {
   return `${value < 0 ? "−" : "+"}${Math.abs(value).toFixed(1)}pt`;
 }
 
-function WebiqStatic() {
-  const [batch, setBatch] = useState(0);
+function WebiqStatic({ from = "", to = "" }) {
+  const [page, setPage] = useState(0);
   const [picked, setPicked] = useState(null);
-  const indexes = WEBIQ_BATCHES[batch];
+  const matched = WEBIQ_EVENTS.filter((event) => inDateRange(event.date, from, to));
+  const pages = Math.max(1, Math.ceil(matched.length / 5));
+  const safePage = Math.min(page, pages - 1);
+  const visible = matched.slice(safePage * 5, safePage * 5 + 5);
+  const features = visible.map((event) => WEBIQ_FEATURES.find((item) => item.k === event.k)).filter(Boolean);
   const feature = WEBIQ_FEATURES.find((item) => item.k === picked);
   const news = WEBIQ_EVENTS.find((item) => item.k === picked);
-  const sumB = indexes.reduce((sum, i) => sum + (WEBIQ_FEATURES.find((item) => item.k === WEBIQ_EVENTS[i].k)?.b || 0), 0);
-  const sumC = indexes.reduce((sum, i) => sum + (WEBIQ_FEATURES.find((item) => item.k === WEBIQ_EVENTS[i].k)?.c || 0), 0);
+  const sumB = features.reduce((sum, item) => sum + (item.b || 0), 0);
+  const sumC = features.reduce((sum, item) => sum + (item.c || 0), 0);
+  useEffect(() => {
+    setPage(0);
+    setPicked(null);
+  }, [from, to]);
   return (
     <div className="card mb16">
       <div className="card-h">
         <div className="card-t">外部因素回归 · 对 NCR 与船仓使用率的有符号影响<small>WebIQ 待实现 · 静态示例 · 根据历史事件回归做因果分析</small></div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <span className="tiny">静态示例 · 非实时 API · 第 {batch + 1} / 3 批</span>
-          <button className="btn gold" onClick={() => { setBatch((batch + 1) % WEBIQ_BATCHES.length); setPicked(null); }}>WebIQ 获取邮轮外部新闻</button>
+          <span className="tiny">静态示例 · 非实时 API · 第 {safePage + 1} / {pages} 页 · {matched.length} 条</span>
+          <button className="btn gold" onClick={() => { setPage((safePage + 1) % pages); setPicked(null); }}>WebIQ 获取邮轮外部新闻</button>
         </div>
       </div>
       <div className="card-b">
@@ -272,7 +285,8 @@ function WebiqStatic() {
               <span className="sec-coef-h" style={{ marginBottom: 0 }}>标准化系数 β · NCR（€k）/ 船仓使用率（pt）</span>
               <span className="tiny">n = 10,000 示例航次 · adj. R² 0.68 · VIF &lt; 3</span>
             </div>
-            {WEBIQ_FEATURES.map((item) => {
+            {features.length === 0 && <div className="note">所选日期内没有外部事件。</div>}
+            {features.map((item) => {
               const width = Math.min(50, (Math.abs(item.b) / 20) * 50);
               return (
                 <div className={`ext-row webiq${picked === item.k ? " sel" : ""}`} key={item.k} onClick={() => setPicked(item.k)}>
@@ -287,15 +301,14 @@ function WebiqStatic() {
           <div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
               <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--navy)" }}>WebIQ 外部新闻流</span>
-              <span className="tiny">静态 · 第 {batch + 1} 批 · T+1 06:30</span>
+              <span className="tiny">静态 · 第 {safePage + 1} 页 · T+1 06:30</span>
             </div>
-            {indexes.map((i) => {
-              const event = WEBIQ_EVENTS[i];
+            {visible.map((event) => {
               const item = WEBIQ_FEATURES.find((row) => row.k === event.k);
               return (
-                <div className={`wq-item${picked === event.k ? " sel" : ""}`} key={`${batch}-${event.k}-${i}`} onClick={() => setPicked(event.k)}>
+                <div className={`wq-item${picked === event.k ? " sel" : ""}`} key={`${safePage}-${event.k}`} onClick={() => setPicked(event.k)}>
                   <div className="wq-top"><span className={`badge ${event.cls}`}>{event.sev}</span><span className="wq-title">{event.t}</span></div>
-                  <div className="wq-meta">{event.src} · {event.sail}</div>
+                  <div className="wq-meta">{event.date} · {event.src} · {event.sail}</div>
                   <div className={`wq-beta ${item.b < 0 ? "ext-neg" : "ext-pos"}`}>β = {signedEuro(item.b)} NCR / {signedPt(item.c)} 使用率 · {item.p}</div>
                   <div style={{ marginTop: 4, fontSize: 9.5 }}><span className="conf-pill">{item.cat}</span><span className="conf-pill">置信度 {item.conf.toFixed(2)}</span><span className="decay-pill">半衰期 {item.decay} 天</span></div>
                 </div>
@@ -304,7 +317,7 @@ function WebiqStatic() {
             <div className="note" style={{ marginTop: 8 }}>
               {feature
                 ? <><b>映射特征：{feature.n}</b> · β = <span className={feature.b < 0 ? "ext-neg" : "ext-pos"}>{signedEuro(feature.b)} NCR / {signedPt(feature.c)} 使用率</span> ({feature.p}).{news ? <><br /><b>新闻信号：</b>{news.t} ({news.sail}).<br /><b>建议动作：</b>{news.act}</> : null}<br /><b>事件权重：</b>类别 {feature.cat} · 置信度 {feature.conf.toFixed(2)} · 时间衰减半衰期 {feature.decay} 天。<br /><b>边界：</b>WebIQ 待实现。历史事件回归只用于因果分析示例，不自动调价。</>
-                : <>已加载静态批次 {batch + 1} · 综合 β = {signedEuro(sumB)} NCR / {signedPt(sumC)} 使用率。点击任意新闻或系数行查看单特征拆解与建议动作。综合影响仅为示意，无实时 API，仅用于监控。</>}
+                : <>已加载静态第 {safePage + 1} 页 · 综合 β = {signedEuro(sumB)} NCR / {signedPt(sumC)} 使用率。点击任意新闻或系数行查看单特征拆解与建议动作。综合影响仅为示意，无实时 API，仅用于监控。</>}
             </div>
           </div>
         </div>
@@ -354,6 +367,8 @@ export default function App() {
   const [crmPage, setCrmPage] = useState(1);
   const [modelPage, setModelPage] = useState(1);
   const [eventPage, setEventPage] = useState(1);
+  const [secFrom, setSecFrom] = useState("");
+  const [secTo, setSecTo] = useState("");
   const [agentPage, setAgentPage] = useState(1);
   const [vikingPage, setVikingPage] = useState(1);
   const [dataPage, setDataPage] = useState(1);
@@ -444,13 +459,13 @@ export default function App() {
     if (!live) return;
     let cancelled = false;
     setPickedEvent(null);
-    track(api.security({ page: eventPage, size: 5 }).then((data) => {
+    track(api.security({ page: eventPage, size: 5, from: secFrom, to: secTo }).then((data) => {
       if (!cancelled) setSec(data);
     }).catch(() => {}));
     return () => {
       cancelled = true;
     };
-  }, [eventPage, live]);
+  }, [eventPage, secFrom, secTo, live]);
 
   useEffect(() => {
     function onKey(e) {
@@ -1099,16 +1114,23 @@ export default function App() {
 
           {view === "sec" && sec && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">安全管控塔 · 外部事件因子与权限审计</div><div className="page-sub">活动事件的置信度与时间衰减 · 纳入销量预测复核 · 部门视图隔离与访问留痕</div></div></div>
+              <div className="page-head"><div><div className="page-title">安全管控塔 · 外部事件因子与权限审计</div><div className="page-sub">活动事件的置信度与时间衰减 · 纳入销量预测复核 · 部门视图隔离与访问留痕</div></div>
+                <div className="sec-dates">
+                  <label>开始<input type="date" value={secFrom} min={sec.date_min || undefined} max={secTo || sec.date_max || undefined} onChange={(e) => { setSecFrom(e.target.value); setEventPage(1); }} /></label>
+                  <label>结束<input type="date" value={secTo} min={secFrom || sec.date_min || undefined} max={sec.date_max || undefined} onChange={(e) => { setSecTo(e.target.value); setEventPage(1); }} /></label>
+                  <button className="btn" type="button" onClick={() => { setSecFrom(""); setSecTo(""); setEventPage(1); }}>全部日期</button>
+                </div>
+              </div>
               <PageMeta shown={sec.event_page?.shown ?? sec.events.length} page={sec.event_page?.page ?? 1} pages={sec.event_page?.pages ?? 1} total={sec.event_page?.total ?? sec.events.length} unit="条事件" />
               <div className="card mb16">
-                <div className="card-h"><div className="card-t">外部因素回归 · 对 NCR 与船仓使用率的有符号影响<small>dim_event_ML 有符号 β · 行程 ML 船舱使用率</small></div><span className="tiny">总共 {num(sec.event_page?.total ?? sec.events.length)} 条</span></div>
+                <div className="card-h"><div className="card-t">内部事件回归 · 对 NCR 与船仓使用率的有符号影响<small>dim_event_ML 有符号 β · 行程 ML 船舱使用率</small></div><span className="tiny">总共 {num(sec.event_page?.total ?? sec.events.length)} 条</span></div>
                 <div className="card-b">
-                  <div className="chart-stat" style={{ marginBottom: 10 }}>船舱使用率 <b>{pct(sec.cabin_occupancy)}</b> · 已订 <b>{num(sec.sold_cabins)}</b> 舱 · 待售 <b>{num(sec.available_cabins)}</b> 舱 · 来自行程 ML 表</div>
+                  <div className="chart-stat" style={{ marginBottom: 10 }}>船舱使用率 <b>{pct(sec.cabin_occupancy)}</b> · 已订 <b>{num(sec.sold_cabins)}</b> 舱 · 待售 <b>{num(sec.available_cabins)}</b> 舱 · 来自行程 ML 表{secFrom || secTo ? ` · ${secFrom || sec.date_min || "最早"} 至 ${secTo || sec.date_max || "最新"}` : ""}</div>
                   <div className="grid g23 sec-split">
                     <div className="sec-coef">
                       <div className="sec-coef-h">标准化系数 β · NCR / 船仓使用率</div>
                       <div className="ext-list">
+                      {sec.events.length === 0 && <div className="note">所选日期内没有内部事件。</div>}
                       {sec.events.map((e, i) => {
                         const beta = Number(e.event_beta_signed ?? e.beta) || 0;
                         const ncr = Number(e.event_impact_ncr_ek) || 0;
@@ -1140,20 +1162,18 @@ export default function App() {
                 </div>
                 <Pager shown={sec.event_page?.shown ?? sec.events.length} page={sec.event_page?.page ?? 1} pages={sec.event_page?.pages ?? 1} total={sec.event_page?.total ?? sec.events.length} unit="条事件" onPage={setEventPage} />
               </div>
-              <div className="grid g2 mb16">
-                <div className="card"><div className="card-h"><div className="card-t">部门视图隔离</div><span className="tiny">显示 5 行 · 第 1 / 1 页 · 共 5 行</span></div><table><thead><tr><th>角色</th><th>可见页面</th><th>敏感字段</th><th>写回权限</th></tr></thead><tbody>
-                  <tr><td>数据组</td><td>VikingID 身份中心</td><td><span className="badge b-red">原值可见</span></td><td>合并 / 挂起</td></tr>
-                  <tr><td>营销部</td><td>用户画像模型</td><td><span className="badge b-green">已掩码</span></td><td>警示备注</td></tr>
-                  <tr><td>坐席</td><td>坐席任务台</td><td><span className="badge b-green">已掩码</span></td><td>通话标记</td></tr>
-                  <tr><td>财务部</td><td>NCR 结果</td><td><span className="badge b-green">仅汇总</span></td><td>口径签字</td></tr>
-                  <tr><td>管理层</td><td>经营总览</td><td><span className="badge b-green">汇总</span></td><td>无明细写回</td></tr>
-                </tbody></table></div>
-                <div className="card"><div className="card-h"><div className="card-t">访问留痕</div><span className="tiny">显示 {sec.audit.length} 条 · 第 1 / 1 页 · 共 {sec.audit.length} 条</span></div><div className="card-b">
-                  {sec.audit.map((a) => <div className="tl" key={a.ts + a.action}><b>{a.ts}</b>{a.actor} · {a.action}</div>)}
-                  <div className="note" style={{ marginTop: 12 }}>电话等身份字段已掩码。源表只读。</div>
-                </div></div>
-              </div>
-              <WebiqStatic />
+              <div className="card mb16"><div className="card-h"><div className="card-t">访问留痕</div><span className="tiny">显示 {sec.audit.length} 条 · 第 1 / 1 页 · 共 {sec.audit.length} 条</span></div><div className="card-b">
+                {sec.audit.map((a) => <div className="tl" key={a.ts + a.action}><b>{a.ts}</b>{a.actor} · {a.action}</div>)}
+                <div className="note" style={{ marginTop: 12 }}>电话等身份字段已掩码。源表只读。</div>
+              </div></div>
+              <WebiqStatic from={secFrom} to={secTo} />
+              <div className="card"><div className="card-h"><div className="card-t">部门视图隔离</div><span className="tiny">显示 5 行 · 第 1 / 1 页 · 共 5 行</span></div><table><thead><tr><th>角色</th><th>可见页面</th><th>敏感字段</th><th>写回权限</th></tr></thead><tbody>
+                <tr><td>数据组</td><td>VikingID 身份中心</td><td><span className="badge b-red">原值可见</span></td><td>合并 / 挂起</td></tr>
+                <tr><td>营销部</td><td>用户画像模型</td><td><span className="badge b-green">已掩码</span></td><td>警示备注</td></tr>
+                <tr><td>坐席</td><td>坐席任务台</td><td><span className="badge b-green">已掩码</span></td><td>通话标记</td></tr>
+                <tr><td>财务部</td><td>NCR 结果</td><td><span className="badge b-green">仅汇总</span></td><td>口径签字</td></tr>
+                <tr><td>管理层</td><td>经营总览</td><td><span className="badge b-green">汇总</span></td><td>无明细写回</td></tr>
+              </tbody></table></div>
             </section>
           )}
 

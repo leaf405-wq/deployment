@@ -133,6 +133,8 @@ export const api = {
     const params = new URLSearchParams();
     if (filters.page) params.set("page", filters.page);
     if (filters.size) params.set("size", filters.size);
+    if (filters.from) params.set("from", filters.from);
+    if (filters.to) params.set("to", filters.to);
     const query = params.toString();
     return req(`/api/console/security${query ? `?${query}` : ""}`);
   },
