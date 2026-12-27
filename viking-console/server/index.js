@@ -358,6 +358,193 @@ function explainFor(name) {
   };
 }
 
+let voyageMetricCache = null;
+
+function voyageMetricRows() {
+  if (voyageMetricCache) return voyageMetricCache;
+  const actuals = new Map(all(`
+    SELECT m.voyage_id AS voyage_id,
+           AVG(CAST(i.KaptioTravel__Amount_Per_Person__c AS REAL)) AS actual_ncr
+    FROM kaptiotravel__itinerary__c_ML m
+    JOIN kaptiotravel__itinerary__c i ON i.Id = m.Id
+    WHERE COALESCE(m.voyage_id, '') <> ''
+    GROUP BY m.voyage_id
+  `).map((row) => [row.voyage_id, Number(row.actual_ncr) || 0]));
+  ensureFeedbackTables();
+  const corrections = new Map();
+  for (const row of all("SELECT target_id, after_json, created_at FROM score_corrections WHERE target_type = 'voyage' ORDER BY created_at ASC")) {
+    corrections.set(row.target_id, row.after_json);
+  }
+  const rows = all(`
+    SELECT voyage_id, sailing_date, route_name, vessel_inv_occupancy_pct,
+           forecast_ncr_by_pax_7d, forecast_ncr_by_pax_30d,
+           forecast_ncr_by_pax_60d, forecast_ncr_by_pax_90d
+    FROM voyage_board
+    WHERE COALESCE(voyage_id, '') <> ''
+    ORDER BY sailing_date ASC, voyage_id ASC
+  `).map((row) => {
+    const after = corrections.has(row.voyage_id) ? JSON.parse(corrections.get(row.voyage_id) || "{}") : {};
+    return {
+      voyage_id: row.voyage_id,
+      sailing_date: row.sailing_date,
+      route_name: row.route_name,
+      actual_ncr: actuals.get(row.voyage_id) || 0,
+      occupancy: Number(after.vessel_inv_occupancy_pct ?? row.vessel_inv_occupancy_pct ?? 0),
+      ncr7: Number(after.forecast_ncr_by_pax_7d ?? row.forecast_ncr_by_pax_7d ?? 0),
+      ncr30: Number(after.forecast_ncr_by_pax_30d ?? row.forecast_ncr_by_pax_30d ?? 0),
+      ncr60: Number(after.forecast_ncr_by_pax_60d ?? row.forecast_ncr_by_pax_60d ?? 0),
+      ncr90: Number(after.forecast_ncr_by_pax_90d ?? row.forecast_ncr_by_pax_90d ?? 0),
+    };
+  });
+  const routeHist = new Map();
+  let prevOcc = null;
+  let prevActual = null;
+  for (const row of rows) {
+    const route = row.route_name || "";
+    const hist = routeHist.get(route);
+    row.cabin_forecast = hist && hist.n ? hist.sum / hist.n : (prevOcc == null ? row.occupancy : prevOcc);
+    row.cabin_naive = prevOcc == null ? row.cabin_forecast : prevOcc;
+    row.revenue_naive = prevActual == null ? row.actual_ncr : prevActual;
+    row.has_prior = prevOcc != null;
+    if (!hist) routeHist.set(route, { sum: row.occupancy, n: 1 });
+    else {
+      hist.sum += row.occupancy;
+      hist.n += 1;
+    }
+    prevOcc = row.occupancy;
+    prevActual = row.actual_ncr;
+  }
+  voyageMetricCache = rows;
+  return rows;
+}
+
+function clearVoyageMetricCache() {
+  voyageMetricCache = null;
+}
+
+function mean(values) {
+  return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
+}
+
+function maseText(value) {
+  return Number.isFinite(value) ? value.toFixed(2) : "—";
+}
+
+function forecastExplain(kind, voyageId) {
+  const rows = voyageMetricRows();
+  if (!rows.length) return null;
+  const selected = voyageId ? rows.find((row) => row.voyage_id === voyageId) : null;
+  if (voyageId && !selected) return null;
+  const scored = rows.filter((row) => row.has_prior);
+  const revenueScale = mean(scored.map((row) => Math.abs(row.actual_ncr - row.revenue_naive)));
+  const cabinScale = mean(scored.map((row) => Math.abs(row.occupancy - row.cabin_naive)));
+  const scopeRows = selected ? [selected] : rows;
+  const scopeLabel = selected ? `${selected.voyage_id} · ${selected.route_name || "—"}` : `全部 ${rows.length} 个航次平均`;
+  const windows = [
+    ["90天", "ncr90"],
+    ["60天", "ncr60"],
+    ["30天", "ncr30"],
+    ["7天", "ncr7"],
+  ];
+  if (kind === "cabin") {
+    const sample = selected ? (selected.has_prior ? [selected] : []) : scored;
+    const mae = mean(sample.map((row) => Math.abs(row.occupancy - row.cabin_forecast)));
+    const naiveMae = mean(sample.map((row) => Math.abs(row.occupancy - row.cabin_naive)));
+    const mase = cabinScale ? mae / cabinScale : NaN;
+    const actual = selected ? selected.occupancy : mean(rows.map((row) => row.occupancy));
+    const forecast = selected ? selected.cabin_forecast : mean(rows.map((row) => row.cabin_forecast));
+    return {
+      kind: "cabin",
+      voyage_id: selected?.voyage_id || "",
+      scope: scopeLabel,
+      title: "船仓使用率 · MASE 解释",
+      sub: `${scopeLabel} · MASE ${maseText(mase)}`,
+      chart_title: `船仓误差 · ${scopeLabel}`,
+      chart_sub: "MASE = 预测平均绝对误差 / 朴素预测平均绝对误差。朴素预测沿用上一航次使用率。",
+      foot: `MASE ${maseText(mase)}。小于 1 表示好于沿用上一航次，大于 1 表示不如朴素预测。`,
+      chart: {
+        labels: selected ? ["该航次实际", "航线历史预测", "全部平均"] : ["全部平均实际", "航线历史预测"],
+        values: selected ? [selected.occupancy, selected.cabin_forecast, mean(rows.map((row) => row.occupancy))] : [actual, forecast],
+        unit: "%",
+      },
+      bars: [
+        { label: "实际使用率", value: actual, text: `${Math.round(actual * 100)}%` },
+        { label: "航线历史预测", value: forecast, text: `${Math.round(forecast * 100)}%` },
+        { label: "平均绝对误差", value: mae, text: `${(mae * 100).toFixed(1)} pt` },
+        { label: "朴素基准误差", value: cabinScale, text: `${(cabinScale * 100).toFixed(1)} pt` },
+        { label: "MASE", value: Number.isFinite(mase) ? mase : 0, text: maseText(mase) },
+      ],
+      points: [
+        selected
+          ? `航次 ${selected.voyage_id} 实际使用率 ${Math.round(selected.occupancy * 100)}%，航线历史预测 ${Math.round(selected.cabin_forecast * 100)}%，绝对误差 ${(Math.abs(selected.occupancy - selected.cabin_forecast) * 100).toFixed(1)} pt。`
+          : `全部 ${rows.length} 个航次平均使用率 ${Math.round(actual * 100)}%，航线历史预测平均 ${Math.round(forecast * 100)}%。`,
+        `MASE ${maseText(mase)} = 平均绝对误差 ${(mae * 100).toFixed(1)} pt ÷ 全部航次朴素基准 ${(cabinScale * 100).toFixed(1)} pt。朴素预测沿用上一航次使用率。${selected ? `该航次若沿用上一航次，误差 ${(naiveMae * 100).toFixed(1)} pt。` : `本口径朴素误差 ${(naiveMae * 100).toFixed(1)} pt。`}`,
+        "MASE 用上一航次的实际变化做尺子，避免使用率高低不同的航次直接比百分误差。结果只供库存复核，不自动调价。",
+      ],
+      mase,
+      mae,
+      scale: cabinScale,
+    };
+  }
+  const actual = mean(scopeRows.map((row) => row.actual_ncr));
+  const windowStats = windows.map(([label, key]) => {
+    const forecast = mean(scopeRows.map((row) => row[key]));
+    const mae = mean(scopeRows.map((row) => Math.abs(row[key] - row.actual_ncr)));
+    const mase = revenueScale ? mae / revenueScale : NaN;
+    return { label, forecast, mae, mase };
+  });
+  const settle = windowStats[windowStats.length - 1];
+  return {
+    kind: "revenue",
+    voyage_id: selected?.voyage_id || "",
+    scope: scopeLabel,
+    title: "收入预测 · MASE 解释",
+    sub: `${scopeLabel} · 7 天 MASE ${maseText(settle.mase)}`,
+    chart_title: `收入误差 · ${scopeLabel}`,
+    chart_sub: "对照值是已订每客金额。MASE = 该窗口平均绝对误差 / 上一航次实际变化。",
+    foot: `7 天 MASE ${maseText(settle.mase)}，90 天 MASE ${maseText(windowStats[0].mase)}。小于 1 表示好于沿用上一航次已订金额。`,
+    chart: {
+      labels: ["90天", "60天", "30天", "7天", "已订"],
+      values: [...windowStats.map((item) => item.forecast), actual],
+      unit: "",
+    },
+    bars: windowStats.map((item) => ({
+      label: `${item.label} MASE`,
+      value: Number.isFinite(item.mase) ? item.mase : 0,
+      text: `${maseText(item.mase)} · 误差 ${Math.round(item.mae).toLocaleString("zh-CN")}`,
+    })),
+    points: [
+      selected
+        ? `航次 ${selected.voyage_id} 已订每客金额 ${Math.round(selected.actual_ncr).toLocaleString("zh-CN")}。90 / 60 / 30 / 7 天预测为 ${Math.round(selected.ncr90).toLocaleString("zh-CN")} / ${Math.round(selected.ncr60).toLocaleString("zh-CN")} / ${Math.round(selected.ncr30).toLocaleString("zh-CN")} / ${Math.round(selected.ncr7).toLocaleString("zh-CN")}。`
+        : `全部 ${rows.length} 个航次平均已订每客金额 ${Math.round(actual).toLocaleString("zh-CN")}。90 / 60 / 30 / 7 天平均预测为 ${windowStats.map((item) => Math.round(item.forecast).toLocaleString("zh-CN")).join(" / ")}。`,
+        `各窗口 MASE：${windowStats.map((item) => `${item.label} ${maseText(item.mase)}`).join("，")}。对照值是已订每客金额，窗口值是结果表里的每客收入预测。分母是按开航顺序，上一航次已订每客金额的平均绝对变化 ${Math.round(revenueScale).toLocaleString("zh-CN")}。`,
+      "MASE 小于 1 表示该窗口预测好于直接沿用上一航次金额，大于 1 表示误差大于这个朴素基准。结果只供收益复核，不自动改价。",
+    ],
+    windows: windowStats,
+    scale: revenueScale,
+  };
+}
+
+function forecastChart(voyageId) {
+  const revenue = forecastExplain("revenue", voyageId);
+  const cabin = forecastExplain("cabin", voyageId);
+  if (!revenue || !cabin) return null;
+  const rows = voyageMetricRows();
+  return {
+    voyage_id: voyageId || "",
+    scope: revenue.scope,
+    revenue: revenue.chart,
+    cabin: cabin.chart,
+    revenue_mase: revenue.windows?.[3]?.mase,
+    cabin_mase: cabin.mase,
+    options: rows.map((row) => ({
+      voyage_id: row.voyage_id,
+      sailing_date: row.sailing_date,
+      route_name: row.route_name,
+    })),
+  };
+}
+
 function voyageReview(voyageId) {
   const voyage = get("SELECT * FROM voyage_board WHERE voyage_id = ? LIMIT 1", [voyageId]);
   if (!voyage) return null;
@@ -584,6 +771,27 @@ app.get("/api/console/ml/explain/:name", wrap((req, res) => {
   const detail = explainFor(decodeURIComponent(req.params.name));
   if (!detail) {
     res.status(404).json({ error: "model not found" });
+    return;
+  }
+  res.json(detail);
+}));
+
+app.get("/api/console/ml/forecast", wrap((req, res) => {
+  const voyageId = String(req.query.voyage_id || "").slice(0, 80);
+  const chart = forecastChart(voyageId);
+  if (!chart) {
+    res.status(404).json({ error: "voyage not found" });
+    return;
+  }
+  res.json(chart);
+}));
+
+app.get("/api/console/ml/forecast-explain", wrap((req, res) => {
+  const kind = String(req.query.kind || "revenue") === "cabin" ? "cabin" : "revenue";
+  const voyageId = String(req.query.voyage_id || "").slice(0, 80);
+  const detail = forecastExplain(kind, voyageId);
+  if (!detail) {
+    res.status(404).json({ error: "voyage not found" });
     return;
   }
   res.json(detail);
@@ -849,6 +1057,7 @@ app.post("/api/console/rewrite", wrap((req, res) => {
     "INSERT INTO score_corrections (target_type, target_id, verdict, before_json, after_json, created_at) VALUES (?,?,?,?,?,?)",
     [targetType, targetId, verdict, JSON.stringify(before), JSON.stringify(after), created],
   );
+  if (targetType === "voyage") clearVoyageMetricCache();
   const detail = targetType === "voyage" ? voyageReview(targetId) : null;
   res.json({ ok: true, target_type: targetType, target_id: targetId, verdict, before, after, detail });
 }));

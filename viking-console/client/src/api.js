@@ -100,6 +100,8 @@ export const api = {
   ask: (q) => req(`/api/console/genie/ask?q=${encodeURIComponent(q)}`),
   feedback: (body) => req("/api/console/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   explain: (name) => req(`/api/console/ml/explain/${encodeURIComponent(name)}`),
+  forecastChart: (voyageId = "") => req(`/api/console/ml/forecast${voyageId ? `?voyage_id=${encodeURIComponent(voyageId)}` : ""}`),
+  forecastExplain: (kind, voyageId = "") => req(`/api/console/ml/forecast-explain?kind=${encodeURIComponent(kind)}${voyageId ? `&voyage_id=${encodeURIComponent(voyageId)}` : ""}`),
   voyage: (id) => req(`/api/console/voyage/${encodeURIComponent(id)}`),
   rewrite: (body) => req("/api/console/rewrite", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   vikingid: () => req("/api/console/vikingid"),

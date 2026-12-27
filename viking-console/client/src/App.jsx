@@ -187,7 +187,7 @@ function ReviewActions({ vote, onVote, onRewrite, busy, msg }) {
     <div className="review-actions">
       <div className="review-thumbs">
         <button type="button" className={`thumb${vote === "up" ? " on" : ""}`} onClick={() => onVote("up")} aria-label="点赞">👍</button>
-        <button type="button" className={`thumb${vote === "down" ? " on" : ""}`} onClick={() => onVote("down")} aria-label="点踩">❌</button>
+        <button type="button" className={`thumb${vote === "down" ? " on" : ""}`} onClick={() => onVote("down")} aria-label="点踩">👎</button>
       </div>
       {vote && <button type="button" className="btn primary" style={{ width: "100%" }} disabled={busy} onClick={onRewrite}>{busy ? "回写中…" : "回写"}</button>}
       {msg && <div className="note" style={{ marginTop: 10 }}>{msg}</div>}
@@ -208,6 +208,8 @@ export default function App() {
   const [tables, setTables] = useState(null);
   const [customer, setCustomer] = useState(null);
   const [voyage, setVoyage] = useState(null);
+  const [chartVoyage, setChartVoyage] = useState("");
+  const [forecastChart, setForecastChart] = useState(null);
   const [explain, setExplain] = useState(null);
   const [explainBusy, setExplainBusy] = useState(false);
   const [vote, setVote] = useState("");
@@ -297,6 +299,11 @@ export default function App() {
   }, [modelPage, live]);
 
   useEffect(() => {
+    if (!live || view !== "ml") return;
+    api.forecastChart(chartVoyage).then(setForecastChart).catch(() => {});
+  }, [chartVoyage, live, view]);
+
+  useEffect(() => {
     if (!live) return;
     api.security({ page: eventPage }).then(setSec).catch(() => {});
   }, [eventPage, live]);
@@ -352,7 +359,20 @@ export default function App() {
     setFeedbackMsg("");
     setVote("");
     setCustomer(null);
+    setChartVoyage(id);
     setVoyage(await api.voyage(id));
+  }
+
+  async function openForecastExplain(kind) {
+    setExplainBusy(true);
+    try {
+      if (live) setExplain(await api.forecastExplain(kind, chartVoyage));
+      else setExplain({ title: "MASE 解释", sub: "快照模式没有明细", bars: [], points: ["当前使用快照，MASE 需要本地业务库。"], chart_title: "MASE", chart_sub: "", foot: "" });
+    } catch (err) {
+      setExplain({ title: "MASE 解释", sub: "读取失败", bars: [], points: [err.message || "解释读取失败"], chart_title: "MASE", chart_sub: "", foot: "" });
+    } finally {
+      setExplainBusy(false);
+    }
   }
 
   async function openExplain(name) {
@@ -376,6 +396,7 @@ export default function App() {
       if (targetType === "voyage") {
         const detail = result.detail || await api.voyage(targetId);
         setVoyage(detail);
+        if (live) api.forecastChart(chartVoyage).then(setForecastChart).catch(() => {});
         setModels((prev) => prev ? {
           ...prev,
           voyages: (prev.voyages || []).map((row) => row.voyage_id === targetId ? {
@@ -676,36 +697,67 @@ export default function App() {
                 ))}
                 <div className="card model forecast" style={{ gridColumn: "span 3", cursor: "pointer" }} onClick={() => go("ml3")}><div className="mh"><div className="mn">动态销量仿真 What-if 求解器</div><span className="badge b-gold">规划中</span></div><div className="ma">30 / 60 / 90 / 120 <span>天</span></div><div className="md">模拟渠道投入与促销变量对营收的影响，测算销量缺口。结果只供复核。</div></div>
               </div>
-              {(models.series || demo?.voyage_series) && (
+              {(forecastChart || models.series || demo?.voyage_series) && (
                 <div className="card mb16">
-                  <div className="card-h"><div className="card-t">7 / 30 / 60 / 90 天预测<small>同一航次随窗口变化</small></div><span className="tiny">显示 {(models.series || demo.voyage_series).length} 个航次</span></div>
+                  <div className="card-h"><div className="card-t">7 / 30 / 60 / 90 天预测<small>{forecastChart?.scope || "全部航次平均"}</small></div><span className="tiny">{forecastChart ? "点击图表查看 MASE" : `显示 ${(models.series || demo.voyage_series).length} 个航次`}</span></div>
                   <div className="card-b">
+                    <div className="chart-scope">
+                      <label htmlFor="chart-voyage">航次</label>
+                      <select id="chart-voyage" value={chartVoyage} onChange={(e) => setChartVoyage(e.target.value)}>
+                        <option value="">全部平均</option>
+                        {(forecastChart?.options || models.voyages || []).map((v) => (
+                          <option key={v.voyage_id} value={v.voyage_id}>{String(v.sailing_date || "").slice(0, 10)} · {v.route_name || "航次"} · {v.voyage_id}</option>
+                        ))}
+                      </select>
+                    </div>
                     <div className="grid g2c">
-                      <div>
+                      <div className="chart-click" onClick={() => openForecastExplain("revenue")} title="点击查看收入预测 MASE 解释">
                         <div style={{ fontSize: 12, fontWeight: 700, color: "var(--navy)", marginBottom: 2 }}>收入预测</div>
-                        <ChartLegend series={[
-                          { name: "7天", color: "#2E7D5B", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_7d ?? v.ncr_7d) },
-                          { name: "30天", color: "#2E4C70", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_30d ?? v.ncr_30d) },
-                          { name: "60天", color: "#B8860B", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_60d ?? v.ncr_60d) },
-                          { name: "90天", color: "#8A97A5", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_90d ?? v.ncr_90d) },
-                        ]} />
-                        <LineChart
-                          labels={(models.series || demo.voyage_series).map((v) => String(v.sailing_date).slice(5, 10))}
-                          series={[
-                            { name: "7天", color: "#2E7D5B", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_7d ?? v.ncr_7d) },
-                            { name: "30天", color: "#2E4C70", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_30d ?? v.ncr_30d) },
-                            { name: "60天", color: "#B8860B", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_60d ?? v.ncr_60d) },
-                            { name: "90天", color: "#8A97A5", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_90d ?? v.ncr_90d) },
-                          ]}
-                        />
+                        {forecastChart ? (
+                          <>
+                            <ChartLegend series={[{ name: forecastChart.scope, color: "#2E4C70", values: forecastChart.revenue.values }]} />
+                            <LineChart labels={forecastChart.revenue.labels} series={[{ name: "收入", color: "#2E4C70", values: forecastChart.revenue.values }]} />
+                            <div className="chart-stat">7 天 MASE <b>{Number.isFinite(forecastChart.revenue_mase) ? Number(forecastChart.revenue_mase).toFixed(2) : "—"}</b></div>
+                          </>
+                        ) : (
+                          <>
+                            <ChartLegend series={[
+                              { name: "7天", color: "#2E7D5B", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_7d ?? v.ncr_7d) },
+                              { name: "30天", color: "#2E4C70", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_30d ?? v.ncr_30d) },
+                              { name: "60天", color: "#B8860B", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_60d ?? v.ncr_60d) },
+                              { name: "90天", color: "#8A97A5", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_90d ?? v.ncr_90d) },
+                            ]} />
+                            <LineChart
+                              labels={(models.series || demo.voyage_series).map((v) => String(v.sailing_date).slice(5, 10))}
+                              series={[
+                                { name: "7天", color: "#2E7D5B", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_7d ?? v.ncr_7d) },
+                                { name: "30天", color: "#2E4C70", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_30d ?? v.ncr_30d) },
+                                { name: "60天", color: "#B8860B", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_60d ?? v.ncr_60d) },
+                                { name: "90天", color: "#8A97A5", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_90d ?? v.ncr_90d) },
+                              ]}
+                            />
+                          </>
+                        )}
+                        <div className="chart-cta">点击图表打开 MASE 解释 ↗</div>
                       </div>
-                      <div>
+                      <div className="chart-click" onClick={() => openForecastExplain("cabin")} title="点击查看船仓使用率 MASE 解释">
                         <div style={{ fontSize: 12, fontWeight: 700, color: "var(--navy)", marginBottom: 2 }}>船仓使用率</div>
-                        <ChartLegend unit="%" series={[{ name: "使用率", color: "#2E4C70", values: (models.series || demo.voyage_series).map((v) => v.vessel_inv_occupancy_pct ?? v.occupancy) }]} />
-                        <LineChart unit="%" labels={(models.series || demo.voyage_series).map((v) => String(v.sailing_date).slice(5, 10))} series={[{ name: "使用率", color: "#2E4C70", values: (models.series || demo.voyage_series).map((v) => v.vessel_inv_occupancy_pct ?? v.occupancy) }]} />
+                        {forecastChart ? (
+                          <>
+                            <ChartLegend unit="%" series={[{ name: forecastChart.scope, color: "#2E4C70", values: forecastChart.cabin.values }]} />
+                            <LineChart unit="%" labels={forecastChart.cabin.labels} series={[{ name: "使用率", color: "#2E4C70", values: forecastChart.cabin.values }]} />
+                            <div className="chart-stat">MASE <b>{Number.isFinite(forecastChart.cabin_mase) ? Number(forecastChart.cabin_mase).toFixed(2) : "—"}</b></div>
+                          </>
+                        ) : (
+                          <>
+                            <ChartLegend unit="%" series={[{ name: "使用率", color: "#2E4C70", values: (models.series || demo.voyage_series).map((v) => v.vessel_inv_occupancy_pct ?? v.occupancy) }]} />
+                            <LineChart unit="%" labels={(models.series || demo.voyage_series).map((v) => String(v.sailing_date).slice(5, 10))} series={[{ name: "使用率", color: "#2E4C70", values: (models.series || demo.voyage_series).map((v) => v.vessel_inv_occupancy_pct ?? v.occupancy) }]} />
+                          </>
+                        )}
+                        <div className="chart-cta">点击图表打开 MASE 解释 ↗</div>
                       </div>
                     </div>
-                    <div className="note" style={{ marginTop: 12 }}>每个点都标出数值。船仓预测只给库存建议，不自动调价。</div>
+                    <div className="note" style={{ marginTop: 12 }}>每个点都标出数值。默认看全部航次平均，也可改选单个航次。船仓预测只给库存建议，不自动调价。</div>
                   </div>
                 </div>
               )}
