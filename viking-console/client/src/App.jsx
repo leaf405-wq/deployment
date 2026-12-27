@@ -195,6 +195,110 @@ function ReviewActions({ vote, onVote, onRewrite, busy, msg }) {
   );
 }
 
+const WEBIQ_FEATURES = [
+  { k: "route_diversion", n: "航线改道 / 港口关闭", b: -18.6, c: -9.4, p: "p<0.01", conf: 0.92, decay: 21, cat: "交通变动" },
+  { k: "water_level", n: "水位上涨 / 通航净空受限", b: -14.2, c: -6.8, p: "p<0.01", conf: 0.88, decay: 14, cat: "交通变动" },
+  { k: "political", n: "政治 / 签证限制", b: -11.4, c: -5.2, p: "p<0.01", conf: 0.81, decay: 30, cat: "地缘冲突" },
+  { k: "weather", n: "极端天气 / 风暴窗口", b: -7.8, c: -3.1, p: "p<0.01", conf: 0.86, decay: 7, cat: "公共事件" },
+  { k: "health_advisory", n: "港口公共卫生提示", b: -6.2, c: -2.6, p: "p<0.05", conf: 0.74, decay: 14, cat: "公共事件" },
+  { k: "resupply", n: "紧急补给停靠", b: -5.3, c: -1.9, p: "p<0.05", conf: 0.83, decay: 7, cat: "交通变动" },
+  { k: "congestion", n: "港口拥堵 / 泊位延误", b: -4.1, c: -1.4, p: "p<0.05", conf: 0.79, decay: 10, cat: "交通变动" },
+  { k: "fuel", n: "船用燃油价格冲击", b: -3.6, c: -0.8, p: "p<0.05", conf: 0.9, decay: 21, cat: "公共事件" },
+  { k: "promo_response", n: "WebIQ 触发早鸟促销", b: 5.2, c: 2.9, p: "p<0.05", conf: 0.77, decay: 14, cat: "营销活动" },
+  { k: "fx_shift", n: "有利汇率变动", b: 6.9, c: 2.4, p: "p<0.01", conf: 0.85, decay: 30, cat: "公共事件" },
+  { k: "demand_surge", n: "目的地需求激增", b: 8.4, c: 3.7, p: "p<0.01", conf: 0.8, decay: 21, cat: "公共事件" },
+];
+
+const WEBIQ_EVENTS = [
+  { k: "route_diversion", sev: "高", cls: "b-red", src: "WebIQ · 河道管理局公告", t: "帕绍泊位因应急河道施工关闭；01/12 多瑙河改挂替代港口", sail: "01/12 多瑙河", act: "重算 30 天 / 7 天预测；向运营发布调整后泊位窗口；暂缓 90 天舱位分配。" },
+  { k: "water_level", sev: "高", cls: "b-red", src: "WebIQ · 水文数据", t: "科隆段莱茵河水位上涨 +1.6 米；桥梁净空限制上层甲板通行", sail: "04/10 莱茵河", act: "运行净空约束情景；复核上层甲板舱位库存；不自动调价。" },
+  { k: "political", sev: "高", cls: "b-red", src: "WebIQ · 旅行警示", t: "主要客源国申根签证审理延迟；登船 no-show 风险上升", sail: "S5–S6 共 3 个航次", act: "在 NCR 名单中标记护照 / no-show 风险；触发主动证件核查。" },
+  { k: "resupply", sev: "中", cls: "b-gold", src: "WebIQ · 港口运营", t: "供应商召回后临时在林茨补给停靠；增加泊位费并压缩行程", sail: "01/12 多瑙河", act: "将补给成本计入净贡献复核；更新岸上游览库存。" },
+  { k: "weather", sev: "高", cls: "b-red", src: "WebIQ · 海事气象", t: "北海风暴窗口预报；12/25 北欧峡湾挂靠有取消风险", sail: "12/25 北欧", act: "重算挂靠风险；准备客人沟通模板与补偿准备金。" },
+  { k: "congestion", sev: "中", cls: "b-gold", src: "WebIQ · 港口状态", t: "阿姆斯特丹泊位拥堵使周转 +6 小时；后续到港缓冲收窄", sail: "05/20 波罗的海", act: "复核接驳时间与岸上预订；暂不变更已公布行程。" },
+  { k: "fuel", sev: "中", cls: "b-gold", src: "WebIQ · 大宗商品行情", t: "船用燃油环比 +9%；长航段附加费承压", sail: "03/01 北欧", act: "将成本增量输入净贡献敏感性；交财务复核。" },
+  { k: "health_advisory", sev: "中", cls: "b-gold", src: "WebIQ · 公共卫生", t: "挂靠港公共卫生提示；两项岸上游览暂时停售", sail: "02/02 地中海", act: "暂停受影响游览推荐；在 30 天 / 7 天监测退订。" },
+  { k: "demand_surge", sev: "正向", cls: "b-green", src: "WebIQ · 目的地委员会", t: "目的地旅游推广使邮轮咨询量 +22%", sail: "05/20 波罗的海", act: "提高早鸟舱位建议；任何调价动作前先监测转化。" },
+  { k: "fx_shift", sev: "正向", cls: "b-green", src: "WebIQ · 外汇监测", t: "欧元相对主要客源货币走弱；船上消费预期改善", sail: "全部示例航次", act: "调整收入预测中的附加消费假设；最低限价保持不变。" },
+  { k: "promo_response", sev: "正向", cls: "b-green", src: "WebIQ · 活动监测", t: "WebIQ 触发早鸟套餐抵消改道行程的取消", sail: "01/12 多瑙河", act: "记录增量响应供归因复核；无对照组不得宣称增量效果。" },
+];
+
+const WEBIQ_BATCHES = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 0]];
+
+function signedEuro(value) {
+  return `${value < 0 ? "−" : "+"}€${Math.abs(value).toFixed(1)}k`;
+}
+
+function signedPt(value) {
+  return `${value < 0 ? "−" : "+"}${Math.abs(value).toFixed(1)}pt`;
+}
+
+function WebiqStatic() {
+  const [batch, setBatch] = useState(0);
+  const [picked, setPicked] = useState(null);
+  const indexes = WEBIQ_BATCHES[batch];
+  const feature = WEBIQ_FEATURES.find((item) => item.k === picked);
+  const news = WEBIQ_EVENTS.find((item) => item.k === picked);
+  const sumB = indexes.reduce((sum, i) => sum + (WEBIQ_FEATURES.find((item) => item.k === WEBIQ_EVENTS[i].k)?.b || 0), 0);
+  const sumC = indexes.reduce((sum, i) => sum + (WEBIQ_FEATURES.find((item) => item.k === WEBIQ_EVENTS[i].k)?.c || 0), 0);
+  return (
+    <div className="card mb16">
+      <div className="card-h">
+        <div className="card-t">外部因素回归 · 对 NCR 与船仓使用率的有符号影响<small>WebIQ 待实现 · 静态示例 · 根据历史事件回归做因果分析</small></div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span className="tiny">静态示例 · 非实时 API · 第 {batch + 1} / 3 批</span>
+          <button className="btn gold" onClick={() => { setBatch((batch + 1) % WEBIQ_BATCHES.length); setPicked(null); }}>WebIQ 获取邮轮外部新闻</button>
+        </div>
+      </div>
+      <div className="card-b">
+        <div className="note" style={{ marginBottom: 12 }}>这是 WebIQ 待实现的静态版本。系数来自历史事件回归的因果分析示例，用来说明外部因素对单航次 NCR 和船仓使用率的有符号影响。当前没有接入实时 WebIQ。</div>
+        <div className="grid g23">
+          <div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+              <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--navy)" }}>标准化系数 β · NCR（€k）/ 船仓使用率（pt）</span>
+              <span className="tiny">n = 10,000 示例航次 · adj. R² 0.68 · VIF &lt; 3</span>
+            </div>
+            {WEBIQ_FEATURES.map((item) => {
+              const width = Math.min(50, (Math.abs(item.b) / 20) * 50);
+              return (
+                <div className={`ext-row webiq${picked === item.k ? " sel" : ""}`} key={item.k} onClick={() => setPicked(item.k)}>
+                  <div className="ext-name" title={`${item.n} · ${item.cat} · 置信度 ${item.conf} · 半衰期 ${item.decay} 天`}>{item.n}</div>
+                  <div className="ext-track"><div className="ext-zero"></div><div className="ext-bar" style={{ left: item.b < 0 ? `${50 - width}%` : "50%", width: `${width}%`, background: item.b < 0 ? "#B4472F" : "#2E7D5B" }}></div></div>
+                  <div className={`ext-val ${item.b < 0 ? "ext-neg" : "ext-pos"}`}>{signedEuro(item.b)} / {signedPt(item.c)}</div>
+                </div>
+              );
+            })}
+            <div className="note" style={{ marginTop: 10 }}>符号约定：β = 在控制季节性、票价与预订节奏不变时，外部因素触发后单航次 NCR（€k）与船仓使用率（pt）的变化。红色 = 负向拖累，绿色 = 正向拉动。挂起 / 尾款未付行已排除；系数仅用于复核与重预测，不触发自动调价。</div>
+          </div>
+          <div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+              <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--navy)" }}>WebIQ 外部新闻流</span>
+              <span className="tiny">静态 · 第 {batch + 1} 批 · T+1 06:30</span>
+            </div>
+            {indexes.map((i) => {
+              const event = WEBIQ_EVENTS[i];
+              const item = WEBIQ_FEATURES.find((row) => row.k === event.k);
+              return (
+                <div className={`wq-item${picked === event.k ? " sel" : ""}`} key={`${batch}-${event.k}-${i}`} onClick={() => setPicked(event.k)}>
+                  <div className="wq-top"><span className={`badge ${event.cls}`}>{event.sev}</span><span className="wq-title">{event.t}</span></div>
+                  <div className="wq-meta">{event.src} · {event.sail}</div>
+                  <div className={`wq-beta ${item.b < 0 ? "ext-neg" : "ext-pos"}`}>β = {signedEuro(item.b)} NCR / {signedPt(item.c)} 使用率 · {item.p}</div>
+                  <div style={{ marginTop: 4, fontSize: 9.5 }}><span className="conf-pill">{item.cat}</span><span className="conf-pill">置信度 {item.conf.toFixed(2)}</span><span className="decay-pill">半衰期 {item.decay} 天</span></div>
+                </div>
+              );
+            })}
+            <div className="note" style={{ marginTop: 8 }}>
+              {feature
+                ? <><b>映射特征：{feature.n}</b> · β = <span className={feature.b < 0 ? "ext-neg" : "ext-pos"}>{signedEuro(feature.b)} NCR / {signedPt(feature.c)} 使用率</span> ({feature.p}).{news ? <><br /><b>新闻信号：</b>{news.t} ({news.sail}).<br /><b>建议动作：</b>{news.act}</> : null}<br /><b>事件权重：</b>类别 {feature.cat} · 置信度 {feature.conf.toFixed(2)} · 时间衰减半衰期 {feature.decay} 天。<br /><b>边界：</b>WebIQ 待实现。历史事件回归只用于因果分析示例，不自动调价。</>
+                : <>已加载静态批次 {batch + 1} · 综合 β = {signedEuro(sumB)} NCR / {signedPt(sumC)} 使用率。点击任意新闻或系数行查看单特征拆解与建议动作。综合影响仅为示意，无实时 API，仅用于监控。</>}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [view, setView] = useState(location.hash.slice(1) || "tower");
   const [health, setHealth] = useState(null);
@@ -307,7 +411,7 @@ export default function App() {
     if (!live) return;
     let cancelled = false;
     setPickedEvent(null);
-    api.security({ page: eventPage }).then((data) => {
+    api.security({ page: eventPage, size: 5 }).then((data) => {
       if (!cancelled) setSec(data);
     }).catch(() => {});
     return () => {
@@ -961,13 +1065,6 @@ export default function App() {
                 </div>
                 <Pager shown={sec.event_page?.shown ?? sec.events.length} page={sec.event_page?.page ?? 1} pages={sec.event_page?.pages ?? 1} total={sec.event_page?.total ?? sec.events.length} unit="条事件" onPage={setEventPage} />
               </div>
-              <div className="card mb16"><div className="card-h"><div className="card-t">外部事件纳入销量预测 · 置信度与时间衰减</div></div>
-                <div className="card-b grid g3">
-                  <div><div className="badge b-navy">活动事件入库</div><div style={{ fontSize: 11.5, color: "var(--body)", marginTop: 7, lineHeight: 1.7 }}>沙龙、发布会等活动写入事件结果表，带城市和日期。</div></div>
-                  <div><div className="badge b-gold">置信度 × 时间衰减</div><div style={{ fontSize: 11.5, color: "var(--body)", marginTop: 7, lineHeight: 1.7 }}>每条事件标注置信度与半衰期，近期高置信事件权重大。</div></div>
-                  <div><div className="badge b-green">入模与重预测</div><div style={{ fontSize: 11.5, color: "var(--body)", marginTop: 7, lineHeight: 1.7 }}>有符号 β 进入销量复核。只做决策支持，不自动调价。</div></div>
-                </div>
-              </div>
               <div className="grid g2 mb16">
                 <div className="card"><div className="card-h"><div className="card-t">部门视图隔离</div><span className="tiny">显示 5 行 · 第 1 / 1 页 · 共 5 行</span></div><table><thead><tr><th>角色</th><th>可见页面</th><th>敏感字段</th><th>写回权限</th></tr></thead><tbody>
                   <tr><td>数据组</td><td>VikingID 身份中心</td><td><span className="badge b-red">原值可见</span></td><td>合并 / 挂起</td></tr>
@@ -981,11 +1078,7 @@ export default function App() {
                   <div className="note" style={{ marginTop: 12 }}>电话等身份字段已掩码。源表只读。</div>
                 </div></div>
               </div>
-              <div className="card"><div className="card-h"><div className="card-t">非功能边界</div></div><div className="card-b grid g3">
-                <div><div className="badge b-navy">调度</div><div style={{ marginTop: 8, fontSize: 12, color: "var(--body)" }}>日批量 T+1，每日 06:30 生成次日清单。</div></div>
-                <div><div className="badge b-navy">时效</div><div style={{ marginTop: 8, fontSize: 12, color: "var(--body)" }}>标签来自上游结果表，不承诺通话中实时刷新。</div></div>
-                <div><div className="badge b-navy">扩展</div><div style={{ marginTop: 8, fontSize: 12, color: "var(--body)" }}>预留对接呼叫中心前端，作为后续实施。</div></div>
-              </div></div>
+              <WebiqStatic />
             </section>
           )}
 

@@ -1351,7 +1351,7 @@ app.get("/api/console/ncr", wrap((_req, res) => {
 }));
 
 app.get("/api/console/security", wrap((req, res) => {
-  const paging = pageArgs(req, 12);
+  const paging = pageArgs(req, 5);
   const total = get(`
     SELECT COUNT(*) AS n FROM (
       SELECT 1 FROM dim_event_ML GROUP BY COALESCE(NULLIF(Name, ''), Id)

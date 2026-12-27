@@ -75,7 +75,7 @@ function fromSnapshot(demo) {
 export async function loadConsole() {
   try {
     const [health, tower, viking, crm, agent, models, ncr, sec, tables, demo] = await Promise.all([
-      api.health(), api.tower(), api.vikingid(), api.crm(), api.agent(), api.models(), api.ncr(), api.security(), api.tables(), api.demo(),
+      api.health(), api.tower(), api.vikingid(), api.crm(), api.agent(), api.models(), api.ncr(), api.security({ page: 1, size: 5 }), api.tables(), api.demo(),
     ]);
     return { health, tower, viking, crm, agent, models, ncr, sec, tables, demo, live: true };
   } catch {
@@ -126,6 +126,7 @@ export const api = {
   security: (filters = {}) => {
     const params = new URLSearchParams();
     if (filters.page) params.set("page", filters.page);
+    if (filters.size) params.set("size", filters.size);
     const query = params.toString();
     return req(`/api/console/security${query ? `?${query}` : ""}`);
   },

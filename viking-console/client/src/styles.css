@@ -277,6 +277,7 @@ tbody tr:hover{background:#F4F8FC!important}
 .ext-track{height:14px;background:#F4F6F9;border-radius:3px;position:relative;overflow:hidden}
 .ext-zero{position:absolute;left:50%;top:0;bottom:0;width:1px;background:#B9C6D4}
 .ext-bar{position:absolute;top:2px;height:10px;border-radius:2px}
+.ext-row.webiq{grid-template-columns:168px 1fr 148px}
 .ext-val{font-size:10.5px;font-family:Consolas,monospace;font-weight:700;text-align:right;white-space:nowrap}
 .ext-neg{color:var(--red)}
 .ext-pos{color:var(--green)}
