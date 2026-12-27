@@ -20,6 +20,20 @@ const NAV = [
   ["经营与治理", [["tower", "经营总览"], ["ml", "预测监控"], ["ml2", "预测验证"], ["ml3", "销量仿真"], ["sec", "安全管控"], ["ncr", "NCR 结果"], ["chat", "问数"]]],
 ];
 
+function LoadingMark() {
+  return (
+    <div className="load-mask" role="status" aria-live="polite" aria-label="Loading">
+      <div className="load-ring">
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <circle cx="60" cy="60" r="46" className="load-track" />
+          <circle cx="60" cy="60" r="46" className="load-arc" />
+        </svg>
+        <span>Loading</span>
+      </div>
+    </div>
+  );
+}
+
 function num(n) {
   const v = Number(n);
   if (!Number.isFinite(v)) return n ?? "—";
@@ -345,20 +359,26 @@ export default function App() {
   const [dataPage, setDataPage] = useState(1);
   const [horizon, setHorizon] = useState(90);
   const [pickedEvent, setPickedEvent] = useState(null);
+  const [pending, setPending] = useState(0);
+
+  function track(promise) {
+    setPending((count) => count + 1);
+    return Promise.resolve(promise).finally(() => setPending((count) => Math.max(0, count - 1)));
+  }
 
   useEffect(() => {
-    loadConsole()
+    track(loadConsole()
       .then((data) => {
         setHealth(data.health); setTower(data.tower); setViking(data.viking); setCrm(data.crm); setAgent(data.agent); setModels(data.models); setNcr(data.ncr); setSec(data.sec); setTables(data.tables); setDemo(data.demo); setLive(data.live);
       })
-      .catch((err) => setError(err.message || "load failed"));
+      .catch((err) => setError(err.message || "load failed")));
   }, []);
 
   async function refreshDemo() {
     setDemoBusy(true);
     try {
-      if (live) setDemo(await api.demo(true));
-      else setDemo(await fetch("/demo-snapshot.json").then((r) => r.json()));
+      if (live) setDemo(await track(api.demo(true)));
+      else setDemo(await track(fetch("/demo-snapshot.json").then((r) => r.json())));
     } finally {
       setDemoBusy(false);
     }
@@ -378,7 +398,7 @@ export default function App() {
       });
       return;
     }
-    api.whatif({ ...wi, horizon_days: horizon }).then(setWiOut).catch(() => {});
+    track(api.whatif({ ...wi, horizon_days: horizon }).then(setWiOut).catch(() => {}));
   }, [wi, live, demo, horizon]);
 
   useEffect(() => {
@@ -389,32 +409,32 @@ export default function App() {
     const handle = setTimeout(() => {
       if (!live) return;
       setCrmBusy(true);
-      api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort, page: crmPage, size: 20 }).then(setCrm).catch(() => {}).finally(() => setCrmBusy(false));
+      track(api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort, page: crmPage, size: 20 }).then(setCrm).catch(() => {}).finally(() => setCrmBusy(false)));
     }, 250);
     return () => clearTimeout(handle);
   }, [search, stageFilter, categoryFilter, crmSort, crmPage, live]);
 
   useEffect(() => {
     if (!live) return;
-    api.tower({ voyagePage, focusPage }).then(setTower).catch(() => {});
+    track(api.tower({ voyagePage, focusPage }).then(setTower).catch(() => {}));
   }, [voyagePage, focusPage, live]);
 
   useEffect(() => {
     if (!live) return;
-    api.models({ page: modelPage }).then(setModels).catch(() => {});
+    track(api.models({ page: modelPage }).then(setModels).catch(() => {}));
   }, [modelPage, live]);
 
   useEffect(() => {
     if (!live || view !== "ml") return;
-    api.forecastChart(chartVoyage).then(setForecastChart).catch(() => {});
+    track(api.forecastChart(chartVoyage).then(setForecastChart).catch(() => {}));
   }, [chartVoyage, live, view]);
 
   useEffect(() => {
     if (!live || view !== "ncr") return;
     let cancelled = false;
-    api.ncr({ stage: ncrStage, category: ncrCategory }).then((data) => {
+    track(api.ncr({ stage: ncrStage, category: ncrCategory }).then((data) => {
       if (!cancelled) setNcr(data);
-    }).catch(() => {});
+    }).catch(() => {}));
     return () => {
       cancelled = true;
     };
@@ -424,9 +444,9 @@ export default function App() {
     if (!live) return;
     let cancelled = false;
     setPickedEvent(null);
-    api.security({ page: eventPage, size: 5 }).then((data) => {
+    track(api.security({ page: eventPage, size: 5 }).then((data) => {
       if (!cancelled) setSec(data);
-    }).catch(() => {});
+    }).catch(() => {}));
     return () => {
       cancelled = true;
     };
@@ -446,7 +466,7 @@ export default function App() {
   async function refreshCrm() {
     setCrmBusy(true);
     try {
-      setCrm(await api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort, page: crmPage, size: 20, refresh: true }));
+      setCrm(await track(api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort, page: crmPage, size: 20, refresh: true })));
     } finally {
       setCrmBusy(false);
     }
@@ -475,7 +495,7 @@ export default function App() {
     setFeedbackMsg("");
     setVote("");
     setVoyage(null);
-    setCustomer(await api.customer(id));
+    setCustomer(await track(api.customer(id)));
   }
 
   async function openVoyage(id) {
@@ -484,13 +504,13 @@ export default function App() {
     setVote("");
     setCustomer(null);
     setChartVoyage(id);
-    setVoyage(await api.voyage(id));
+    setVoyage(await track(api.voyage(id)));
   }
 
   async function openForecastExplain(kind) {
     setExplainBusy(true);
     try {
-      if (live) setExplain(await api.forecastExplain(kind, chartVoyage));
+      if (live) setExplain(await track(api.forecastExplain(kind, chartVoyage)));
       else setExplain({ title: "MASE 解释", sub: "快照模式没有明细", bars: [], points: ["当前使用快照，MASE 需要本地业务库。"], chart_title: "MASE", chart_sub: "", foot: "" });
     } catch (err) {
       setExplain({ title: "MASE 解释", sub: "读取失败", bars: [], points: [err.message || "解释读取失败"], chart_title: "MASE", chart_sub: "", foot: "" });
@@ -503,7 +523,7 @@ export default function App() {
     if (!name) return;
     setExplainBusy(true);
     try {
-      if (live) setExplain(await api.explain(name));
+      if (live) setExplain(await track(api.explain(name)));
       else setExplain({ title: `${name} · 解释`, sub: "快照模式没有明细", bars: [], points: ["当前使用快照，解释需要本地业务库。"], chart_title: name, chart_sub: "", foot: "" });
     } catch (err) {
       setExplain({ title: `${name} · 解释`, sub: "读取失败", bars: [], points: [err.message || "解释读取失败"], chart_title: name, chart_sub: "", foot: "" });
@@ -516,11 +536,11 @@ export default function App() {
     if (!vote || !targetId) return;
     setRewriteBusy(true);
     try {
-      const result = await api.rewrite({ target_type: targetType, target_id: targetId, verdict: vote });
+      const result = await track(api.rewrite({ target_type: targetType, target_id: targetId, verdict: vote }));
       if (targetType === "voyage") {
-        const detail = result.detail || await api.voyage(targetId);
+        const detail = result.detail || await track(api.voyage(targetId));
         setVoyage(detail);
-        if (live) api.forecastChart(chartVoyage).then(setForecastChart).catch(() => {});
+        if (live) track(api.forecastChart(chartVoyage).then(setForecastChart).catch(() => {}));
         setModels((prev) => prev ? {
           ...prev,
           voyages: (prev.voyages || []).map((row) => row.voyage_id === targetId ? {
@@ -554,7 +574,7 @@ export default function App() {
         setFeedbackMsg(vote === "down"
           ? `已回写。转化概率从 ${before}% 纠错为 ${after}%，跟进建议改为 ${result.after?.ml_go_nogo || "HOLD"}。`
           : "已回写。这次点赞确认当前评分，数值保持不变。");
-        api.customer(targetId).then(setCustomer).catch(() => {});
+        track(api.customer(targetId).then(setCustomer).catch(() => {}));
       }
       setVote("");
     } catch (err) {
@@ -569,7 +589,7 @@ export default function App() {
     if (!question) return;
     setChat((c) => [...c, { role: "u", text: question }]);
     const ans = live
-      ? await api.ask(question)
+      ? await track(api.ask(question))
       : { answer: `Demo 快照：线索 ${demo?.kpis.leads ?? "—"}，高意向 ${demo?.kpis.high ?? "—"}，90 天转化 ${pct(demo?.windows?.[3]?.rate)}。` };
     setChat((c) => [...c, { role: "a", text: ans.answer }]);
     setQ("");
@@ -583,7 +603,7 @@ export default function App() {
   const dataSlice = slicePage(dataRows, dataPage, 12);
 
   if (error) return <div className="err">无法连接业务库 API：{error}</div>;
-  if (!tower) return <div className="loading">正在从 S3 业务库加载控制台…</div>;
+  if (!tower) return <LoadingMark />;
 
   return (
     <div className="app">
@@ -1219,7 +1239,7 @@ export default function App() {
       {(explain || explainBusy) && (
         <div className="explain-mask on" onClick={(e) => { if (e.target === e.currentTarget) setExplain(null); }}>
           <div className="explain">
-            <div className="explain-h"><div><div className="t">{explain?.title || "解释"}</div><div className="s">{explainBusy ? "正在读取具体数据…" : (explain?.sub || "")}</div></div><span className="x" style={{ cursor: "pointer", fontSize: 20, lineHeight: 1 }} onClick={() => setExplain(null)}>×</span></div>
+            <div className="explain-h"><div><div className="t">{explain?.title || "解释"}</div><div className="s">{explain?.sub || ""}</div></div><span className="x" style={{ cursor: "pointer", fontSize: 20, lineHeight: 1 }} onClick={() => setExplain(null)}>×</span></div>
             <div className="explain-b">
               {explain && <ExplainChart detail={explain} />}
               <div className="explain-pts">{(explain?.points || []).map((t, i) => <div key={i}><b>{i === 0 ? "业务解释：" : i === 1 ? "具体数据：" : "复核边界："}</b>{t}</div>)}</div>
@@ -1227,6 +1247,7 @@ export default function App() {
           </div>
         </div>
       )}
+      {pending > 0 && <LoadingMark />}
     </div>
   );
 }
