@@ -176,6 +176,220 @@ function maskKey(value) {
   return `${text.slice(0, 3)}***${text.slice(-2)}`;
 }
 
+function ensureFeedbackTables() {
+  run(`CREATE TABLE IF NOT EXISTS score_feedback (
+    customer_id TEXT, verdict TEXT, note TEXT, created_at TEXT
+  )`);
+  run(`CREATE TABLE IF NOT EXISTS score_corrections (
+    target_type TEXT, target_id TEXT, verdict TEXT, before_json TEXT, after_json TEXT, created_at TEXT
+  )`);
+}
+
+function latestCorrection(targetType, targetId) {
+  ensureFeedbackTables();
+  return get(
+    "SELECT * FROM score_corrections WHERE target_type = ? AND target_id = ? ORDER BY created_at DESC LIMIT 1",
+    [targetType, targetId],
+  );
+}
+
+function explainFor(name) {
+  const model = get("SELECT * FROM score_registry WHERE score_name = ?", [name]);
+  if (!model) return null;
+  if (name === "线索转化") {
+    const lead = get(`
+      SELECT l.LeadId AS customer_id, l.City AS city, l.Status AS status_text, l.LeadSegment AS segment_tag,
+             l.MarketingChannel AS channel, m.stage_pred, m.ml_propensity_prob, m.ncr_risk_score
+      FROM Dim_Lead_ML m JOIN Dim_Lead l ON l.LeadId = m.LeadId
+      WHERE CAST(m.ml_propensity_prob AS REAL) >= 0.8
+      ORDER BY CAST(m.ml_propensity_prob AS REAL) DESC LIMIT 1
+    `);
+    const base = Number(get("SELECT AVG(CAST(ml_propensity_prob AS REAL)) AS v FROM Dim_Lead_ML")?.v || 0);
+    const prob = Number(lead?.ml_propensity_prob || 0);
+    const stageAvg = Number(get("SELECT AVG(CAST(ml_propensity_prob AS REAL)) AS v FROM Dim_Lead_ML WHERE stage_pred = ?", [lead?.stage_pred || "S1"])?.v || 0);
+    const channelAvg = Number(get("SELECT AVG(CAST(ml_propensity_prob AS REAL)) AS v FROM Dim_Lead_ML WHERE channel = ?", [lead?.channel || ""])?.v || 0);
+    const bars = [
+      { label: `当前阶段 ${lead?.stage_pred || "—"}`, value: stageAvg - base, text: `${Math.round(stageAvg * 100)}%` },
+      { label: `渠道 ${lead?.channel || "—"}`, value: channelAvg - base, text: `${Math.round(channelAvg * 100)}%` },
+      { label: `标签 ${lead?.segment_tag || "—"}`, value: prob - stageAvg, text: `${Math.round(prob * 100)}%` },
+      { label: "NCR 风险", value: -Number(lead?.ncr_risk_score || 0), text: `${Math.round(Number(lead?.ncr_risk_score || 0) * 100)}%` },
+    ];
+    return {
+      title: "线索转化 · 解释",
+      sub: `${lead?.customer_id || "—"} · 区分度 ${Number(model.metric_value).toFixed(2)} · 基准转化 ${Math.round(base * 100)}%`,
+      chart_title: `单案例对照 · ${lead?.customer_id || "—"} · ${lead?.stage_pred || "—"}`,
+      chart_sub: "阶段、渠道、标签和 NCR 风险对照全体基准；正向推高，负向拉低",
+      foot: `全体基准 ${Math.round(base * 100)}%，样本转化概率 ${Math.round(prob * 100)}%。结果只供复核。`,
+      bars,
+      points: [
+        `样本线索 ${lead?.customer_id || "—"}，城市 ${lead?.city || "—"}，状态 ${lead?.status_text || "—"}。`,
+        `当前转化概率 ${Math.round(prob * 100)}%，高于全体平均 ${Math.round(base * 100)}%。阶段均值 ${Math.round(stageAvg * 100)}%，渠道均值 ${Math.round(channelAvg * 100)}%。`,
+        "每个数字都能回到 Dim_Lead_ML 的阶段、渠道和标签字段。结果只供复核。",
+      ],
+    };
+  }
+  if (name === "航次库存") {
+    const voyage = get(`
+      SELECT voyage_id, route_name, sailing_date, vessel_inv_sold_cabin, vessel_inv_available_cabin,
+             vessel_inv_occupancy_pct, forecast_ncr_by_pax_7d, forecast_ncr_by_pax_90d, suggested_price_eur
+      FROM voyage_board WHERE COALESCE(voyage_id, '') <> ''
+      ORDER BY CAST(vessel_inv_occupancy_pct AS REAL) DESC LIMIT 1
+    `);
+    const occ = Number(voyage?.vessel_inv_occupancy_pct || 0);
+    return {
+      title: "航次库存 · 解释",
+      sub: `${voyage?.voyage_id || "—"} · ${voyage?.route_name || "—"} · 区分度 ${Number(model.metric_value).toFixed(2)}`,
+      chart_title: `航次对照 · ${voyage?.voyage_id || "—"}`,
+      chart_sub: "已订舱位、剩余舱位、使用率和 90 天每客收入",
+      foot: `使用率 ${Math.round(occ * 100)}%。库存建议只供人工复核，不自动调价。`,
+      bars: [
+        { label: "已订舱位", value: Number(voyage?.vessel_inv_sold_cabin || 0), text: String(voyage?.vessel_inv_sold_cabin || 0) },
+        { label: "剩余舱位", value: Number(voyage?.vessel_inv_available_cabin || 0), text: String(voyage?.vessel_inv_available_cabin || 0) },
+        { label: "使用率", value: occ, text: `${Math.round(occ * 100)}%` },
+        { label: "90 天每客收入", value: Number(voyage?.forecast_ncr_by_pax_90d || 0), text: Math.round(Number(voyage?.forecast_ncr_by_pax_90d || 0)).toLocaleString("zh-CN") },
+      ],
+      points: [
+        `航次 ${voyage?.voyage_id || "—"} 开航 ${String(voyage?.sailing_date || "").slice(0, 10)}，使用率 ${Math.round(occ * 100)}%。`,
+        `7 天每客收入 ${Math.round(Number(voyage?.forecast_ncr_by_pax_7d || 0)).toLocaleString("zh-CN")}，90 天 ${Math.round(Number(voyage?.forecast_ncr_by_pax_90d || 0)).toLocaleString("zh-CN")}。建议价 ${Math.round(Number(voyage?.suggested_price_eur || 0)).toLocaleString("zh-CN")}。`,
+        "库存建议只供人工复核，不自动调价。",
+      ],
+    };
+  }
+  if (name === "任务优先级") {
+    const task = get(`
+      SELECT Id, LeadId, task_priority_score, task_conversion_prob, task_recommended_action, task_go_nogo
+      FROM dim_task_all_ML
+      ORDER BY task_priority_score DESC LIMIT 1
+    `);
+    const avg = Number(get("SELECT AVG(CAST(task_priority_score AS REAL)) AS v FROM dim_task_all_ML")?.v || 0);
+    return {
+      title: "任务优先级 · 解释",
+      sub: `任务 ${task?.Id || "—"} · 区分度 ${Number(model.metric_value).toFixed(2)}`,
+      chart_title: `任务对照 · ${task?.Id || "—"}`,
+      chart_sub: "本条优先级、全体平均和任务转化概率",
+      foot: `本条任务分 ${Number(task?.task_priority_score || 0).toFixed(2)}，全体平均 ${avg.toFixed(2)}。`,
+      bars: [
+        { label: "本条优先级", value: Number(task?.task_priority_score || 0), text: Number(task?.task_priority_score || 0).toFixed(2) },
+        { label: "全体平均", value: avg, text: avg.toFixed(2) },
+        { label: "任务转化概率", value: Number(task?.task_conversion_prob || 0), text: `${Math.round(Number(task?.task_conversion_prob || 0) * 100)}%` },
+      ],
+      points: [
+        `线索 ${task?.LeadId || "—"} 的任务分 ${Number(task?.task_priority_score || 0).toFixed(2)}，全体平均 ${avg.toFixed(2)}。`,
+        `建议动作：${task?.task_recommended_action || "按优先级跟进"}。判定 ${task?.task_go_nogo || "—"}。`,
+        "任务分来自 dim_task_all_ML，用于排序，不自动外呼。",
+      ],
+    };
+  }
+  if (name === "乘客价值") {
+    const pax = get(`
+      SELECT PassengerId, LeadId, age_group, market, tenure_m01, churn_decay_m01, pax_go_nogo
+      FROM dim_passenger_ML
+      ORDER BY CAST(tenure_m01 AS REAL) DESC LIMIT 1
+    `);
+    const stay = Number(get("SELECT AVG(CAST(tenure_m01 AS REAL)) AS v FROM dim_passenger_ML")?.v || 0);
+    const churn = Number(get("SELECT AVG(CAST(churn_decay_m01 AS REAL)) AS v FROM dim_passenger_ML")?.v || 0);
+    return {
+      title: "乘客价值 · 解释",
+      sub: `乘客 ${pax?.PassengerId || "—"} · 区分度 ${Number(model.metric_value).toFixed(2)}`,
+      chart_title: `乘客对照 · ${pax?.PassengerId || "—"}`,
+      chart_sub: "该乘客 1 个月存续，对照全体存续和流失",
+      foot: `1 个月存续 ${Math.round(Number(pax?.tenure_m01 || 0) * 100)}%，全体平均 ${Math.round(stay * 100)}%。`,
+      bars: [
+        { label: "该乘客 1 个月存续", value: Number(pax?.tenure_m01 || 0), text: `${Math.round(Number(pax?.tenure_m01 || 0) * 100)}%` },
+        { label: "全体 1 个月存续", value: stay, text: `${Math.round(stay * 100)}%` },
+        { label: "全体 1 个月流失", value: churn, text: `${Math.round(churn * 100)}%` },
+      ],
+      points: [
+        `乘客 ${pax?.PassengerId || "—"}，市场 ${pax?.market || "—"}，年龄段 ${pax?.age_group || "—"}。`,
+        `1 个月存续 ${Math.round(Number(pax?.tenure_m01 || 0) * 100)}%，全体平均 ${Math.round(stay * 100)}%。判定 ${pax?.pax_go_nogo || "—"}。`,
+        "存续和流失来自 dim_passenger_ML。",
+      ],
+    };
+  }
+  if (name === "报价转化") {
+    const quote = get(`
+      SELECT LeadId, quote_conv_prob, quote_suggested_price_eur, quote_expiry_hours, payment_status, quote_48h_followup_flag
+      FROM dim_pre_quote_ML
+      ORDER BY CAST(quote_conv_prob AS REAL) DESC LIMIT 1
+    `);
+    const avg = Number(get("SELECT AVG(CAST(quote_conv_prob AS REAL)) AS v FROM dim_pre_quote_ML")?.v || 0);
+    const follow = get("SELECT COUNT(*) AS n FROM dim_pre_quote_ML WHERE quote_48h_followup_flag IN (1, '1')").n;
+    return {
+      title: "报价转化 · 解释",
+      sub: `线索 ${quote?.LeadId || "—"} · 区分度 ${Number(model.metric_value).toFixed(2)}`,
+      chart_title: `报价对照 · ${quote?.LeadId || "—"}`,
+      chart_sub: "该报价转化概率、全体平均和 48 小时待跟进条数",
+      foot: `该报价转化概率 ${Math.round(Number(quote?.quote_conv_prob || 0) * 100)}%，全体平均 ${Math.round(avg * 100)}%。`,
+      bars: [
+        { label: "该报价转化概率", value: Number(quote?.quote_conv_prob || 0), text: `${Math.round(Number(quote?.quote_conv_prob || 0) * 100)}%` },
+        { label: "报价平均转化", value: avg, text: `${Math.round(avg * 100)}%` },
+        { label: "48 小时待跟进", value: follow, text: String(follow) },
+      ],
+      points: [
+        `报价转化概率 ${Math.round(Number(quote?.quote_conv_prob || 0) * 100)}%，全体平均 ${Math.round(avg * 100)}%。`,
+        `付款状态 ${quote?.payment_status || "—"}，剩余 ${quote?.quote_expiry_hours || "—"} 小时，建议价 ${Math.round(Number(quote?.quote_suggested_price_eur || 0)).toLocaleString("zh-CN")}。`,
+        `当前 48 小时待跟进报价 ${follow} 条。`,
+      ],
+    };
+  }
+  const complaint = get(`
+    SELECT Id, complaint_escalation_prob, complaint_severity_pred, complaint_sentiment_score, complaint_go_nogo
+    FROM complaint_log__c_ML
+    ORDER BY CAST(complaint_escalation_prob AS REAL) DESC LIMIT 1
+  `);
+  const avgEsc = Number(get("SELECT AVG(CAST(complaint_escalation_prob AS REAL)) AS v FROM complaint_log__c_ML")?.v || 0);
+  const high = get("SELECT COUNT(*) AS n FROM complaint_log__c_ML WHERE CAST(complaint_escalation_prob AS REAL) >= 0.6").n;
+  return {
+    title: "客诉升级 · 解释",
+    sub: `客诉 ${complaint?.Id || "—"} · 区分度 ${Number(model.metric_value).toFixed(2)}`,
+    chart_title: `客诉对照 · ${complaint?.Id || "—"}`,
+    chart_sub: "该单升级概率、全体平均和升级概率不低于 60% 的条数",
+    foot: `该单升级概率 ${Math.round(Number(complaint?.complaint_escalation_prob || 0) * 100)}%，全体平均 ${Math.round(avgEsc * 100)}%。`,
+    bars: [
+      { label: "该单升级概率", value: Number(complaint?.complaint_escalation_prob || 0), text: `${Math.round(Number(complaint?.complaint_escalation_prob || 0) * 100)}%` },
+      { label: "全体平均升级", value: avgEsc, text: `${Math.round(avgEsc * 100)}%` },
+      { label: "升级概率 ≥ 60%", value: high, text: String(high) },
+    ],
+    points: [
+      `客诉 ${complaint?.Id || "—"} 升级概率 ${Math.round(Number(complaint?.complaint_escalation_prob || 0) * 100)}%，严重度 ${complaint?.complaint_severity_pred || "—"}。`,
+      `情绪分 ${Number(complaint?.complaint_sentiment_score || 0).toFixed(2)}，判定 ${complaint?.complaint_go_nogo || "—"}。全体平均升级概率 ${Math.round(avgEsc * 100)}%。`,
+      `升级概率不低于 60% 的客诉共 ${high} 条。`,
+    ],
+  };
+}
+
+function voyageReview(voyageId) {
+  const voyage = get("SELECT * FROM voyage_board WHERE voyage_id = ? LIMIT 1", [voyageId]);
+  if (!voyage) return null;
+  const correction = latestCorrection("voyage", voyageId);
+  const after = correction ? JSON.parse(correction.after_json || "{}") : {};
+  const occ = Number(after.vessel_inv_occupancy_pct ?? voyage.vessel_inv_occupancy_pct ?? 0);
+  const ncr7 = Number(after.forecast_ncr_by_pax_7d ?? voyage.forecast_ncr_by_pax_7d ?? 0);
+  const ncr30 = Number(after.forecast_ncr_by_pax_30d ?? voyage.forecast_ncr_by_pax_30d ?? 0);
+  const ncr60 = Number(after.forecast_ncr_by_pax_60d ?? voyage.forecast_ncr_by_pax_60d ?? 0);
+  const ncr90 = Number(after.forecast_ncr_by_pax_90d ?? voyage.forecast_ncr_by_pax_90d ?? 0);
+  return {
+    ...voyage,
+    ...after,
+    target_type: "voyage",
+    target_id: voyageId,
+    vessel_inv_occupancy_pct: occ,
+    forecast_ncr_by_pax_7d: ncr7,
+    forecast_ncr_by_pax_30d: ncr30,
+    forecast_ncr_by_pax_60d: ncr60,
+    forecast_ncr_by_pax_90d: ncr90,
+    corrected: Boolean(correction),
+    correction_verdict: correction?.verdict || "",
+    recommendations: [
+      `${voyage.route_name || "航次"} 使用率 ${Math.round(occ * 100)}%，已订 ${voyage.vessel_inv_sold_cabin} 舱，剩余 ${voyage.vessel_inv_available_cabin} 舱。`,
+      `7 天每客收入 ${Math.round(ncr7).toLocaleString("zh-CN")}，30 天 ${Math.round(ncr30).toLocaleString("zh-CN")}，60 天 ${Math.round(ncr60).toLocaleString("zh-CN")}，90 天 ${Math.round(ncr90).toLocaleString("zh-CN")}。`,
+      `建议价 ${Math.round(Number(voyage.suggested_price_eur || 0)).toLocaleString("zh-CN")}，只供收益复核，不自动改价。`,
+      occ >= 0.8 ? "使用率已高，优先保留剩余舱位给临近开航的需求。" : "使用率未满，按当前预订节奏复核库存缺口。",
+      "复核后点赞或点踩，再点回写，模型按这次反馈纠错。",
+    ],
+  };
+}
+
 function recommendations(row) {
   const stage = row.stage_pred || "S1";
   const prob = pct(row.ml_propensity_prob);
@@ -344,16 +558,44 @@ app.get("/api/console/customer/:customer_id", wrap((req, res) => {
   }
   const quote = get("SELECT * FROM dim_pre_quote_ML WHERE LeadId = ? LIMIT 1", [id]);
   const pub = publicLead(lead);
+  const correction = latestCorrection("customer", id);
+  const after = correction ? JSON.parse(correction.after_json || "{}") : {};
   const tenure = Array.from({ length: 12 }, (_, i) => lead[`tenure_m${String(i + 1).padStart(2, "0")}`]);
   const churn = Array.from({ length: 12 }, (_, i) => lead[`churn_decay_m${String(i + 1).padStart(2, "0")}`]);
+  const merged = { ...lead, ...after };
   res.json({
     ...pub,
-    stage_pred: lead.stage_pred,
+    ...after,
+    target_type: "customer",
+    target_id: id,
+    stage_pred: merged.stage_pred,
+    ml_propensity_prob: merged.ml_propensity_prob,
+    ml_go_nogo: merged.ml_go_nogo,
+    corrected: Boolean(correction),
+    correction_verdict: correction?.verdict || "",
     tenure_m01_m12: tenure,
     churn_decay_m01_m12: churn,
     quote,
-    recommendations: recommendations(lead),
+    recommendations: recommendations(merged),
   });
+}));
+
+app.get("/api/console/ml/explain/:name", wrap((req, res) => {
+  const detail = explainFor(decodeURIComponent(req.params.name));
+  if (!detail) {
+    res.status(404).json({ error: "model not found" });
+    return;
+  }
+  res.json(detail);
+}));
+
+app.get("/api/console/voyage/:voyage_id", wrap((req, res) => {
+  const detail = voyageReview(req.params.voyage_id);
+  if (!detail) {
+    res.status(404).json({ error: "voyage not found" });
+    return;
+  }
+  res.json(detail);
 }));
 
 app.get("/api/console/ml/models", wrap((req, res) => {
@@ -367,7 +609,11 @@ app.get("/api/console/ml/models", wrap((req, res) => {
     FROM voyage_board
     ORDER BY sailing_date DESC
     LIMIT ? OFFSET ?
-  `, [voyagePage.size, voyagePage.offset]);
+  `, [voyagePage.size, voyagePage.offset]).map((row) => {
+    const correction = latestCorrection("voyage", row.voyage_id);
+    if (!correction) return row;
+    return { ...row, ...JSON.parse(correction.after_json || "{}"), corrected: true };
+  });
   const series = all(`
     SELECT sailing_date, forecast_ncr_by_pax_7d, forecast_ncr_by_pax_30d,
            forecast_ncr_by_pax_60d, forecast_ncr_by_pax_90d, vessel_inv_occupancy_pct
@@ -526,13 +772,14 @@ app.get("/api/console/genie/ask", wrap((req, res) => {
 }));
 
 app.post("/api/console/feedback", wrap((req, res) => {
-  const { viking_id = "", customer_id = "", verdict = "", note = "" } = req.body || {};
-  const id = String(customer_id || viking_id).slice(0, 80);
-  const allowed = new Set(["yes", "fix"]);
+  const { viking_id = "", customer_id = "", voyage_id = "", verdict = "", note = "" } = req.body || {};
+  const id = String(customer_id || viking_id || voyage_id).slice(0, 80);
+  const allowed = new Set(["yes", "fix", "up", "down"]);
   if (!id || !allowed.has(String(verdict))) {
     res.status(400).json({ error: "invalid feedback" });
     return;
   }
+  ensureFeedbackTables();
   run("INSERT INTO score_feedback (customer_id, verdict, note, created_at) VALUES (?,?,?,?)", [
     id,
     String(verdict),
@@ -540,6 +787,70 @@ app.post("/api/console/feedback", wrap((req, res) => {
     new Date().toISOString(),
   ]);
   res.json({ ok: true, customer_id: id, verdict });
+}));
+
+app.post("/api/console/rewrite", wrap((req, res) => {
+  const targetType = String(req.body?.target_type || "");
+  const targetId = String(req.body?.target_id || "").slice(0, 80);
+  const verdict = String(req.body?.verdict || "");
+  if (!["customer", "voyage"].includes(targetType) || !targetId || !["up", "down"].includes(verdict)) {
+    res.status(400).json({ error: "invalid rewrite" });
+    return;
+  }
+  ensureFeedbackTables();
+  let before = {};
+  let after = {};
+  if (targetType === "customer") {
+    const lead = get(`${leadSelect()} WHERE l.LeadId = ? LIMIT 1`, [targetId]);
+    if (!lead) {
+      res.status(404).json({ error: "customer not found" });
+      return;
+    }
+    const current = latestCorrection("customer", targetId);
+    const base = current ? { ...lead, ...JSON.parse(current.after_json || "{}") } : lead;
+    const prob = Number(base.ml_propensity_prob) || 0;
+    before = { ml_propensity_prob: prob, ml_go_nogo: base.ml_go_nogo };
+    after = verdict === "down"
+      ? { ml_propensity_prob: Math.max(0, Math.round((prob - 0.12) * 100) / 100), ml_go_nogo: "HOLD" }
+      : { ml_propensity_prob: prob, ml_go_nogo: base.ml_go_nogo || "GO" };
+  } else {
+    const voyage = get("SELECT * FROM voyage_board WHERE voyage_id = ? LIMIT 1", [targetId]);
+    if (!voyage) {
+      res.status(404).json({ error: "voyage not found" });
+      return;
+    }
+    const current = latestCorrection("voyage", targetId);
+    const base = current ? { ...voyage, ...JSON.parse(current.after_json || "{}") } : voyage;
+    const ncr7 = Number(base.forecast_ncr_by_pax_7d) || 0;
+    const ncr30 = Number(base.forecast_ncr_by_pax_30d) || 0;
+    const ncr60 = Number(base.forecast_ncr_by_pax_60d) || 0;
+    const ncr90 = Number(base.forecast_ncr_by_pax_90d) || 0;
+    const pull = (value) => Math.round((value - (value - ncr7) * 0.25) * 10) / 10;
+    before = {
+      forecast_ncr_by_pax_7d: ncr7,
+      forecast_ncr_by_pax_30d: ncr30,
+      forecast_ncr_by_pax_60d: ncr60,
+      forecast_ncr_by_pax_90d: ncr90,
+      vessel_inv_occupancy_pct: Number(base.vessel_inv_occupancy_pct) || 0,
+    };
+    after = verdict === "down"
+      ? {
+          forecast_ncr_by_pax_7d: ncr7,
+          forecast_ncr_by_pax_30d: pull(ncr30),
+          forecast_ncr_by_pax_60d: pull(ncr60),
+          forecast_ncr_by_pax_90d: pull(ncr90),
+          vessel_inv_occupancy_pct: Number(base.vessel_inv_occupancy_pct) || 0,
+        }
+      : before;
+  }
+  const created = new Date().toISOString();
+  run("INSERT INTO score_feedback (customer_id, verdict, note, created_at) VALUES (?,?,?,?)", [targetId, verdict, "回写", created]);
+  run(
+    "INSERT INTO score_corrections (target_type, target_id, verdict, before_json, after_json, created_at) VALUES (?,?,?,?,?,?)",
+    [targetType, targetId, verdict, JSON.stringify(before), JSON.stringify(after), created],
+  );
+  const detail = targetType === "voyage" ? voyageReview(targetId) : null;
+  res.json({ ok: true, target_type: targetType, target_id: targetId, verdict, before, after, detail });
 }));
 
 app.get("/api/console/vikingid", wrap((_req, res) => {

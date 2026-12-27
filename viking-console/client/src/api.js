@@ -99,6 +99,9 @@ export const api = {
   whatif: (body) => req("/api/console/whatif", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   ask: (q) => req(`/api/console/genie/ask?q=${encodeURIComponent(q)}`),
   feedback: (body) => req("/api/console/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  explain: (name) => req(`/api/console/ml/explain/${encodeURIComponent(name)}`),
+  voyage: (id) => req(`/api/console/voyage/${encodeURIComponent(id)}`),
+  rewrite: (body) => req("/api/console/rewrite", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   vikingid: () => req("/api/console/vikingid"),
   crm: (filters = {}) => {
     const params = new URLSearchParams();

@@ -321,6 +321,10 @@ tbody tr:hover{background:#F4F8FC!important}
 .page-meta{font-size:11px;color:var(--muted);margin:-8px 0 14px}
 .page-meta b{color:var(--navy)}
 .chart-legend b{color:var(--navy);font-weight:700;margin-left:3px}
+.review-thumbs{display:flex;gap:10px;margin:4px 0 12px}
+.thumb{flex:1;height:46px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:22px;cursor:pointer}
+.thumb.on{border-color:var(--navy);background:var(--cream);box-shadow:0 1px 4px rgba(31,53,82,.12)}
+.review-actions .btn.primary{background:var(--navy);color:#fff;border-color:var(--navy)}
 .view{display:none}
 .view.on{display:block}
 .loading,.err{padding:24px;color:#44546A}

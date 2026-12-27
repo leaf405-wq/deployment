@@ -152,6 +152,49 @@ function Kpi({ lab, val, unit, chg, warn }) {
   );
 }
 
+function ExplainChart({ detail }) {
+  const bars = detail?.bars || [];
+  const width = 820;
+  const height = 64 + bars.length * 32 + 46;
+  const x = 196;
+  const bw = 400;
+  const maxVal = Math.max(...bars.map((b) => Math.abs(Number(b.value) || 0)), 0.01);
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`}>
+      <rect width={width} height={height} fill="#FBFCFE" />
+      <text x="18" y="26" fontSize="12.5" fontWeight="700" fill="#1F3552">{detail.chart_title || detail.title}</text>
+      <text x="18" y="45" fontSize="10.5" fill="#8A97A5">{detail.chart_sub || ""}</text>
+      {bars.map((bar, i) => {
+        const y = 66 + i * 32;
+        const w = Math.max(2, (Math.abs(Number(bar.value) || 0) / maxVal) * bw);
+        const fill = Number(bar.value) < 0 ? "#B4472F" : "#2E4C70";
+        return (
+          <g key={`${bar.label}-${i}`}>
+            <text x="18" y={y + 14} fontSize="11" fill="#44546A">{bar.label}</text>
+            <rect x={x} y={y + 2} width={w} height="16" rx="2" fill={fill} />
+            <text x={x + w + 8} y={y + 15} fontSize="10.5" fontWeight="700" fill="#22344C">{bar.text}</text>
+          </g>
+        );
+      })}
+      <line x1="18" y1={64 + bars.length * 32 + 10} x2={width - 18} y2={64 + bars.length * 32 + 10} stroke="#DCE3EB" />
+      <text x="18" y={64 + bars.length * 32 + 32} fontSize="12" fill="#1F3552">{detail.foot || ""}</text>
+    </svg>
+  );
+}
+
+function ReviewActions({ vote, onVote, onRewrite, busy, msg }) {
+  return (
+    <div className="review-actions">
+      <div className="review-thumbs">
+        <button type="button" className={`thumb${vote === "up" ? " on" : ""}`} onClick={() => onVote("up")} aria-label="点赞">👍</button>
+        <button type="button" className={`thumb${vote === "down" ? " on" : ""}`} onClick={() => onVote("down")} aria-label="点踩">❌</button>
+      </div>
+      {vote && <button type="button" className="btn primary" style={{ width: "100%" }} disabled={busy} onClick={onRewrite}>{busy ? "回写中…" : "回写"}</button>}
+      {msg && <div className="note" style={{ marginTop: 10 }}>{msg}</div>}
+    </div>
+  );
+}
+
 export default function App() {
   const [view, setView] = useState(location.hash.slice(1) || "tower");
   const [health, setHealth] = useState(null);
@@ -164,6 +207,11 @@ export default function App() {
   const [sec, setSec] = useState(null);
   const [tables, setTables] = useState(null);
   const [customer, setCustomer] = useState(null);
+  const [voyage, setVoyage] = useState(null);
+  const [explain, setExplain] = useState(null);
+  const [explainBusy, setExplainBusy] = useState(false);
+  const [vote, setVote] = useState("");
+  const [rewriteBusy, setRewriteBusy] = useState(false);
   const [error, setError] = useState("");
   const [feedbackMsg, setFeedbackMsg] = useState("");
   const [q, setQ] = useState("");
@@ -253,6 +301,17 @@ export default function App() {
     api.security({ page: eventPage }).then(setSec).catch(() => {});
   }, [eventPage, live]);
 
+  useEffect(() => {
+    function onKey(e) {
+      if (e.key !== "Escape") return;
+      setExplain(null);
+      setCustomer(null);
+      setVoyage(null);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   async function refreshCrm() {
     setCrmBusy(true);
     try {
@@ -283,7 +342,77 @@ export default function App() {
   async function openCustomer(id) {
     if (!id) return;
     setFeedbackMsg("");
+    setVote("");
+    setVoyage(null);
     setCustomer(await api.customer(id));
+  }
+
+  async function openVoyage(id) {
+    if (!id || !live) return;
+    setFeedbackMsg("");
+    setVote("");
+    setCustomer(null);
+    setVoyage(await api.voyage(id));
+  }
+
+  async function openExplain(name) {
+    if (!name) return;
+    setExplainBusy(true);
+    try {
+      if (live) setExplain(await api.explain(name));
+      else setExplain({ title: `${name} · 解释`, sub: "快照模式没有明细", bars: [], points: ["当前使用快照，解释需要本地业务库。"], chart_title: name, chart_sub: "", foot: "" });
+    } catch (err) {
+      setExplain({ title: `${name} · 解释`, sub: "读取失败", bars: [], points: [err.message || "解释读取失败"], chart_title: name, chart_sub: "", foot: "" });
+    } finally {
+      setExplainBusy(false);
+    }
+  }
+
+  async function rewriteReview(targetType, targetId) {
+    if (!vote || !targetId) return;
+    setRewriteBusy(true);
+    try {
+      const result = await api.rewrite({ target_type: targetType, target_id: targetId, verdict: vote });
+      if (targetType === "voyage") {
+        const detail = result.detail || await api.voyage(targetId);
+        setVoyage(detail);
+        setModels((prev) => prev ? {
+          ...prev,
+          voyages: (prev.voyages || []).map((row) => row.voyage_id === targetId ? {
+            ...row,
+            forecast_ncr_by_pax_7d: detail.forecast_ncr_by_pax_7d,
+            forecast_ncr_by_pax_30d: detail.forecast_ncr_by_pax_30d,
+            forecast_ncr_by_pax_60d: detail.forecast_ncr_by_pax_60d,
+            forecast_ncr_by_pax_90d: detail.forecast_ncr_by_pax_90d,
+            vessel_inv_occupancy_pct: detail.vessel_inv_occupancy_pct,
+            corrected: true,
+          } : row),
+        } : prev);
+        const before = Number(result.before?.forecast_ncr_by_pax_90d || 0);
+        const after = Number(result.after?.forecast_ncr_by_pax_90d || 0);
+        setFeedbackMsg(vote === "down"
+          ? `已回写。90 天每客收入从 ${Math.round(before).toLocaleString("zh-CN")} 纠错为 ${Math.round(after).toLocaleString("zh-CN")}。`
+          : "已回写。这次点赞确认当前预测，数值保持不变。");
+      } else {
+        setCustomer((prev) => prev ? {
+          ...prev,
+          ml_propensity_prob: result.after?.ml_propensity_prob ?? prev.ml_propensity_prob,
+          ml_go_nogo: result.after?.ml_go_nogo ?? prev.ml_go_nogo,
+          corrected: true,
+        } : prev);
+        const before = Math.round((Number(result.before?.ml_propensity_prob) || 0) * 100);
+        const after = Math.round((Number(result.after?.ml_propensity_prob) || 0) * 100);
+        setFeedbackMsg(vote === "down"
+          ? `已回写。转化概率从 ${before}% 纠错为 ${after}%，跟进建议改为 ${result.after?.ml_go_nogo || "HOLD"}。`
+          : "已回写。这次点赞确认当前评分，数值保持不变。");
+        api.customer(targetId).then(setCustomer).catch(() => {});
+      }
+      setVote("");
+    } catch (err) {
+      setFeedbackMsg(err.message || "回写失败");
+    } finally {
+      setRewriteBusy(false);
+    }
   }
 
   async function ask(text) {
@@ -543,7 +672,7 @@ export default function App() {
               </div></div>
               <div className="grid g3 mb16">
                 {models.models.map((m) => (
-                  <div className="card model" key={m.score_name}><div className="mh"><div className="mn">{m.score_name}</div><span className="badge b-green">{m.status}</span></div><div className="ma">{Number(m.metric_value).toFixed(2)} <span>{m.metric_name}</span></div><div className="md">{m.note}</div><div className="meta"><span>v{m.version}</span><span>特征 {m.feature_count}</span><span>漂移 {m.drift_level}</span></div></div>
+                  <div className="card model clickable" key={m.score_name} onClick={() => openExplain(m.score_name)}><div className="mh"><div className="mn">{m.score_name}</div><span className="badge b-green">{m.status}</span></div><div className="ma">{Number(m.metric_value).toFixed(2)} <span>{m.metric_name}</span></div><div className="md">{m.note}</div><div className="meta"><span>v{m.version}</span><span>特征 {m.feature_count}</span><span>漂移 {m.drift_level}</span></div><span className="hint">查看算法解释图 ↗</span></div>
                 ))}
                 <div className="card model forecast" style={{ gridColumn: "span 3", cursor: "pointer" }} onClick={() => go("ml3")}><div className="mh"><div className="mn">动态销量仿真 What-if 求解器</div><span className="badge b-gold">规划中</span></div><div className="ma">30 / 60 / 90 / 120 <span>天</span></div><div className="md">模拟渠道投入与促销变量对营收的影响，测算销量缺口。结果只供复核。</div></div>
               </div>
@@ -583,7 +712,7 @@ export default function App() {
               <div className="card"><div className="card-h"><div className="card-t">航次 7/30/60/90 预测</div></div>
                 <table><thead><tr><th>航次</th><th>7天</th><th>30天</th><th>60天</th><th>90天</th><th>使用率</th></tr></thead>
                   <tbody>{models.voyages.map((v) => (
-                    <tr key={v.voyage_id}><td className="mono">{v.voyage_id}</td><td>{Number(v.forecast_ncr_by_pax_7d || 0).toFixed(0)}</td><td>{Number(v.forecast_ncr_by_pax_30d || 0).toFixed(0)}</td><td>{Number(v.forecast_ncr_by_pax_60d || 0).toFixed(0)}</td><td>{Number(v.forecast_ncr_by_pax_90d || 0).toFixed(0)}</td><td>{pct(v.vessel_inv_occupancy_pct)}</td></tr>
+                    <tr key={v.voyage_id} className={voyage?.voyage_id === v.voyage_id ? "sel" : ""} onClick={() => openVoyage(v.voyage_id)}><td className="mono">{v.voyage_id}{v.corrected ? " · 已纠错" : ""}</td><td>{Number(v.forecast_ncr_by_pax_7d || 0).toFixed(0)}</td><td>{Number(v.forecast_ncr_by_pax_30d || 0).toFixed(0)}</td><td>{Number(v.forecast_ncr_by_pax_60d || 0).toFixed(0)}</td><td>{Number(v.forecast_ncr_by_pax_90d || 0).toFixed(0)}</td><td>{pct(v.vessel_inv_occupancy_pct)}</td></tr>
                   ))}</tbody></table>
                 <Pager shown={models.voyage_page?.shown ?? models.voyages.length} page={models.voyage_page?.page ?? 1} pages={models.voyage_page?.pages ?? 1} total={models.voyage_page?.total ?? models.voyages.length} onPage={setModelPage} />
               </div>
@@ -848,7 +977,7 @@ export default function App() {
 
       {customer && (
         <div className="drawer on">
-          <div className="drawer-h"><div><div className="id">{customer.customer_id || customer.viking_id}</div><div className="sub">客户详情 · 来自 S3 业务库</div></div><span className="x" onClick={() => setCustomer(null)}>×</span></div>
+          <div className="drawer-h"><div><div className="id">{customer.customer_id || customer.viking_id}</div><div className="sub">客户详情 · 来自 S3 业务库{customer.corrected ? " · 已纠错" : ""}</div></div><span className="x" onClick={() => { setCustomer(null); setVote(""); setFeedbackMsg(""); }}>×</span></div>
           <div className="drawer-b">
             <div className="dblock"><h4>身份与标签</h4>
               <div className="kv"><span>阶段</span><span>{customer.stage_pred}</span></div>
@@ -861,9 +990,45 @@ export default function App() {
             <div className="dblock"><h4>5 条跟进建议</h4>
               {(customer.recommendations || []).map((t, i) => <div key={i} style={{ marginBottom: 6 }}><b>{i + 1}.</b> {t}</div>)}
             </div>
-            <button className="btn primary" style={{ width: "100%", marginBottom: 8 }} onClick={async () => { await api.feedback({ customer_id: customer.customer_id, verdict: "yes" }); setFeedbackMsg("已记录 Yes"); }}>Yes</button>
-            <button className="btn" style={{ width: "100%" }} onClick={async () => { await api.feedback({ customer_id: customer.customer_id, verdict: "fix", note: "需要复核" }); setFeedbackMsg("已记录 Fix it"); }}>Fix it</button>
-            {feedbackMsg && <div className="note" style={{ marginTop: 10 }}>{feedbackMsg}</div>}
+            <ReviewActions vote={vote} onVote={setVote} busy={rewriteBusy} msg={feedbackMsg} onRewrite={() => rewriteReview("customer", customer.customer_id || customer.viking_id)} />
+          </div>
+        </div>
+      )}
+
+      {voyage && (
+        <div className="drawer on">
+          <div className="drawer-h"><div><div className="id">{voyage.voyage_id}</div><div className="sub">航次复核 · {voyage.route_name || "—"} · {voyage.vessel_name || "—"}{voyage.corrected ? " · 已纠错" : ""}</div></div><span className="x" onClick={() => { setVoyage(null); setVote(""); setFeedbackMsg(""); }}>×</span></div>
+          <div className="drawer-b">
+            <div className="dblock"><h4>航次与库存</h4>
+              <div className="kv"><span>开航</span><span>{day(voyage.sailing_date)}</span></div>
+              <div className="kv"><span>已订舱位</span><span>{num(voyage.vessel_inv_sold_cabin)}</span></div>
+              <div className="kv"><span>剩余舱位</span><span>{num(voyage.vessel_inv_available_cabin)}</span></div>
+              <div className="kv"><span>使用率</span><span>{pct(voyage.vessel_inv_occupancy_pct)}</span></div>
+              <div className="kv"><span>建议价</span><span>{money(voyage.suggested_price_eur)}</span></div>
+              <div className="kv"><span>预订行</span><span>{num(voyage.booking_rows)}</span></div>
+            </div>
+            <div className="dblock"><h4>7 / 30 / 60 / 90 天预测</h4>
+              <div className="kv"><span>7 天</span><span>{money(voyage.forecast_ncr_by_pax_7d)}</span></div>
+              <div className="kv"><span>30 天</span><span>{money(voyage.forecast_ncr_by_pax_30d)}</span></div>
+              <div className="kv"><span>60 天</span><span>{money(voyage.forecast_ncr_by_pax_60d)}</span></div>
+              <div className="kv"><span>90 天</span><span>{money(voyage.forecast_ncr_by_pax_90d)}</span></div>
+            </div>
+            <div className="dblock"><h4>5 条复核建议</h4>
+              {(voyage.recommendations || []).map((t, i) => <div key={i} style={{ marginBottom: 6 }}><b>{i + 1}.</b> {t}</div>)}
+            </div>
+            <ReviewActions vote={vote} onVote={setVote} busy={rewriteBusy} msg={feedbackMsg} onRewrite={() => rewriteReview("voyage", voyage.voyage_id)} />
+          </div>
+        </div>
+      )}
+
+      {(explain || explainBusy) && (
+        <div className="explain-mask on" onClick={(e) => { if (e.target === e.currentTarget) setExplain(null); }}>
+          <div className="explain">
+            <div className="explain-h"><div><div className="t">{explain?.title || "解释"}</div><div className="s">{explainBusy ? "正在读取具体数据…" : (explain?.sub || "")}</div></div><span className="x" style={{ cursor: "pointer", fontSize: 20, lineHeight: 1 }} onClick={() => setExplain(null)}>×</span></div>
+            <div className="explain-b">
+              {explain && <ExplainChart detail={explain} />}
+              <div className="explain-pts">{(explain?.points || []).map((t, i) => <div key={i}><b>{i === 0 ? "业务解释：" : i === 1 ? "具体数据：" : "复核边界："}</b>{t}</div>)}</div>
+            </div>
           </div>
         </div>
       )}
