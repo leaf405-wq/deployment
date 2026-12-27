@@ -252,7 +252,7 @@ def arg(name, default=""):
     return default
 
 
-def query_cached(path, stage, category, sort_alert):
+def query_cached(path, stage, category, sort_alert, q="", page=1, page_size=20):
     con = duckdb.connect()
     con.execute(f"CREATE TEMP TABLE enriched AS SELECT * FROM read_parquet('{path}')")
     counts = con.execute(f"""
@@ -271,28 +271,40 @@ def query_cached(path, stage, category, sort_alert):
     if category:
         where.append(f"{category_sql()} = ?")
         params.append(int(category))
-    order = "CAST(COALESCE(ncr_risk_score, '0') AS DOUBLE) DESC, CAST(COALESCE(ml_propensity_prob, '0') AS DOUBLE) DESC" if sort_alert else "stage_pred, category_id"
-    limit = "LIMIT 40" if stage or category or sort_alert else ""
+    if q:
+        where.append("(LOWER(COALESCE(viking_id, '')) LIKE ? OR LOWER(COALESCE(LeadId, '')) LIKE ? OR LOWER(COALESCE(city, '')) LIKE ?)")
+        like = f"%{q.lower()}%"
+        params.extend([like, like, like])
+    order = "CAST(COALESCE(ncr_risk_score, '0') AS DOUBLE) DESC, CAST(COALESCE(ml_propensity_prob, '0') AS DOUBLE) DESC" if sort_alert else "stage_pred, LeadId"
+    filtered = f"""
+      SELECT *, {category_sql()} AS category_id
+      FROM enriched
+      WHERE {' AND '.join(where)}
+    """
+    total = con.execute(f"SELECT COUNT(*) FROM ({filtered})", params).fetchone()[0]
+    page = max(1, int(page or 1))
+    page_size = min(50, max(1, int(page_size or 20)))
+    pages = max(1, (int(total) + page_size - 1) // page_size)
+    if page > pages:
+        page = pages
+    offset = (page - 1) * page_size
     rows = con.execute(f"""
-      SELECT * FROM (
-        SELECT *, {category_sql()} AS category_id,
-               ROW_NUMBER() OVER (
-                 PARTITION BY COALESCE(stage_pred, 'S1'), {category_sql()}
-                 ORDER BY CAST(COALESCE(ml_propensity_prob, '0') AS DOUBLE) DESC
-               ) AS rn
-        FROM enriched
-        WHERE {' AND '.join(where)}
-      )
-      WHERE rn <= 2 OR ? = 1
+      SELECT * FROM ({filtered})
       ORDER BY {order}
-      {limit}
-    """, params + [1 if (stage or category or sort_alert) else 0]).fetchall()
+      LIMIT {page_size} OFFSET {offset}
+    """, params).fetchall()
     cols = [d[0] for d in con.description]
     con.close()
-    return counts, stage_counts, [dict(zip(cols, raw)) for raw in rows]
+    return counts, stage_counts, [dict(zip(cols, raw)) for raw in rows], {
+        "total": int(total),
+        "page": page,
+        "pages": pages,
+        "page_size": page_size,
+        "shown": len(rows),
+    }
 
 
-def present(counts, stage_counts, rows, stamp, cache_state):
+def present(counts, stage_counts, rows, stamp, cache_state, paging):
     people = []
     for row in rows:
         cat = int(row["category_id"] or 2)
@@ -357,6 +369,11 @@ def present(counts, stage_counts, rows, stamp, cache_state):
         "fingerprint": stamp,
         "cache": cache_state,
         "rows": people,
+        "total": paging["total"],
+        "page": paging["page"],
+        "pages": paging["pages"],
+        "page_size": paging["page_size"],
+        "shown": paging["shown"],
         "stages": [{"stage": stage, "count": count} for stage, count in stage_counts],
         "categories": [
             {"category_id": int(category_id), "category": f"{int(category_id)} {CATS[int(category_id) - 1]}", "count": count}
@@ -379,6 +396,9 @@ def main():
     stage = arg("--stage")
     category = arg("--category")
     sort_alert = "--sort-alert" in sys.argv
+    q = arg("--q")
+    page = arg("--page", "1")
+    page_size = arg("--page-size", "20")
     cache = os.environ.get("VIKING_CRM_CACHE", "")
     parquet = os.environ.get("VIKING_CRM_PARQUET", "")
     stamp = fingerprint()
@@ -397,8 +417,8 @@ def main():
         cache_state = "miss"
     else:
         cache_state = "hit"
-    counts, stage_counts, rows = query_cached(parquet, stage, category, sort_alert)
-    print(json.dumps(present(counts, stage_counts, rows, stamp, cache_state), ensure_ascii=False))
+    counts, stage_counts, rows, paging = query_cached(parquet, stage, category, sort_alert, q, page, page_size)
+    print(json.dumps(present(counts, stage_counts, rows, stamp, cache_state, paging), ensure_ascii=False))
 
 
 if __name__ == "__main__":

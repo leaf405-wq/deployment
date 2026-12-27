@@ -27,7 +27,8 @@ function num(n) {
 }
 
 function day(value) {
-  return String(value || "").slice(0, 10) || "—";
+  const text = String(value || "").slice(0, 10);
+  return !text || text === "null" || text === "None" ? "—" : text;
 }
 
 function money(n) {
@@ -36,10 +37,17 @@ function money(n) {
   return Math.round(v).toLocaleString("zh-CN");
 }
 
-function LineChart({ labels, series }) {
-  const width = 400;
-  const height = 190;
-  const pad = { l: 36, r: 12, t: 12, b: 28 };
+function formatChartValue(value, unit) {
+  const n = Number(value) || 0;
+  if (unit === "%") return `${Math.round(n * (n <= 1 ? 100 : 1))}%`;
+  if (Math.abs(n) >= 1000) return Math.round(n).toLocaleString("zh-CN");
+  return n.toFixed(n >= 10 ? 0 : 1);
+}
+
+function LineChart({ labels, series, unit = "" }) {
+  const width = 420;
+  const height = 210;
+  const pad = { l: 46, r: 16, t: 22, b: 28 };
   const values = series.flatMap((s) => s.values.map((v) => Number(v) || 0));
   const max = Math.max(...values, 0.01);
   const min = Math.min(...values, 0);
@@ -49,23 +57,78 @@ function LineChart({ labels, series }) {
   return (
     <svg className="chart-svg" viewBox={`0 0 ${width} ${height}`}>
       {[0, 0.5, 1].map((t) => {
+        const value = max - t * span;
         const yy = pad.t + t * (height - pad.t - pad.b);
-        return <line key={t} x1={pad.l} x2={width - pad.r} y1={yy} y2={yy} stroke="#E6EDF3" />;
+        return (
+          <g key={t}>
+            <line x1={pad.l} x2={width - pad.r} y1={yy} y2={yy} stroke="#E6EDF3" />
+            <text x={pad.l - 6} y={yy + 3} textAnchor="end" fontSize="9" fill="#8A97A5">{formatChartValue(value, unit)}</text>
+          </g>
+        );
       })}
       {series.map((s) => (
-        <polyline
-          key={s.name}
-          fill="none"
-          stroke={s.color}
-          strokeWidth="2.2"
-          points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")}
-        />
+        <g key={s.name}>
+          <polyline
+            fill="none"
+            stroke={s.color}
+            strokeWidth="2.2"
+            points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")}
+          />
+          {s.values.map((v, i) => (
+            <g key={`${s.name}-${i}`}>
+              <circle cx={x(i)} cy={y(v)} r="3" fill={s.color} />
+              {series.length === 1 && <text x={x(i)} y={y(v) - 7} textAnchor="middle" fontSize="9" fontWeight="700" fill={s.color}>{formatChartValue(v, unit)}</text>}
+            </g>
+          ))}
+        </g>
       ))}
       {labels.map((lab, i) => (
         <text key={lab} x={x(i)} y={height - 8} textAnchor="middle" fontSize="10" fill="#7A8897">{lab}</text>
       ))}
     </svg>
   );
+}
+
+function ChartLegend({ series, unit = "" }) {
+  return (
+    <div className="chart-legend">
+      {series.map((s) => (
+        <span key={s.name}>
+          <i style={{ background: s.color }}></i>
+          {s.name}
+          <b>{s.values.map((v) => formatChartValue(v, unit)).join(" / ")}</b>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function PageMeta({ shown, page = 1, pages = 1, total, unit = "条" }) {
+  return (
+    <div className="page-meta">
+      本页显示 <b>{num(shown)}</b> {unit} · 第 <b>{page}</b> / <b>{pages}</b> 页 · 总共 <b>{num(total)}</b> {unit}
+    </div>
+  );
+}
+
+function Pager({ shown, page = 1, pages = 1, total, unit = "条", onPage }) {
+  return (
+    <div className="pager">
+      <span>显示 <b>{num(shown)}</b> {unit} · 第 <b>{page}</b> / <b>{pages}</b> 页 · 总共 <b>{num(total)}</b> {unit}</span>
+      <span className="btns">
+        <button className="btn" disabled={page <= 1} onClick={() => onPage(page - 1)}>上一页</button>
+        <button className="btn" disabled={page >= pages} onClick={() => onPage(page + 1)}>下一页</button>
+      </span>
+    </div>
+  );
+}
+
+function slicePage(rows, page, size) {
+  const total = rows.length;
+  const pages = Math.max(1, Math.ceil(total / size));
+  const safe = Math.min(Math.max(1, page), pages);
+  const start = (safe - 1) * size;
+  return { rows: rows.slice(start, start + size), page: safe, pages, total, shown: Math.min(size, Math.max(0, total - start)) };
 }
 
 function Bars({ rows, labelKey, valueKey, format }) {
@@ -116,6 +179,16 @@ export default function App() {
   const [demo, setDemo] = useState(null);
   const [demoBusy, setDemoBusy] = useState(false);
   const [live, setLive] = useState(true);
+  const [voyagePage, setVoyagePage] = useState(1);
+  const [focusPage, setFocusPage] = useState(1);
+  const [crmPage, setCrmPage] = useState(1);
+  const [modelPage, setModelPage] = useState(1);
+  const [eventPage, setEventPage] = useState(1);
+  const [agentPage, setAgentPage] = useState(1);
+  const [vikingPage, setVikingPage] = useState(1);
+  const [dataPage, setDataPage] = useState(1);
+  const [horizon, setHorizon] = useState(90);
+  const [pickedEvent, setPickedEvent] = useState(null);
 
   useEffect(() => {
     loadConsole()
@@ -149,22 +222,41 @@ export default function App() {
       });
       return;
     }
-    api.whatif(wi).then(setWiOut).catch(() => {});
-  }, [wi, live, demo]);
+    api.whatif({ ...wi, horizon_days: horizon }).then(setWiOut).catch(() => {});
+  }, [wi, live, demo, horizon]);
+
+  useEffect(() => {
+    setCrmPage(1);
+  }, [search, stageFilter, categoryFilter, crmSort]);
 
   useEffect(() => {
     const handle = setTimeout(() => {
       if (!live) return;
       setCrmBusy(true);
-      api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort }).then(setCrm).catch(() => {}).finally(() => setCrmBusy(false));
+      api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort, page: crmPage, size: 20 }).then(setCrm).catch(() => {}).finally(() => setCrmBusy(false));
     }, 250);
     return () => clearTimeout(handle);
-  }, [search, stageFilter, categoryFilter, crmSort, live]);
+  }, [search, stageFilter, categoryFilter, crmSort, crmPage, live]);
+
+  useEffect(() => {
+    if (!live) return;
+    api.tower({ voyagePage, focusPage }).then(setTower).catch(() => {});
+  }, [voyagePage, focusPage, live]);
+
+  useEffect(() => {
+    if (!live) return;
+    api.models({ page: modelPage }).then(setModels).catch(() => {});
+  }, [modelPage, live]);
+
+  useEffect(() => {
+    if (!live) return;
+    api.security({ page: eventPage }).then(setSec).catch(() => {});
+  }, [eventPage, live]);
 
   async function refreshCrm() {
     setCrmBusy(true);
     try {
-      setCrm(await api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort, refresh: true }));
+      setCrm(await api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort, page: crmPage, size: 20, refresh: true }));
     } finally {
       setCrmBusy(false);
     }
@@ -206,6 +298,11 @@ export default function App() {
   }
 
   const crmRows = useMemo(() => crm?.rows || [], [crm]);
+  const vikingRows = useMemo(() => (viking?.rows || []).filter((r) => idFilter === "全部" || r.merge_status === idFilter), [viking, idFilter]);
+  const vikingSlice = slicePage(vikingRows, vikingPage, 8);
+  const agentSlice = slicePage(agent?.rows || [], agentPage, 8);
+  const dataRows = useMemo(() => [...(demo?.objects || []).map((o) => ({ name: o.key, rows: o.size, s3_key: o.last_modified, kind: "demo" })), ...(tables?.tables || [])], [demo, tables]);
+  const dataSlice = slicePage(dataRows, dataPage, 12);
 
   if (error) return <div className="err">无法连接业务库 API：{error}</div>;
   if (!tower) return <div className="loading">正在从 S3 业务库加载控制台…</div>;
@@ -241,25 +338,28 @@ export default function App() {
         <div className="content">
           {view === "tower" && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">经营总览</div><div className="page-sub">{demo ? `${live ? "图形来自" : "快照来自"} ${demo.source} · ${demo.analyzed_at}` : "正在读取 S3 Demo 目录"}</div></div></div>
+              <div className="page-head"><div><div className="page-title">Control Tower · 经营总览</div><div className="page-sub">全链路漏斗、渠道转化与今日运营重点 · 数据截至 T+1 06:30{demo ? ` · ${demo.source}` : ""}</div></div>
+                <div className="head-actions"><button className="btn" onClick={() => go("agent")}>进入坐席任务台</button></div></div>
+              <PageMeta shown={4} page={1} pages={1} total={4} unit="项指标" />
+              <div className="card mb16 meet-band"><div className="card-b"><div><b>定位与边界：</b>输出分析结果、业务建议、用户画像与数据洞察，不直接执行外呼或营销动作。</div><button className="btn primary" onClick={() => go("ml3")}>销量仿真 →</button></div></div>
               <div className="grid g4 mb16">
-                <Kpi lab="待跟进线索" val={demo?.kpis.leads ?? tower.kpis.follow} unit="人" chg="Demo/Dim_Lead_ML" />
-                <Kpi lab="高意向线索" val={demo?.kpis.high ?? tower.kpis.high} unit="人" chg="转化概率 ≥ 75%" />
+                <Kpi lab="今日待跟进" val={demo?.kpis.leads ?? tower.kpis.follow} unit="人" chg="Demo/Dim_Lead_ML" />
+                <Kpi lab="高意向线索" val={demo?.kpis.high ?? tower.kpis.high} unit="人" chg="分类 6 · 转化概率 ≥ 75%" />
                 <Kpi lab="NCR 风险名单" val={demo?.kpis.ncr ?? tower.kpis.ncr} unit="人" chg="需今日复核" warn />
-                <Kpi lab="接通率" val={pct(demo?.kpis.connect_rate ?? tower.kpis.connectRate)} unit="" chg="Demo 通话结果" />
+                <Kpi lab="接通 / 意向转化" val={pct(demo?.kpis.connect_rate ?? tower.kpis.connectRate)} unit="" chg="Demo 通话结果" />
               </div>
               {demo && (
                 <div className="grid g2 mb16">
                   <div className="card"><div className="card-h"><div className="card-t">7 / 30 / 60 / 90 天转化<small>Demo/Dim_Lead_ML</small></div></div>
                     <div className="card-b">
-                      <div className="chart-legend"><span><i style={{ background: "#2E4C70" }}></i>平均转化概率</span></div>
-                      <LineChart labels={demo.windows.map((w) => `${w.window}天`)} series={[{ name: "转化", color: "#2E4C70", values: demo.windows.map((w) => w.rate) }]} />
-                      <div className="chart-stat">90 天平均 <b>{pct(demo.windows[3]?.rate)}</b></div>
+                      <ChartLegend unit="%" series={[{ name: "平均转化概率", color: "#2E4C70", values: demo.windows.map((w) => w.rate) }]} />
+                      <LineChart unit="%" labels={demo.windows.map((w) => `${w.window}天`)} series={[{ name: "转化", color: "#2E4C70", values: demo.windows.map((w) => w.rate) }]} />
+                      <div className="chart-stat">90 天平均 <b>{pct(demo.windows[3]?.rate)}</b> · 样本 <b>{num(demo.kpis.leads)}</b> 人</div>
                     </div>
                   </div>
                   <div className="card"><div className="card-h"><div className="card-t">航次收入预测<small>Demo 行程结果表</small></div></div>
                     <div className="card-b">
-                      <div className="chart-legend"><span><i style={{ background: "#B8860B" }}></i>每客预测收入</span></div>
+                      <ChartLegend series={[{ name: "每客预测收入", color: "#B8860B", values: demo.forecast.map((w) => w.ncr) }]} />
                       <LineChart labels={demo.forecast.map((w) => `${w.window}天`)} series={[{ name: "收入", color: "#B8860B", values: demo.forecast.map((w) => w.ncr) }]} />
                       <div className="chart-stat">舱位使用率 <b>{pct(demo.kpis.occupancy)}</b> · 待售 <b>{num(demo.kpis.available_cabins)}</b></div>
                     </div>
@@ -267,18 +367,20 @@ export default function App() {
                 </div>
               )}
               <div className="grid g23 mb16">
-                <div className="card"><div className="card-h"><div className="card-t">客户阶段分布</div></div>
+                <div className="card"><div className="card-h"><div className="card-t">Customer Journey 漏斗<small>7 阶段 · 人数来自 Demo 结果表</small></div><span className="tiny">共 {(demo?.stages || tower.stages).length} 个阶段</span></div>
                   <div className="card-b">
                     {(demo?.stages || tower.stages).map((s) => (
-                      <div className="funnel-row" key={s.stage}><div className="funnel-lab"><b>{s.stage}</b></div><div className="funnel-track"><div className="funnel-fill" style={{ width: `${Math.max(8, (s.count / Math.max(demo?.kpis.leads || tower.kpis.follow, 1)) * 100)}%` }}></div></div><div className="funnel-val"><b>{num(s.count)}</b></div></div>
+                      <div className="funnel-row" key={s.stage}><div className="funnel-lab"><b>{s.stage}</b>{{ S1: "获客", S2: "互动", S3: "资格", S4: "报价", S5: "预订", S6: "履约", S7: "挽回" }[s.stage] || ""}</div><div className="funnel-track"><div className="funnel-fill" style={{ width: `${Math.max(8, (s.count / Math.max(demo?.kpis.leads || tower.kpis.follow, 1)) * 100)}%` }}></div></div><div className="funnel-val"><b>{num(s.count)}</b></div></div>
                     ))}
+                    <div className="foot-note">阶段人数按 Demo/Dim_Lead_ML.stage_pred 统计，合计 {num(demo?.kpis.leads ?? tower.kpis.follow)} 人。</div>
                   </div>
                 </div>
-                <div className="card"><div className="card-h"><div className="card-t">渠道转化对比</div></div>
+                <div className="card"><div className="card-h"><div className="card-t">渠道转化对比<small>同线索量级下的质量差异</small></div><span className="tiny">显示 {(demo?.channels || tower.channels).length} 个渠道</span></div>
                   <div className="card-b">
                     {(demo?.channels || tower.channels).map((c) => (
                       <div className="barrow" key={c.channel}><div className="bl">{c.channel}</div><div className="bt"><div className="bf" style={{ width: `${Math.max(6, (c.rate || 0) * 100)}%` }}></div></div><div className="bv">{pct(c.rate)}</div></div>
                     ))}
+                    <div className="note" style={{ marginTop: 16 }}>渠道转化率来自 Demo 结果表。数字用于复核，不自动调整投放。</div>
                   </div>
                 </div>
               </div>
@@ -287,12 +389,14 @@ export default function App() {
                   <tbody>{tower.voyages.map((v) => (
                     <tr key={`${v.voyage_id}-${v.sailing_date}`}><td className="mono">{v.voyage_id || "—"}</td><td>{day(v.sailing_date)}</td><td>{v.route_name || "—"}</td><td>{num(v.vessel_inv_sold_cabin)}</td><td>{num(v.vessel_inv_available_cabin)}</td><td>{num(v.vessel_inv_capacity_gap_cabin)}</td><td>{Number(v.suggested_price_eur) > 100000 ? "—" : money(v.suggested_price_eur)}</td></tr>
                   ))}</tbody></table>
+                <Pager shown={tower.voyage_page?.shown ?? tower.voyages.length} page={tower.voyage_page?.page ?? 1} pages={tower.voyage_page?.pages ?? 1} total={tower.voyage_page?.total ?? tower.voyages.length} onPage={setVoyagePage} />
               </div>
-              <div className="card"><div className="card-h"><div className="card-t">今日重点</div></div>
-                <table><thead><tr><th>线索编号</th><th>分类</th><th>阶段</th><th>状态</th><th>城市</th><th>概率</th></tr></thead>
+              <div className="card"><div className="card-h"><div className="card-t">今日重点 · 按警示打，不按平均数打<small>来自用户画像结果</small></div><button className="btn" onClick={() => go("agent")}>查看全部 →</button></div>
+                <table><thead><tr><th>VikingID</th><th>分类</th><th>阶段</th><th>状态</th><th>警示</th><th>建议动作</th></tr></thead>
                   <tbody>{tower.focus.map((r) => (
-                    <tr key={r.customer_id} onClick={() => openCustomer(r.customer_id)}><td className="mono"><b>{r.customer_id}</b></td><td>{r.segment_tag}</td><td className="stage">{r.stage_pred}</td><td>{r.status_text}</td><td>{r.city}</td><td>{pct(r.ml_propensity_prob)}</td></tr>
+                    <tr key={r.customer_id} onClick={() => openCustomer(r.customer_id)}><td className="mono"><b>{r.viking_id || r.customer_id}</b></td><td><span className="badge b-gold">{r.category || r.segment_tag}</span></td><td><span className="stage">{r.stage_pred}</span></td><td>{r.status_text}</td><td className="warncell">{r.alert_text || r.city}</td><td>{r.action_text || "跟进"}</td></tr>
                   ))}</tbody></table>
+                <Pager shown={tower.focus_page?.shown ?? tower.focus.length} page={tower.focus_page?.page ?? 1} pages={tower.focus_page?.pages ?? 1} total={tower.focus_page?.total ?? tower.focus.length} unit="人" onPage={setFocusPage} />
               </div>
             </section>
           )}
@@ -300,6 +404,7 @@ export default function App() {
           {view === "VikingID" && viking && (
             <section className="view on">
               <div className="page-head"><div><div className="page-title">VikingID 身份中心 · 归并规则</div><div className="page-sub">先合成一个人，再写三类标签。护照优先关联最早账号，多手机号临时归并，补齐证件后拆分。</div></div></div>
+              <PageMeta shown={vikingSlice.shown} page={vikingSlice.page} pages={vikingSlice.pages} total={vikingSlice.total} unit="行" />
               <div className="grid g4 mb16">
                 <Kpi lab="来源键总数" val={viking.total} unit="个" chg="身份键合计" />
                 <Kpi lab="线索编号" val={viking.merged} unit="个" chg="已进入归并" />
@@ -326,9 +431,10 @@ export default function App() {
                   <div className="chips" style={{ margin: 0 }}>{["全部", "已合并", "挂起"].map((name) => <span key={name} className={`chip${idFilter === name ? " on" : ""}`} onClick={() => setIdFilter(name)}>{name}</span>)}</div>
                 </div>
                   <table><thead><tr><th>来源</th><th>原值</th><th>VikingID</th><th>冲突</th><th>清洗</th><th>三类标签</th><th>阶段</th></tr></thead>
-                    <tbody>{(viking.rows || []).filter((r) => idFilter === "全部" || r.merge_status === idFilter).map((r, i) => (
+                    <tbody>{vikingSlice.rows.map((r, i) => (
                       <tr key={`${r.viking_id}-${r.source_type}-${i}`} onClick={() => openCustomer(r.viking_id)}><td>{r.source_type}</td><td className="mono">{r.source_mask}</td><td className="mono"><b>{r.viking_id}</b></td><td>{r.conflict_text}</td><td>{r.clean_action}</td><td><span className="badge b-gold">{r.tag_class}</span></td><td>{r.stage}</td></tr>
                     ))}</tbody></table>
+                  <Pager shown={vikingSlice.shown} page={vikingSlice.page} pages={vikingSlice.pages} total={vikingSlice.total} unit="行" onPage={setVikingPage} />
                 </div>
                 <div className="card"><div className="card-h"><div className="card-t">三类标签写在行上</div></div><div className="card-b">
                   <div style={{ marginBottom: 13 }}><div className="badge b-gold">营销 Lead</div><div style={{ fontSize: 11.5, marginTop: 6 }}>还在获客到报价，或沉默，或取消后要挽回。</div></div>
@@ -343,6 +449,7 @@ export default function App() {
             <section className="view on">
               <div className="page-head"><div><div className="page-title">用户画像模型 · 动态分群</div><div className="page-sub">8 个动态页 · 7 个 Journey · 事实标签 + S1–S7 维度标签 · 内容读取 s3://viking-dbx-s3/Demo/{crmBusy ? " · 正在读取" : ""}</div></div>
                 <div className="head-actions"><button className="btn" onClick={downloadCrm}>下载今日名单</button><button className="btn" onClick={refreshCrm}>重读 Demo</button><button className="btn primary" onClick={() => setCrmSort("alert")}>按警示排序</button></div></div>
+              <PageMeta shown={crm?.shown ?? crmRows.length} page={crm?.page ?? 1} pages={crm?.pages ?? 1} total={crm?.total ?? crmRows.length} unit="人" />
               <div className="card mb16"><div className="card-b" style={{ padding: "12px 16px" }}>
                 <div className="chips">
                   <span className={`chip${!stageFilter ? " on" : ""}`} onClick={() => setStageFilter("")}>全部阶段</span>
@@ -379,6 +486,7 @@ export default function App() {
                         <td className="warncell">{r.alert_text}</td>
                       </tr>
                     ))}</tbody></table>
+                  <Pager shown={crm?.shown ?? crmRows.length} page={crm?.page ?? 1} pages={crm?.pages ?? 1} total={crm?.total ?? crmRows.length} unit="人" onPage={setCrmPage} />
                 </div>
                 <div className="card"><div className="card-h"><div className="card-t">一个人 · 一个 VikingID<small>8 页分类</small></div></div><div className="card-b">
                   {(crm?.categories || []).map((c) => (
@@ -393,6 +501,7 @@ export default function App() {
           {view === "agent" && agent && (
             <section className="view on">
               <div className="page-head"><div><div className="page-title">坐席任务台 · 今日优先跟进</div><div className="page-sub">按线索意向和风险排序，意向得分来自线索结果，不再使用同一任务分</div></div></div>
+              <PageMeta shown={agentSlice.shown} page={agentSlice.page} pages={agentSlice.pages} total={agentSlice.total} unit="条" />
               <div className="grid g4 mb16">
                 <Kpi lab="待呼任务" val={agent.pending} unit="条" chg="未开始" />
                 <Kpi lab="高意向" val={agent.high} unit="人" chg="意向 ≥ 75%" />
@@ -401,7 +510,7 @@ export default function App() {
               </div>
               <div className="card"><div className="card-h"><div className="card-t">坐席任务清单</div></div>
                 <table><thead><tr><th>优先</th><th>VikingID</th><th>电话</th><th>意向得分</th><th>分类</th><th>阶段 / 状态</th><th>NCR 风险</th><th>警示与动作</th></tr></thead>
-                  <tbody>{agent.rows.map((r) => (
+                  <tbody>{agentSlice.rows.map((r) => (
                     <tr key={r.task_id} onClick={() => openCustomer(r.customer_id)}>
                       <td><span className="badge b-gold">{String(r.rank).padStart(2, "0")}</span></td>
                       <td className="mono"><b>{r.customer_id || "—"}</b></td>
@@ -413,39 +522,61 @@ export default function App() {
                       <td className="warncell">{r.alert_text}</td>
                     </tr>
                   ))}</tbody></table>
+                <Pager shown={agentSlice.shown} page={agentSlice.page} pages={agentSlice.pages} total={agentSlice.total} unit="条" onPage={setAgentPage} />
               </div>
             </section>
           )}
 
           {view === "ml" && models && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">预测监控</div><div className="page-sub">评分版本、区分度与航次预测</div></div></div>
+              <div className="page-head"><div><div className="page-title">ML Tower · 预测监控</div><div className="page-sub">模型版本、特征漂移与 T+1 批量任务状态 · 7/30/60/90 天收入与船仓预测</div></div>
+                <div className="head-actions"><button className="btn" onClick={() => go("ml2")}>预测验证</button></div></div>
+              <PageMeta shown={models.models.length} page={1} pages={1} total={models.models.length} unit="个模型" />
+              <div className="card mb16"><div className="card-h"><div className="card-t">T+1 批量链路<small>每天 06:30 自动运行</small></div><span className="badge b-green">本轮已完成</span></div><div className="card-b">
+                <div className="pipe">
+                  <div className="pnode"><div className="pcircle ok">1</div><div className="pt">读已合并行</div><div className="ps">身份键</div></div><div className="pline ok"></div>
+                  <div className="pnode"><div className="pcircle ok">2</div><div className="pt">特征加工</div><div className="ps">阶段 / 渠道 / 标签</div></div><div className="pline ok"></div>
+                  <div className="pnode"><div className="pcircle ok">3</div><div className="pt">模型打分</div><div className="ps">转化 / 留存 / NCR</div></div><div className="pline ok"></div>
+                  <div className="pnode"><div className="pcircle ok">4</div><div className="pt">写回名单</div><div className="ps">8 页分类与警示</div></div><div className="pline ok"></div>
+                  <div className="pnode"><div className="pcircle ok">5</div><div className="pt">推送坐席</div><div className="ps">次日优先清单</div></div>
+                </div>
+              </div></div>
               <div className="grid g3 mb16">
                 {models.models.map((m) => (
-                  <div className="card model" key={m.score_name}><div className="mh"><div className="mn">{m.score_name}</div><span className="badge b-green">{m.status}</span></div><div className="ma">{m.metric_value} <span>{m.metric_name}</span></div><div className="md">{m.note}</div><div className="meta"><span>v{m.version}</span><span>特征 {m.feature_count}</span><span>漂移 {m.drift_level}</span></div></div>
+                  <div className="card model" key={m.score_name}><div className="mh"><div className="mn">{m.score_name}</div><span className="badge b-green">{m.status}</span></div><div className="ma">{Number(m.metric_value).toFixed(2)} <span>{m.metric_name}</span></div><div className="md">{m.note}</div><div className="meta"><span>v{m.version}</span><span>特征 {m.feature_count}</span><span>漂移 {m.drift_level}</span></div></div>
                 ))}
+                <div className="card model forecast" style={{ gridColumn: "span 3", cursor: "pointer" }} onClick={() => go("ml3")}><div className="mh"><div className="mn">动态销量仿真 What-if 求解器</div><span className="badge b-gold">规划中</span></div><div className="ma">30 / 60 / 90 / 120 <span>天</span></div><div className="md">模拟渠道投入与促销变量对营收的影响，测算销量缺口。结果只供复核。</div></div>
               </div>
-              {demo && (
-                <div className="grid g2 mb16">
-                  <div className="card"><div className="card-h"><div className="card-t">近期航次收入预测</div></div>
-                    <div className="card-b">
-                      <LineChart
-                        labels={demo.voyage_series.map((v) => String(v.sailing_date).slice(5, 10))}
-                        series={[
-                          { name: "7天", color: "#2E4C70", values: demo.voyage_series.map((v) => v.ncr_7d) },
-                          { name: "90天", color: "#B8860B", values: demo.voyage_series.map((v) => v.ncr_90d) },
-                        ]}
-                      />
-                      <div className="chart-legend"><span><i style={{ background: "#2E4C70" }}></i>7 天</span><span><i style={{ background: "#B8860B" }}></i>90 天</span></div>
+              {(models.series || demo?.voyage_series) && (
+                <div className="card mb16">
+                  <div className="card-h"><div className="card-t">7 / 30 / 60 / 90 天预测<small>同一航次随窗口变化</small></div><span className="tiny">显示 {(models.series || demo.voyage_series).length} 个航次</span></div>
+                  <div className="card-b">
+                    <div className="grid g2c">
+                      <div>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: "var(--navy)", marginBottom: 2 }}>收入预测</div>
+                        <ChartLegend series={[
+                          { name: "7天", color: "#2E7D5B", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_7d ?? v.ncr_7d) },
+                          { name: "30天", color: "#2E4C70", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_30d ?? v.ncr_30d) },
+                          { name: "60天", color: "#B8860B", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_60d ?? v.ncr_60d) },
+                          { name: "90天", color: "#8A97A5", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_90d ?? v.ncr_90d) },
+                        ]} />
+                        <LineChart
+                          labels={(models.series || demo.voyage_series).map((v) => String(v.sailing_date).slice(5, 10))}
+                          series={[
+                            { name: "7天", color: "#2E7D5B", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_7d ?? v.ncr_7d) },
+                            { name: "30天", color: "#2E4C70", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_30d ?? v.ncr_30d) },
+                            { name: "60天", color: "#B8860B", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_60d ?? v.ncr_60d) },
+                            { name: "90天", color: "#8A97A5", values: (models.series || demo.voyage_series).map((v) => v.forecast_ncr_by_pax_90d ?? v.ncr_90d) },
+                          ]}
+                        />
+                      </div>
+                      <div>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: "var(--navy)", marginBottom: 2 }}>船仓使用率</div>
+                        <ChartLegend unit="%" series={[{ name: "使用率", color: "#2E4C70", values: (models.series || demo.voyage_series).map((v) => v.vessel_inv_occupancy_pct ?? v.occupancy) }]} />
+                        <LineChart unit="%" labels={(models.series || demo.voyage_series).map((v) => String(v.sailing_date).slice(5, 10))} series={[{ name: "使用率", color: "#2E4C70", values: (models.series || demo.voyage_series).map((v) => v.vessel_inv_occupancy_pct ?? v.occupancy) }]} />
+                      </div>
                     </div>
-                  </div>
-                  <div className="card"><div className="card-h"><div className="card-t">逐月存续与流失</div></div>
-                    <div className="card-b">
-                      <LineChart labels={demo.tenure.map((_, i) => `M${i + 1}`)} series={[{ name: "存续", color: "#2E7D5B", values: demo.tenure }]} />
-                      <div className="chart-legend"><span><i style={{ background: "#2E7D5B" }}></i>逐月存续</span></div>
-                      <LineChart labels={demo.churn.map((_, i) => `M${i + 1}`)} series={[{ name: "流失", color: "#B4472F", values: demo.churn }]} />
-                      <div className="chart-legend"><span><i style={{ background: "#B4472F" }}></i>逐月流失</span></div>
-                    </div>
+                    <div className="note" style={{ marginTop: 12 }}>每个点都标出数值。船仓预测只给库存建议，不自动调价。</div>
                   </div>
                 </div>
               )}
@@ -454,97 +585,255 @@ export default function App() {
                   <tbody>{models.voyages.map((v) => (
                     <tr key={v.voyage_id}><td className="mono">{v.voyage_id}</td><td>{Number(v.forecast_ncr_by_pax_7d || 0).toFixed(0)}</td><td>{Number(v.forecast_ncr_by_pax_30d || 0).toFixed(0)}</td><td>{Number(v.forecast_ncr_by_pax_60d || 0).toFixed(0)}</td><td>{Number(v.forecast_ncr_by_pax_90d || 0).toFixed(0)}</td><td>{pct(v.vessel_inv_occupancy_pct)}</td></tr>
                   ))}</tbody></table>
+                <Pager shown={models.voyage_page?.shown ?? models.voyages.length} page={models.voyage_page?.page ?? 1} pages={models.voyage_page?.pages ?? 1} total={models.voyage_page?.total ?? models.voyages.length} onPage={setModelPage} />
               </div>
             </section>
           )}
 
           {view === "ml2" && models && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">预测验证</div><div className="page-sub">用线索实际转化核对评分结果</div></div></div>
-              <div className="grid g2">
-                {models.validation.map((v) => (
-                  <div className="card" key={v.metric_group}><div className="card-h"><div className="card-t">{v.metric_group} 结算</div></div>
-                    <div className="card-b">
+              <div className="page-head"><div><div className="page-title">ML Tower 2 · 预测验证</div><div className="page-sub">航次回归结算（TN / TP / FN / FP）· 潜客转化特征重要性 · 回归行与样本口径</div></div>
+                <div className="head-actions"><button className="btn" onClick={() => go("ml")}>← 预测监控</button></div></div>
+              <PageMeta shown={(models.revenue ? 1 : 0) + (models.cabin ? 1 : 0) + (models.validation || []).length} page={1} pages={1} total={(models.revenue ? 1 : 0) + (models.cabin ? 1 : 0) + (models.validation || []).length} unit="组结算" />
+              <div className="card mb16">
+                <div className="card-h"><div className="card-t">假设验证 · 回归结算（TN / TP / FN / FP）<small>连续预测按业务阈值二值化后核对</small></div><span className="tiny">航次样本 {num(models.samples?.voyages ?? 0)}</span></div>
+                <div className="card-b grid g2c">
+                  {[["收入预测结算", models.revenue, `阈值 ≥ ${money(models.revenue?.threshold)}，对照使用率`], ["船仓预测结算", models.cabin, "阈值 ≥ 80% 使用率"]].map(([title, v, note]) => v && (
+                    <div key={title}>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: "var(--navy)", marginBottom: 8 }}>{title} · {note}</div>
+                      <div className="cm-head"><span>实际达标</span><span>实际未达标</span></div>
                       <div className="cm-grid">
-                        <div className="cm-cell tp"><div className="cm-k">判对且转化</div><div className="cm-v">{v.tp}</div></div>
-                        <div className="cm-cell fp"><div className="cm-k">判高但未转化</div><div className="cm-v">{v.fp}</div></div>
-                        <div className="cm-cell fn"><div className="cm-k">判低但已转化</div><div className="cm-v">{v.fn}</div></div>
-                        <div className="cm-cell tn"><div className="cm-k">判低且未转化</div><div className="cm-v">{v.tn}</div></div>
+                        <div className="cm-cell tp"><div className="cm-k">TP · 预测达标 / 实际达标</div><div className="cm-v">{num(v.tp)}</div></div>
+                        <div className="cm-cell fp"><div className="cm-k">FP · 预测达标 / 实际未达标</div><div className="cm-v">{num(v.fp)}</div></div>
+                        <div className="cm-cell fn"><div className="cm-k">FN · 预测未达标 / 实际达标</div><div className="cm-v">{num(v.fn)}</div></div>
+                        <div className="cm-cell tn"><div className="cm-k">TN · 预测未达标 / 实际未达标</div><div className="cm-v">{num(v.tn)}</div></div>
                       </div>
-                      <div className="cm-metrics"><span>精确率 <b>{pct(v.precision)}</b></span><span>召回率 <b>{pct(v.recall)}</b></span><span>综合 <b>{pct(v.f1)}</b></span></div>
+                      <div className="cm-metrics"><span>精确率 <b>{pct(v.precision)}</b></span><span>召回率 <b>{pct(v.recall)}</b></span><span>准确率 <b>{pct(v.accuracy)}</b></span><span>F1 <b>{pct(v.f1)}</b></span></div>
                     </div>
+                  ))}
+                </div>
+              </div>
+              {(models.validation || []).map((v) => (
+                <div className="card mb16" key={v.metric_group}><div className="card-h"><div className="card-t">{v.metric_group} · 线索转化结算</div><span className="tiny">样本 {num(Number(v.tp) + Number(v.fp) + Number(v.fn) + Number(v.tn))}</span></div>
+                  <div className="card-b">
+                    <div className="cm-grid">
+                      <div className="cm-cell tp"><div className="cm-k">TP · 判对且转化</div><div className="cm-v">{num(v.tp)}</div></div>
+                      <div className="cm-cell fp"><div className="cm-k">FP · 判高但未转化</div><div className="cm-v">{num(v.fp)}</div></div>
+                      <div className="cm-cell fn"><div className="cm-k">FN · 判低但已转化</div><div className="cm-v">{num(v.fn)}</div></div>
+                      <div className="cm-cell tn"><div className="cm-k">TN · 判低且未转化</div><div className="cm-v">{num(v.tn)}</div></div>
+                    </div>
+                    <div className="cm-metrics"><span>精确率 <b>{pct(v.precision)}</b></span><span>召回率 <b>{pct(v.recall)}</b></span><span>综合 <b>{pct(v.f1)}</b></span></div>
                   </div>
-                ))}
+                </div>
+              ))}
+              <div className="grid g2">
+                <div className="card"><div className="card-h"><div className="card-t">特征重要性 · 潜客转化模型</div><span className="tiny">显示 {(models.features || []).length} 项</span></div><div className="card-b">
+                  {(models.features || []).map((f) => (
+                    <div className="barrow" key={f.name}><div className="bl">{f.name}</div><div className="bt"><div className="bf" style={{ width: `${Math.max(6, f.value * 100)}%` }}></div></div><div className="bv">{Number(f.value).toFixed(2)}</div></div>
+                  ))}
+                </div></div>
+                <div className="card"><div className="card-h"><div className="card-t">回归行与样本口径</div></div><div className="card-b">
+                  <div style={{ fontSize: 12, lineHeight: 2, color: "var(--body)" }}>
+                    <div>回归行： <b style={{ color: "var(--ink)" }}>NCR、阶段、渠道、舱、票价</b></div>
+                    <div>样本：新客 {num(models.samples?.newer)} 人 · 老客 {num(models.samples?.older)} 人</div>
+                    <div>航次样本 {num(models.samples?.voyages)} 个</div>
+                    <div>挂起行与冲突行 <span className="badge b-red">不进样本</span></div>
+                  </div>
+                  <div className="note" style={{ marginTop: 14 }}>结算数字来自当前业务库航次和线索结果，用于复核，不是演示固定值。</div>
+                </div></div>
               </div>
             </section>
           )}
 
           {view === "ml3" && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">销量仿真</div><div className="page-sub">调整投入后重算营收、缺口与回报，结果只供复核</div></div></div>
-              <div className="card"><div className="card-b">
-                <div className="wi-controls">
-                  {[["web_spend_k", "官网留资投入", 300], ["wecom_spend_k", "企微导流投入", 300], ["phone_spend_k", "电话咨询投入", 300], ["buy_spend_k", "外部采买投入", 300], ["discount_pct", "促销强度（折扣 %）", 25], ["early_bird_pct", "早鸟套餐投放（% 覆盖）", 100]].map(([k, lab, max]) => (
-                    <div className="wi-slider" key={k}><div className="wi-lab"><span>{lab}</span><span className="wi-val">{wi[k]}</span></div><input type="range" min="0" max={max} value={wi[k]} onChange={(e) => setWi({ ...wi, [k]: Number(e.target.value) })} /></div>
-                  ))}
-                </div>
-                {wiOut && (
-                  <div className="wi-out">
-                    <div className="wi-kpi"><div className="k">仿真预测营收</div><div className="v">{num(wiOut.revenue_ek)} 千</div></div>
-                    <div className="wi-kpi"><div className="k">销量缺口（舱位）</div><div className="v warn">{num(wiOut.cabin_gap)}</div></div>
-                    <div className="wi-kpi"><div className="k">投入回报</div><div className="v good">{wiOut.roi}</div></div>
-                    <div className="wi-kpi"><div className="k">较静态测算提升</div><div className="v good">{wiOut.lift_pct}%</div></div>
+              <div className="page-head"><div><div className="page-title">ML Model Tower 3 · 销量仿真</div><div className="page-sub">动态销量仿真 What-if · 标签体系 · 外部事件入模 · 结果只供复核</div></div>
+                <div className="head-actions"><button className="btn" onClick={() => go("ml2")}>← 预测验证</button><button className="btn primary" onClick={() => go("data")}>数据需求清单 →</button></div></div>
+              <PageMeta shown={9} page={1} pages={1} total={9} unit="项需求" />
+              <div className="card mb16">
+                <div className="card-h"><div className="card-t">动态销量仿真 What-if 求解器<small>模拟渠道投入与促销变量对最终营收的影响，测算销量缺口并给出投入建议</small></div>
+                  <div className="horizon-tabs">{[30, 60, 90, 120].map((d) => <span key={d} className={horizon === d ? "on" : ""} onClick={() => setHorizon(d)}>{d} 天</span>)}</div></div>
+                <div className="card-b">
+                  <div className="wi-controls">
+                    {[["web_spend_k", "官网留资投入（€k）", 300], ["wecom_spend_k", "企微导流投入（€k）", 300], ["phone_spend_k", "电话咨询投入（€k）", 300], ["buy_spend_k", "外部采买投入（€k）", 300], ["discount_pct", "促销强度（折扣 %）", 25], ["early_bird_pct", "早鸟套餐投放（% 覆盖）", 100]].map(([k, lab, max]) => (
+                      <div className="wi-slider" key={k}><div className="wi-lab"><span>{lab}</span><span className="wi-val">{wi[k]}</span></div><input type="range" min="0" max={max} value={wi[k]} onChange={(e) => setWi({ ...wi, [k]: Number(e.target.value) })} /></div>
+                    ))}
                   </div>
-                )}
-                {wiOut && <div className="wi-rec">{wiOut.recommendation}</div>}
-              </div></div>
+                  {wiOut && (
+                    <div className="wi-out">
+                      <div className="wi-kpi"><div className="k">仿真预测营收</div><div className="v">{num(wiOut.revenue_ek)} 千</div></div>
+                      <div className="wi-kpi"><div className="k">销量缺口（舱位）</div><div className="v warn">{num(wiOut.cabin_gap)}</div></div>
+                      <div className="wi-kpi"><div className="k">营销投入 ROI</div><div className="v good">{wiOut.roi}</div></div>
+                      <div className="wi-kpi"><div className="k">较静态队列测算提升</div><div className="v good">{wiOut.lift_pct}%</div></div>
+                    </div>
+                  )}
+                  {(wiOut?.channels || []).map((c, i) => (
+                    <div className="wi-bar-row" key={c.name}><span>{c.name}</span><div className="wi-bar-track"><div className={`wi-bar-fill${i < 2 ? " green" : ""}`} style={{ width: `${Math.max(6, (c.value / Math.max(...wiOut.channels.map((x) => x.value), 1)) * 100)}%` }}></div></div><b>{num(c.value)}</b></div>
+                  ))}
+                  {wiOut && <div className="wi-rec"><b>最优投入建议（{horizon} 天窗口）：</b>{wiOut.recommendation}</div>}
+                  <div className="note" style={{ marginTop: 10 }}>输出为投入建议，不自动调整预算或票价。当前窗口 {horizon} 天。</div>
+                </div>
+              </div>
+              <div className="card mb16"><div className="card-h"><div className="card-t">最新需求清单<small>按优先级排列</small></div><span className="tiny">共 9 项 · 显示 9 项 · 第 1 / 1 页</span></div>
+                <table><thead><tr><th>#</th><th>需求主题</th><th>方法</th><th>优先级</th><th>状态</th><th>依赖数据与边界</th></tr></thead><tbody>
+                  <tr><td><span className="badge b-navy">01</span></td><td><b>动态销量仿真 What-if</b></td><td>仿真 + 投入优化</td><td><span className="badge b-gold">P1</span></td><td>规划中</td><td>渠道投入、促销、库存、30/60/90/120 周期</td></tr>
+                  <tr><td><span className="badge b-navy">02</span></td><td><b>客户分层与标签体系</b></td><td>事实标签 + S1–S7</td><td><span className="badge b-green">P0</span></td><td>进行中</td><td>地址、行为、历史航次</td></tr>
+                  <tr><td><span className="badge b-navy">03</span></td><td><b>基础销量与船仓预测</b></td><td>回归结算 TN/TP/FN/FP</td><td><span className="badge b-green">P0</span></td><td>已交付</td><td>航次库存与收入预测，不自动调价</td></tr>
+                  <tr><td><span className="badge b-navy">04</span></td><td><b>外部事件因子纳入预测</b></td><td>置信度 / 时间衰减 + 有符号 β</td><td><span className="badge b-gold">P1</span></td><td>已建</td><td>活动事件样本</td></tr>
+                  <tr><td><span className="badge b-navy">05</span></td><td><b>单客户洞察</b></td><td>全旅程 + 5 条跟进建议</td><td><span className="badge b-gold">P1</span></td><td>可预览</td><td>点击客户行打开右侧视图</td></tr>
+                  <tr><td><span className="badge b-navy">06</span></td><td><b>客服对话质检</b></td><td>通话结果与意向</td><td><span className="badge b-gold">P1</span></td><td>待口径确认</td><td>通话明细</td></tr>
+                  <tr><td><span className="badge b-navy">07</span></td><td><b>自然语言问数</b></td><td>业务库查询</td><td><span className="badge b-blue">P2</span></td><td>可用</td><td>数字来自已入库结果</td></tr>
+                  <tr><td><span className="badge b-navy">08</span></td><td><b>数据质量治理</b></td><td>校验与口径统一</td><td><span className="badge b-green">P0</span></td><td>分批落地</td><td>源表只读，结果写入 Demo/</td></tr>
+                  <tr><td><span className="badge b-red">09</span></td><td>延后项</td><td>待评估</td><td><span className="badge b-red">延后</span></td><td>暂搁置</td><td>数据积累不足</td></tr>
+                </tbody></table>
+              </div>
+              <div className="grid g2">
+                <div className="card"><div className="card-h"><div className="card-t">单客户洞察<small>点击客户行打开</small></div></div><div className="card-b">
+                  <div style={{ fontSize: 12, lineHeight: 1.9, color: "var(--body)" }}>全旅程状态、关键事件、阶段判断，以及 5 条跟进建议。可从经营总览或坐席任务台点开一位客户。</div>
+                  <button className="btn primary" style={{ marginTop: 10 }} onClick={() => tower.focus[0] && openCustomer(tower.focus[0].customer_id)}>预览单客户洞察 →</button>
+                </div></div>
+                <div className="card"><div className="card-h"><div className="card-t">落地优先级</div></div><div className="card-b">
+                  <div className="tl"><b>P0</b>数据质量、客户分层、基础销量预测</div>
+                  <div className="tl"><b>P1</b>销量仿真、外部事件、单客户洞察</div>
+                  <div className="tl"><b>P2</b>问数路径</div>
+                  <div className="note" style={{ marginTop: 10 }}>结果只用于分析和建议，不自动执行。</div>
+                </div></div>
+              </div>
             </section>
           )}
 
           {view === "ncr" && ncr && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">NCR 结果</div><div className="page-sub">转化窗口来自 Demo 结果表，高风险 {num(demo?.kpis.ncr ?? ncr.risk)} 人</div></div></div>
-              <div className="card"><table><thead><tr><th>窗口</th><th>转化率</th><th>样本</th></tr></thead>
-                <tbody>{(demo?.windows || ncr.windows).map((w) => <tr key={w.window}><td>{w.window} 天</td><td>{pct(w.rate)}</td><td>{num(demo?.kpis.leads ?? w.sample)}</td></tr>)}</tbody></table></div>
+              <div className="page-head"><div><div className="page-title">NCR 结果闭合</div><div className="page-sub">新客转化、老客留存、客单价与 NCR · 高风险 {num(demo?.kpis.ncr ?? ncr.risk)} 人</div></div></div>
+              <PageMeta shown={(ncr.newWindows || ncr.windows || []).length + (ncr.retention || []).length} page={1} pages={1} total={ncr.leads} unit="人" />
+              <div className="grid g4 mb16">
+                <div className="card model"><div className="mh"><div className="mn">转化打分</div><span className="badge b-navy">预测</span></div><div className="md">新客这个窗口会不会转化</div></div>
+                <div className="card model"><div className="mh"><div className="mn">留存</div><span className="badge b-navy">预测</span></div><div className="md">老客再联系后的留存</div></div>
+                <div className="card model"><div className="mh"><div className="mn">分群</div><span className="badge b-navy">分群</span></div><div className="md">人落在 8 页里的哪一个</div></div>
+                <div className="card model"><div className="mh"><div className="mn">回归</div><span className="badge b-navy">解释</span></div><div className="md">客单价和 NCR 由什么组成</div></div>
+              </div>
+              <div className="grid g2 mb16">
+                <div className="card"><div className="card-h"><div className="card-t">新客 · 转化</div><span className="tiny">样本 {num(ncr.newer ?? ncr.leads)} · 显示 {(ncr.newWindows || ncr.windows).length} 行 · 第 1 / 1 页</span></div>
+                  <table><thead><tr><th>窗口</th><th>转化率</th><th>样本</th><th>这一窗在看什么</th></tr></thead><tbody>
+                    {(ncr.newWindows || ncr.windows).map((w) => <tr key={w.window}><td><b>{w.window} 天</b></td><td><b>{pct(w.rate)}</b></td><td>{num(w.sample)}</td><td>{w.window <= 30 ? "有没有进入互动" : w.window <= 60 ? "有没有发出报价" : "有没有付订金"}</td></tr>)}
+                  </tbody></table>
+                </div>
+                <div className="card"><div className="card-h"><div className="card-t">老客 · 留存</div><span className="tiny">样本 {num(ncr.older ?? ncr.leads)} · 显示 {(ncr.retention || []).length} 行 · 第 1 / 1 页</span></div>
+                  <table><thead><tr><th>窗口</th><th>留存率</th><th>样本</th><th>这一窗在看什么</th></tr></thead><tbody>
+                    {(ncr.retention || []).map((w) => <tr key={w.window}><td><b>{w.window} 天</b></td><td><b>{pct(w.rate)}</b></td><td>{num(w.sample)}</td><td>{w.window <= 30 ? "仍有有效接触" : w.window <= 90 ? "没有取消也没有沉默" : "半年后仍可联系"}</td></tr>)}
+                  </tbody></table>
+                </div>
+              </div>
               {demo && (
-                <div className="card" style={{ marginTop: 16 }}><div className="card-h"><div className="card-t">转化窗口曲线</div></div>
-                  <div className="card-b"><LineChart labels={demo.windows.map((w) => `${w.window}天`)} series={[{ name: "转化", color: "#2E4C70", values: demo.windows.map((w) => w.rate) }]} /></div>
+                <div className="card mb16"><div className="card-h"><div className="card-t">转化窗口曲线</div></div>
+                  <div className="card-b">
+                    <ChartLegend unit="%" series={[{ name: "转化率", color: "#2E4C70", values: demo.windows.map((w) => w.rate) }]} />
+                    <LineChart unit="%" labels={demo.windows.map((w) => `${w.window}天`)} series={[{ name: "转化", color: "#2E4C70", values: demo.windows.map((w) => w.rate) }]} />
+                  </div>
                 </div>
               )}
+              <div className="grid g23">
+                <div className="card"><div className="card-h"><div className="card-t">结果集交回五个部门</div></div><div className="card-b">
+                  <div className="kv"><span>技术部</span><span>特征、切分、模型版本；挂起和冲突退回身份页</span></div>
+                  <div className="kv"><span>财务部</span><span>解释每客收入；客单价、成本、未付尾款单列</span></div>
+                  <div className="kv"><span>运营部</span><span>老客留存；预订和履约阶段的尾款、护照、投诉</span></div>
+                  <div className="kv"><span>营销部</span><span>写回警示：今日必打、沉默、取消挽回</span></div>
+                  <div className="kv"><span>业务部</span><span>新客转化；按渠道决定先打哪批</span></div>
+                  <div className="note" style={{ marginTop: 14 }}>闭合：标签 → 警示 → 样本 → 五部门结果集 → 回写与反馈。</div>
+                </div></div>
+                <div className="card"><div className="card-h"><div className="card-t">客单价 / 成本 / 盈利口径</div></div><div className="card-b">
+                  <div style={{ fontSize: 12, lineHeight: 1.9, color: "var(--body)" }}>
+                    <p><b style={{ color: "var(--navy)" }}>客单价</b> 新客首单、老客复购分开算。</p>
+                    <p><b style={{ color: "var(--navy)" }}>成本</b> 每条有效线索的成本和它带来的收入一起看。</p>
+                    <p><b style={{ color: "var(--navy)" }}>盈利</b> 净贡献读每客收入；尾款未付单列。</p>
+                  </div>
+                  <div className="note" style={{ marginTop: 14 }}>预测项：客单价、收入、舱位使用率、留存率。</div>
+                </div></div>
+              </div>
             </section>
           )}
 
           {view === "sec" && sec && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">安全管控</div><div className="page-sub">活动事件影响与访问留痕</div></div></div>
-              <div className="grid g2">
-                <div className="card"><div className="card-h"><div className="card-t">活动事件</div></div>
-                  <table><thead><tr><th>事件</th><th>影响系数</th><th>置信度</th></tr></thead>
-                    <tbody>{(demo?.events || sec.events).map((e, i) => <tr key={`${e.title}-${i}`}><td>{e.title}</td><td>{e.beta ?? e.event_beta_signed}</td><td>{e.confidence ?? e.event_confidence}</td></tr>)}</tbody></table>
-                  {demo && <div className="card-b"><Bars rows={demo.events.map((e) => ({ ...e, mag: Math.abs(Number(e.beta) || 0) }))} labelKey="title" valueKey="mag" format={(v) => Number(v).toFixed(2)} /></div>}
+              <div className="page-head"><div><div className="page-title">安全管控塔 · 外部事件因子与权限审计</div><div className="page-sub">活动事件的置信度与时间衰减 · 纳入销量预测复核 · 部门视图隔离与访问留痕</div></div></div>
+              <PageMeta shown={sec.event_page?.shown ?? sec.events.length} page={sec.event_page?.page ?? 1} pages={sec.event_page?.pages ?? 1} total={sec.event_page?.total ?? sec.events.length} unit="条事件" />
+              <div className="card mb16">
+                <div className="card-h"><div className="card-t">外部因素回归 · 对 NCR 与船仓使用率的有符号影响<small>事件置信度 / 时间衰减 → 有符号 β</small></div><span className="tiny">总共 {num(sec.event_page?.total ?? sec.events.length)} 条</span></div>
+                <div className="card-b">
+                  <div className="grid g23">
+                    <div>
+                      <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--navy)", marginBottom: 8 }}>标准化系数 β · NCR / 船仓使用率</div>
+                      {sec.events.map((e, i) => {
+                        const beta = Number(e.event_beta_signed ?? e.beta) || 0;
+                        const width = Math.min(48, Math.abs(beta) * 18);
+                        return (
+                          <div className={`ext-row${pickedEvent === i ? " sel" : ""}`} key={`${e.title}-${i}`} onClick={() => setPickedEvent(i)}>
+                            <div className="ext-name">{e.title}</div>
+                            <div className="ext-track"><div className="ext-zero"></div><div className="ext-bar" style={{ left: beta < 0 ? `${50 - width}%` : "50%", width: `${width}%`, background: beta < 0 ? "#B4472F" : "#2E7D5B" }}></div></div>
+                            <div className={`ext-val ${beta < 0 ? "ext-neg" : "ext-pos"}`}>{beta < 0 ? "−" : "+"}{Math.abs(Number(e.event_impact_ncr_ek ?? beta)).toFixed(1)} / {Number(e.event_impact_occupancy_pt || 0).toFixed(1)}pt</div>
+                          </div>
+                        );
+                      })}
+                      <div className="note" style={{ marginTop: 10 }}>红色为负向，绿色为正向。系数只用于复核与重预测，不触发自动调价。</div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--navy)", marginBottom: 8 }}>活动事件流</div>
+                      {sec.events.map((e, i) => (
+                        <div className={`wq-item${pickedEvent === i ? " sel" : ""}`} key={`feed-${e.title}-${i}`} onClick={() => setPickedEvent(i)}>
+                          <div className="wq-title">{e.title}</div>
+                          <div className="wq-meta">{day(e.event_date)} · {day(e.city) === "—" ? "—" : e.city}</div>
+                          <div className="wq-beta">β = {Number(e.event_beta_signed || 0).toFixed(2)} · 置信度 {Number(e.event_confidence || 0).toFixed(2)} · 半衰期 {e.event_half_life_days || "—"} 天</div>
+                        </div>
+                      ))}
+                      <div className="note">{pickedEvent == null ? "点击事件或系数行查看映射与建议。" : `${sec.events[pickedEvent]?.title} · 影响 ${Number(sec.events[pickedEvent]?.event_impact_ncr_ek || 0).toFixed(2)}，使用率 ${Number(sec.events[pickedEvent]?.event_impact_occupancy_pt || 0).toFixed(2)} pt。`}</div>
+                    </div>
+                  </div>
                 </div>
-                <div className="card"><div className="card-h"><div className="card-t">访问留痕</div></div><div className="card-b">{sec.audit.map((a) => <div className="tl" key={a.ts + a.action}><b>{a.ts}</b>{a.actor} · {a.action}</div>)}</div></div>
+                <Pager shown={sec.event_page?.shown ?? sec.events.length} page={sec.event_page?.page ?? 1} pages={sec.event_page?.pages ?? 1} total={sec.event_page?.total ?? sec.events.length} unit="条事件" onPage={setEventPage} />
               </div>
+              <div className="card mb16"><div className="card-h"><div className="card-t">外部事件纳入销量预测 · 置信度与时间衰减</div></div>
+                <div className="card-b grid g3">
+                  <div><div className="badge b-navy">活动事件入库</div><div style={{ fontSize: 11.5, color: "var(--body)", marginTop: 7, lineHeight: 1.7 }}>沙龙、发布会等活动写入事件结果表，带城市和日期。</div></div>
+                  <div><div className="badge b-gold">置信度 × 时间衰减</div><div style={{ fontSize: 11.5, color: "var(--body)", marginTop: 7, lineHeight: 1.7 }}>每条事件标注置信度与半衰期，近期高置信事件权重大。</div></div>
+                  <div><div className="badge b-green">入模与重预测</div><div style={{ fontSize: 11.5, color: "var(--body)", marginTop: 7, lineHeight: 1.7 }}>有符号 β 进入销量复核。只做决策支持，不自动调价。</div></div>
+                </div>
+              </div>
+              <div className="grid g2 mb16">
+                <div className="card"><div className="card-h"><div className="card-t">部门视图隔离</div><span className="tiny">显示 5 行 · 第 1 / 1 页 · 共 5 行</span></div><table><thead><tr><th>角色</th><th>可见页面</th><th>敏感字段</th><th>写回权限</th></tr></thead><tbody>
+                  <tr><td>数据组</td><td>VikingID 身份中心</td><td><span className="badge b-red">原值可见</span></td><td>合并 / 挂起</td></tr>
+                  <tr><td>营销部</td><td>用户画像模型</td><td><span className="badge b-green">已掩码</span></td><td>警示备注</td></tr>
+                  <tr><td>坐席</td><td>坐席任务台</td><td><span className="badge b-green">已掩码</span></td><td>通话标记</td></tr>
+                  <tr><td>财务部</td><td>NCR 结果</td><td><span className="badge b-green">仅汇总</span></td><td>口径签字</td></tr>
+                  <tr><td>管理层</td><td>经营总览</td><td><span className="badge b-green">汇总</span></td><td>无明细写回</td></tr>
+                </tbody></table></div>
+                <div className="card"><div className="card-h"><div className="card-t">访问留痕</div><span className="tiny">显示 {sec.audit.length} 条 · 第 1 / 1 页 · 共 {sec.audit.length} 条</span></div><div className="card-b">
+                  {sec.audit.map((a) => <div className="tl" key={a.ts + a.action}><b>{a.ts}</b>{a.actor} · {a.action}</div>)}
+                  <div className="note" style={{ marginTop: 12 }}>电话等身份字段已掩码。源表只读。</div>
+                </div></div>
+              </div>
+              <div className="card"><div className="card-h"><div className="card-t">非功能边界</div></div><div className="card-b grid g3">
+                <div><div className="badge b-navy">调度</div><div style={{ marginTop: 8, fontSize: 12, color: "var(--body)" }}>日批量 T+1，每日 06:30 生成次日清单。</div></div>
+                <div><div className="badge b-navy">时效</div><div style={{ marginTop: 8, fontSize: 12, color: "var(--body)" }}>标签来自上游结果表，不承诺通话中实时刷新。</div></div>
+                <div><div className="badge b-navy">扩展</div><div style={{ marginTop: 8, fontSize: 12, color: "var(--body)" }}>预留对接呼叫中心前端，作为后续实施。</div></div>
+              </div></div>
             </section>
           )}
 
           {view === "data" && tables && (
             <section className="view on">
               <div className="page-head"><div><div className="page-title">数据需求清单 · 当前库表</div><div className="page-sub">源表来自 s3://viking-dbx-s3，结果写入 Demo/。下方对象清单直接读取 Demo 目录。</div></div></div>
-              {demo && (
-                <div className="card mb16"><div className="card-h"><div className="card-t">Demo 目录对象</div></div>
-                  <table><thead><tr><th>对象</th><th>大小</th><th>更新时间</th></tr></thead>
-                    <tbody>{demo.objects.map((o) => <tr key={o.key}><td className="mono">{o.key}</td><td>{num(o.size)}</td><td>{o.last_modified}</td></tr>)}</tbody></table>
-                </div>
-              )}
-              <div className="card"><table><thead><tr><th>表名</th><th>行数</th><th>位置</th></tr></thead>
-                <tbody>{tables.tables.map((t) => <tr key={t.name}><td className="mono">{t.name}</td><td>{t.rows}</td><td className="mono">{t.s3_key || "本地业务库"}</td></tr>)}</tbody></table></div>
+              <PageMeta shown={dataSlice.shown} page={dataSlice.page} pages={dataSlice.pages} total={dataSlice.total} unit="项" />
+              <div className="card"><table><thead><tr><th>表名 / 对象</th><th>行数或大小</th><th>位置</th></tr></thead>
+                <tbody>{dataSlice.rows.map((t) => <tr key={t.name}><td className="mono">{t.name}</td><td>{num(t.rows)}</td><td className="mono">{t.s3_key || "本地业务库"}</td></tr>)}</tbody></table>
+                <Pager shown={dataSlice.shown} page={dataSlice.page} pages={dataSlice.pages} total={dataSlice.total} unit="项" onPage={setDataPage} />
+              </div>
             </section>
           )}
 
           {view === "chat" && (
             <section className="view on">
               <div className="page-head"><div><div className="page-title">问数</div><div className="page-sub">问题由业务库查询回答</div></div></div>
+              <PageMeta shown={chat.length} page={1} pages={1} total={chat.length} unit="条消息" />
               <div className="card chatwrap">
                 <div className="chatbody">{chat.map((m, i) => <div key={i} className={`msg ${m.role}`}>{m.text}</div>)}</div>
                 <div className="suggest">

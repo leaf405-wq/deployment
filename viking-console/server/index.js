@@ -52,6 +52,38 @@ function maskPhone(value) {
   return `${digits.slice(0, 3)}****${digits.slice(-4)}`;
 }
 
+function pageArgs(req, fallback = 12) {
+  const size = Math.min(50, Math.max(1, Number(req.query.size || fallback) || fallback));
+  const page = Math.max(1, Number(req.query.page || 1) || 1);
+  return { page, size, offset: (page - 1) * size };
+}
+
+function pageMeta(total, page, size, shown) {
+  const pages = Math.max(1, Math.ceil(Number(total || 0) / size));
+  const safePage = Math.min(page, pages);
+  return { total: Number(total || 0), page: safePage, pages, page_size: size, shown };
+}
+
+function matrix(rows, predKey, actualKey, threshold, actualThreshold = threshold) {
+  let tp = 0;
+  let fp = 0;
+  let fn = 0;
+  let tn = 0;
+  for (const row of rows) {
+    const pred = Number(row[predKey]) >= threshold;
+    const actual = Number(row[actualKey]) >= actualThreshold;
+    if (pred && actual) tp += 1;
+    else if (pred && !actual) fp += 1;
+    else if (!pred && actual) fn += 1;
+    else tn += 1;
+  }
+  const precision = tp + fp ? tp / (tp + fp) : 0;
+  const recall = tp + fn ? tp / (tp + fn) : 0;
+  const accuracy = rows.length ? (tp + tn) / rows.length : 0;
+  const f1 = precision + recall ? (2 * precision * recall) / (precision + recall) : 0;
+  return { tp, fp, fn, tn, precision, recall, accuracy, f1, sample: rows.length, threshold };
+}
+
 function wrap(handler) {
   return (req, res) => {
     try {
@@ -230,10 +262,10 @@ app.get("/api/health", wrap((_req, res) => {
   });
 }));
 
-app.get("/api/console/tower", wrap((_req, res) => {
+app.get("/api/console/tower", wrap((req, res) => {
   const follow = get("SELECT COUNT(*) AS n FROM Dim_Lead").n;
-  const high = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE ml_propensity_prob >= 0.75").n;
-  const ncr = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE ncr_risk_score >= 0.6").n;
+  const high = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE CAST(ml_propensity_prob AS REAL) >= 0.75").n;
+  const ncr = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE CAST(ncr_risk_score AS REAL) >= 0.6").n;
   const calls = get("SELECT COUNT(*) AS n, SUM(connected) AS c FROM fact_aliyun_cdr_detail_ML");
   const connectRate = calls.n ? Number(calls.c || 0) / calls.n : 0;
   const stages = all(`
@@ -251,16 +283,38 @@ app.get("/api/console/tower", wrap((_req, res) => {
     ORDER BY total DESC
     LIMIT 8
   `).map((c) => ({ ...c, rate: c.total ? c.converted / c.total : 0 }));
+  const voyagePage = pageArgs({ query: { page: req.query.voyage_page, size: req.query.voyage_size } }, 12);
+  const voyageTotal = get("SELECT COUNT(*) AS n FROM voyage_board").n;
   const voyages = all(`
     SELECT voyage_id, sailing_date, route_name, vessel_name,
            vessel_inv_sold_cabin, vessel_inv_available_cabin, vessel_inv_capacity_gap_cabin,
            vessel_inv_occupancy_pct, suggested_price_eur
     FROM voyage_board
     ORDER BY sailing_date DESC
-    LIMIT 12
-  `);
-  const focus = all(`${leadSelect()} ORDER BY COALESCE(m.ml_propensity_prob, 0) DESC LIMIT 8`).map(publicLead);
-  res.json({ kpis: { follow, high, ncr, connectRate }, stages, channels, voyages, focus });
+    LIMIT ? OFFSET ?
+  `, [voyagePage.size, voyagePage.offset]);
+  const focusPage = pageArgs({ query: { page: req.query.focus_page, size: req.query.focus_size } }, 8);
+  const focusTotal = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE CAST(ml_propensity_prob AS REAL) >= 0.75 OR CAST(ncr_risk_score AS REAL) >= 0.6").n;
+  const focus = all(`
+    ${leadSelect()}
+    WHERE CAST(COALESCE(m.ml_propensity_prob, 0) AS REAL) >= 0.75 OR CAST(COALESCE(m.ncr_risk_score, 0) AS REAL) >= 0.6
+    ORDER BY CAST(COALESCE(m.ncr_risk_score, 0) AS REAL) DESC, CAST(COALESCE(m.ml_propensity_prob, 0) AS REAL) DESC
+    LIMIT ? OFFSET ?
+  `, [focusPage.size, focusPage.offset]).map((row) => ({
+    ...publicLead(row),
+    category: categoryOf(row),
+    alert_text: alertFor(row),
+    action_text: alertFor(row).split("→").pop().trim(),
+  }));
+  res.json({
+    kpis: { follow, high, ncr, connectRate },
+    stages,
+    channels,
+    voyages,
+    focus,
+    voyage_page: pageMeta(voyageTotal, voyagePage.page, voyagePage.size, voyages.length),
+    focus_page: pageMeta(focusTotal, focusPage.page, focusPage.size, focus.length),
+  });
 }));
 
 app.get("/api/console/customer/:customer_id", wrap((req, res) => {
@@ -302,26 +356,79 @@ app.get("/api/console/customer/:customer_id", wrap((req, res) => {
   });
 }));
 
-app.get("/api/console/ml/models", wrap((_req, res) => {
+app.get("/api/console/ml/models", wrap((req, res) => {
   const models = all("SELECT * FROM score_registry");
   const validation = all("SELECT * FROM score_validation");
-  const events = all(`
-    SELECT e.Id AS event_id, e.Name AS title, e.Date AS event_date, e.CampaignCity AS city,
-           m.event_beta_signed, m.event_confidence, m.event_decay_factor,
-           m.event_impact_ncr_ek, m.event_impact_occupancy_pt
-    FROM dim_event e
-    LEFT JOIN dim_event_ML m ON m.Id = e.Id
-    ORDER BY e.Date DESC
-    LIMIT 20
-  `);
+  const voyagePage = pageArgs(req, 12);
+  const voyageTotal = get("SELECT COUNT(*) AS n FROM voyage_board").n;
   const voyages = all(`
-    SELECT voyage_id, forecast_ncr_by_pax_7d, forecast_ncr_by_pax_30d,
+    SELECT voyage_id, sailing_date, forecast_ncr_by_pax_7d, forecast_ncr_by_pax_30d,
            forecast_ncr_by_pax_60d, forecast_ncr_by_pax_90d, vessel_inv_occupancy_pct
     FROM voyage_board
     ORDER BY sailing_date DESC
-    LIMIT 12
+    LIMIT ? OFFSET ?
+  `, [voyagePage.size, voyagePage.offset]);
+  const series = all(`
+    SELECT sailing_date, forecast_ncr_by_pax_7d, forecast_ncr_by_pax_30d,
+           forecast_ncr_by_pax_60d, forecast_ncr_by_pax_90d, vessel_inv_occupancy_pct
+    FROM voyage_board
+    WHERE COALESCE(voyage_id, '') <> ''
+      AND CAST(forecast_ncr_by_pax_90d AS REAL) BETWEEN 2000 AND 80000
+    ORDER BY sailing_date DESC
+    LIMIT 8
+  `).reverse();
+  const settleRows = all(`
+    SELECT CAST(forecast_ncr_by_pax_90d AS REAL) AS forecast_ncr_by_pax_90d,
+           CAST(vessel_inv_occupancy_pct AS REAL) AS vessel_inv_occupancy_pct,
+           CASE WHEN CAST(vessel_inv_sold_cabin AS REAL) + CAST(vessel_inv_available_cabin AS REAL) = 0 THEN 0
+                ELSE CAST(vessel_inv_sold_cabin AS REAL) / (CAST(vessel_inv_sold_cabin AS REAL) + CAST(vessel_inv_available_cabin AS REAL))
+           END AS sold_share
+    FROM voyage_board
   `);
-  res.json({ models, validation, events, voyages });
+  const revenueCut = get("SELECT AVG(CAST(forecast_ncr_by_pax_90d AS REAL)) AS v FROM voyage_board")?.v || 0;
+  const occCut = get("SELECT AVG(CAST(vessel_inv_occupancy_pct AS REAL)) AS v FROM voyage_board")?.v || 0;
+  const revenue = matrix(settleRows, "forecast_ncr_by_pax_90d", "vessel_inv_occupancy_pct", Number(revenueCut), Number(occCut));
+  const cabin = matrix(settleRows, "sold_share", "vessel_inv_occupancy_pct", 0.8);
+  const stageSpread = all(`
+    SELECT stage_pred AS name, AVG(CAST(ml_propensity_prob AS REAL)) AS rate
+    FROM Dim_Lead_ML GROUP BY 1
+  `);
+  const channelSpread = all(`
+    SELECT COALESCE(NULLIF(channel, ''), '未知') AS name, AVG(CAST(ml_propensity_prob AS REAL)) AS rate
+    FROM Dim_Lead_ML GROUP BY 1
+  `);
+  const segmentSpread = all(`
+    SELECT COALESCE(NULLIF(segment_tag, ''), '未知') AS name, AVG(CAST(ml_propensity_prob AS REAL)) AS rate
+    FROM Dim_Lead_ML GROUP BY 1
+  `);
+  const spread = (rows) => {
+    const rates = rows.map((r) => Number(r.rate) || 0);
+    return rates.length ? Math.max(...rates) - Math.min(...rates) : 0;
+  };
+  const rawFeatures = [
+    { name: "当前阶段", value: spread(stageSpread) },
+    { name: "渠道来源", value: spread(channelSpread) },
+    { name: "三类标签", value: spread(segmentSpread) },
+    { name: "转化窗口", value: Number(get("SELECT AVG(CAST(conv_90d_prob AS REAL)) - AVG(CAST(conv_7d_prob AS REAL)) AS v FROM Dim_Lead_ML")?.v || 0) },
+    { name: "NCR 风险", value: Number(get("SELECT AVG(CAST(ncr_risk_score AS REAL)) AS v FROM Dim_Lead_ML")?.v || 0) },
+  ];
+  const featureMax = Math.max(...rawFeatures.map((f) => f.value), 0.01);
+  const features = rawFeatures
+    .map((f) => ({ name: f.name, value: Math.round((f.value / featureMax) * 100) / 100 }))
+    .sort((a, b) => b.value - a.value);
+  const newSample = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE segment_tag = 'New to Brand'").n;
+  const oldSample = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE segment_tag IN ('Past Pax', 'Previous Buyer')").n;
+  res.json({
+    models,
+    validation,
+    voyages,
+    series,
+    revenue,
+    cabin,
+    features,
+    samples: { newer: newSample, older: oldSample, voyages: voyageTotal },
+    voyage_page: pageMeta(voyageTotal, voyagePage.page, voyagePage.size, voyages.length),
+  });
 }));
 
 app.post("/api/console/whatif", wrap((req, res) => {
@@ -347,19 +454,26 @@ app.post("/api/console/whatif", wrap((req, res) => {
       SELECT COUNT(*) / 2 FROM voyage_board WHERE suggested_price_eur BETWEEN 200 AND 80000
     )
   `);
-  const gap = Math.round(Number(board?.gap || 0));
+  const gap = Math.round(Number(board?.gap || 0) * (horizon / 90));
   const spend = web + wecom + phone + buy;
-  const conv = Number(get("SELECT AVG(ml_propensity_prob) AS v FROM Dim_Lead_ML")?.v || 0);
+  const conv = Number(get("SELECT AVG(CAST(ml_propensity_prob AS REAL)) AS v FROM Dim_Lead_ML")?.v || 0);
   const priceFactor = Math.min(1.4, Math.max(0.7, Number(priceRow?.price || 10000) / 20000));
   const revenue = Math.round((spend * (1.4 + conv * 3) * priceFactor * (horizon / 90) * (1 + early / 400) * (1 - discount / 200)) * 10) / 10;
   const roi = spend ? Math.round((revenue / spend) * 100) / 100 : 0;
-  const lift = Math.round((conv * 8 + spend / 90 + early / 25 - discount / 12) * 10) / 10;
+  const lift = Math.round((conv * 8 + spend / 90 + early / 25 - discount / 12) * (horizon / 90) * 10) / 10;
+  const channels = [
+    { name: "官网留资", spend: web, value: Math.round(web * (1.5 + conv) * (horizon / 90) * 10) / 10 },
+    { name: "企微导流", spend: wecom, value: Math.round(wecom * (1.4 + conv) * (horizon / 90) * 10) / 10 },
+    { name: "电话咨询", spend: phone, value: Math.round(phone * (1.2 + conv) * (horizon / 90) * 10) / 10 },
+    { name: "外部采买", spend: buy, value: Math.round(buy * (0.8 + conv) * (horizon / 90) * 10) / 10 },
+  ];
   const result = {
     horizon_days: horizon,
     revenue_ek: revenue,
     cabin_gap: gap,
     roi,
     lift_pct: lift,
+    channels,
     recommendation: `建议把预算更多放到官网与企微。当前待售 ${gap.toLocaleString("zh-CN")} 舱，结果只供人工复核，不自动改价。`,
   };
   run("INSERT INTO whatif_runs (horizon_days, payload, result, created_at) VALUES (?,?,?,?)", [
@@ -499,6 +613,9 @@ function runCrmFromS3(query) {
   if (query.stage) args.push("--stage", query.stage);
   if (query.category) args.push("--category", query.category);
   if (query.sortAlert) args.push("--sort-alert");
+  if (query.q) args.push("--q", query.q);
+  if (query.page) args.push("--page", String(query.page));
+  if (query.pageSize) args.push("--page-size", String(query.pageSize));
   const run = () => new Promise((resolve, reject) => {
     const child = spawn("python3", args, {
       env: { ...process.env, VIKING_CRM_PARQUET: parquet },
@@ -547,11 +664,10 @@ app.get("/api/console/crm", async (req, res) => {
       category,
       refresh: String(req.query.refresh || "") === "1",
       sortAlert: String(req.query.sort || "") === "alert",
+      q: String(req.query.q || "").trim(),
+      page: String(req.query.page || "1"),
+      pageSize: String(req.query.size || "20"),
     });
-    const q = String(req.query.q || "").trim().toLowerCase();
-    if (q) {
-      data.rows = data.rows.filter((row) => `${row.viking_id} ${row.customer_id} ${row.city || ""} ${row.category}`.toLowerCase().includes(q));
-    }
     res.json(data);
   } catch (err) {
     console.error(err);
@@ -621,23 +737,44 @@ app.get("/api/console/agent", wrap((_req, res) => {
 app.get("/api/console/ncr", wrap((_req, res) => {
   const sample = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML").n;
   const windows = [7, 30, 60, 90].map((d) => {
-    const row = get(`SELECT AVG(conv_${d}d_prob) AS rate FROM Dim_Lead_ML`);
+    const row = get(`SELECT AVG(CAST(conv_${d}d_prob AS REAL)) AS rate FROM Dim_Lead_ML`);
     return { window: d, rate: row.rate || 0, sample };
   });
-  const risk = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE ncr_risk_score >= 0.6").n;
-  res.json({ windows, leads: sample, risk });
+  const risk = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE CAST(ncr_risk_score AS REAL) >= 0.6").n;
+  const newer = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE segment_tag = 'New to Brand'").n;
+  const older = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE segment_tag IN ('Past Pax', 'Previous Buyer')").n;
+  const retention = [1, 2, 3, 6].map((month) => {
+    const col = `tenure_m${String(month).padStart(2, "0")}`;
+    const row = get(`SELECT AVG(CAST(${col} AS REAL)) AS rate FROM Dim_Lead_ML`);
+    return { window: month * 30, rate: row.rate || 0, sample: older || sample };
+  });
+  const newWindows = [30, 60, 90].map((d) => {
+    const row = get(`SELECT AVG(CAST(conv_${d}d_prob AS REAL)) AS rate FROM Dim_Lead_ML WHERE segment_tag = 'New to Brand'`);
+    return { window: d, rate: row.rate || 0, sample: newer };
+  });
+  res.json({ windows, leads: sample, risk, newer, older, retention, newWindows });
 }));
 
-app.get("/api/console/security", wrap((_req, res) => {
+app.get("/api/console/security", wrap((req, res) => {
+  const paging = pageArgs(req, 12);
+  const total = get("SELECT COUNT(DISTINCT Name) AS n FROM dim_event").n;
   const events = all(`
-    SELECT e.Name AS title, e.Date AS event_date, m.event_beta_signed, m.event_confidence
-    FROM dim_event e
-    LEFT JOIN dim_event_ML m ON m.Id = e.Id
-    ORDER BY ABS(COALESCE(m.event_beta_signed, 0)) DESC
-    LIMIT 20
-  `);
+    SELECT title, event_date, city, event_beta_signed, event_confidence, event_half_life_days,
+           event_impact_ncr_ek, event_impact_occupancy_pt, event_decay_factor
+    FROM (
+      SELECT e.Name AS title, e.Date AS event_date, e.CampaignCity AS city,
+             m.event_beta_signed, m.event_confidence, m.event_half_life_days,
+             m.event_impact_ncr_ek, m.event_impact_occupancy_pt, m.event_decay_factor,
+             ROW_NUMBER() OVER (PARTITION BY e.Name ORDER BY e.Date DESC) AS rn
+      FROM dim_event e
+      LEFT JOIN dim_event_ML m ON m.Id = e.Id
+    )
+    WHERE rn = 1
+    ORDER BY event_date DESC
+    LIMIT ? OFFSET ?
+  `, [paging.size, paging.offset]);
   const audit = all("SELECT * FROM access_audit");
-  res.json({ events, audit });
+  res.json({ events, audit, event_page: pageMeta(total, paging.page, paging.size, events.length) });
 }));
 
 app.get("/api/console/tables", wrap((_req, res) => {

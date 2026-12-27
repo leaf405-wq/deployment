@@ -82,9 +82,20 @@ export async function loadConsole() {
 
 export const api = {
   health: () => req("/api/health"),
-  tower: () => req("/api/console/tower"),
+  tower: (filters = {}) => {
+    const params = new URLSearchParams();
+    if (filters.voyagePage) params.set("voyage_page", filters.voyagePage);
+    if (filters.focusPage) params.set("focus_page", filters.focusPage);
+    const query = params.toString();
+    return req(`/api/console/tower${query ? `?${query}` : ""}`);
+  },
   customer: (id) => req(`/api/console/customer/${encodeURIComponent(id)}`),
-  models: () => req("/api/console/ml/models"),
+  models: (filters = {}) => {
+    const params = new URLSearchParams();
+    if (filters.page) params.set("page", filters.page);
+    const query = params.toString();
+    return req(`/api/console/ml/models${query ? `?${query}` : ""}`);
+  },
   whatif: (body) => req("/api/console/whatif", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   ask: (q) => req(`/api/console/genie/ask?q=${encodeURIComponent(q)}`),
   feedback: (body) => req("/api/console/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
@@ -96,12 +107,19 @@ export const api = {
     if (filters.category) params.set("category", filters.category);
     if (filters.sort) params.set("sort", filters.sort);
     if (filters.refresh) params.set("refresh", "1");
+    if (filters.page) params.set("page", filters.page);
+    if (filters.size) params.set("size", filters.size);
     const query = params.toString();
     return req(`/api/console/crm${query ? `?${query}` : ""}`);
   },
   agent: () => req("/api/console/agent"),
   ncr: () => req("/api/console/ncr"),
-  security: () => req("/api/console/security"),
+  security: (filters = {}) => {
+    const params = new URLSearchParams();
+    if (filters.page) params.set("page", filters.page);
+    const query = params.toString();
+    return req(`/api/console/security${query ? `?${query}` : ""}`);
+  },
   tables: () => req("/api/console/tables"),
   demo: (refresh = false) => req(`/api/console/demo${refresh ? "?refresh=1" : ""}`),
 };

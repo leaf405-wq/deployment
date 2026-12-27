@@ -314,6 +314,13 @@ tbody tr:hover{background:#F4F8FC!important}
 .conf-pill{display:inline-block;font-family:Consolas,monospace;font-size:9.5px;background:#EEF3F8;color:var(--navy2);border-radius:3px;padding:1px 5px;margin-right:5px}
 .decay-pill{display:inline-block;font-family:Consolas,monospace;font-size:9.5px;background:#FBF3E3;color:var(--gold);border-radius:3px;padding:1px 5px}
 
+.pager{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 16px;border-top:1px solid var(--line);font-size:11px;color:var(--body)}
+.pager>span:first-child{white-space:normal;line-height:1.6}
+.pager b{color:var(--navy)}
+.pager .btns{display:flex;gap:6px}
+.page-meta{font-size:11px;color:var(--muted);margin:-8px 0 14px}
+.page-meta b{color:var(--navy)}
+.chart-legend b{color:var(--navy);font-weight:700;margin-left:3px}
 .view{display:none}
 .view.on{display:block}
 .loading,.err{padding:24px;color:#44546A}
