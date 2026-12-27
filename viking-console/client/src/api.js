@@ -4,6 +4,82 @@ async function req(path, options) {
   return res.json();
 }
 
+async function snapshot() {
+  const res = await fetch("/demo-snapshot.json");
+  if (!res.ok) throw new Error("demo snapshot missing");
+  return res.json();
+}
+
+function fromSnapshot(demo) {
+  return {
+    demo,
+    tower: {
+      kpis: {
+        follow: demo.kpis.leads,
+        high: demo.kpis.high,
+        ncr: demo.kpis.ncr,
+        connectRate: demo.kpis.connect_rate,
+      },
+      stages: demo.stages,
+      channels: demo.channels,
+      voyages: (demo.voyage_series || []).map((v, i) => ({
+        voyage_id: `航次 ${i + 1}`,
+        sailing_date: v.sailing_date,
+        route_name: "Demo 汇总",
+        vessel_inv_sold_cabin: demo.kpis.sold_cabins,
+        vessel_inv_available_cabin: demo.kpis.available_cabins,
+        vessel_inv_capacity_gap_cabin: demo.kpis.available_cabins,
+        suggested_price_eur: v.ncr_30d,
+      })),
+      focus: [],
+    },
+    viking: {
+      total: demo.kpis.leads,
+      merged: demo.kpis.leads,
+      vikingIds: demo.kpis.passengers,
+      rows: [
+        { source_type: "线索", key_count: demo.kpis.leads, clean_action: "Demo 汇总" },
+        { source_type: "乘客", key_count: demo.kpis.passengers, clean_action: "Demo 汇总" },
+        { source_type: "通话", key_count: demo.kpis.calls, clean_action: "Demo 汇总" },
+      ],
+    },
+    crm: { rows: [] },
+    agent: { pending: demo.kpis.tasks, high: demo.kpis.task_high, rows: [] },
+    models: {
+      models: [
+        { score_name: "潜客转化", status: "已发布", metric_value: demo.kpis.avg_propensity, metric_name: "平均概率", note: "Demo/Dim_Lead_ML", version: "snapshot", feature_count: 4, drift_level: "低" },
+        { score_name: "航次收入", status: "已发布", metric_value: demo.forecast?.[3]?.ncr, metric_name: "90天", note: "Demo 行程结果", version: "snapshot", feature_count: 4, drift_level: "低" },
+      ],
+      voyages: (demo.voyage_series || []).map((v, i) => ({
+        voyage_id: `航次 ${i + 1}`,
+        forecast_ncr_by_pax_7d: v.ncr_7d,
+        forecast_ncr_by_pax_30d: v.ncr_30d,
+        forecast_ncr_by_pax_60d: v.ncr_60d,
+        forecast_ncr_by_pax_90d: v.ncr_90d,
+        vessel_inv_occupancy_pct: v.occupancy,
+      })),
+      validation: [],
+    },
+    ncr: { windows: demo.windows, leads: demo.kpis.leads, risk: demo.kpis.ncr },
+    sec: { events: demo.events, audit: [] },
+    tables: {
+      tables: (demo.objects || []).map((o) => ({ name: o.key.split("/").pop(), rows: o.size, s3_key: o.key })),
+    },
+  };
+}
+
+export async function loadConsole() {
+  try {
+    const [health, tower, viking, crm, agent, models, ncr, sec, tables, demo] = await Promise.all([
+      api.health(), api.tower(), api.vikingid(), api.crm(), api.agent(), api.models(), api.ncr(), api.security(), api.tables(), api.demo(),
+    ]);
+    return { health, tower, viking, crm, agent, models, ncr, sec, tables, demo, live: true };
+  } catch {
+    const demo = await snapshot();
+    return { ...fromSnapshot(demo), health: { ok: true }, live: false };
+  }
+}
+
 export const api = {
   health: () => req("/api/health"),
   tower: () => req("/api/console/tower"),

@@ -12,6 +12,7 @@
     "client": "vite --config client/vite.config.js",
     "dev": "npm run db && concurrently -k \"npm run server\" \"npm run client\"",
     "build": "vite build --config client/vite.config.js",
+    "preview": "vite preview --config client/vite.config.js",
     "start": "node server/index.js"
   },
   "dependencies": {

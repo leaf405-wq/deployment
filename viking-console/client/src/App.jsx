@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, pct } from "./api.js";
+import { api, loadConsole, pct } from "./api.js";
 
 const NAMES = {
   tower: "经营总览",
@@ -110,30 +110,42 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [demo, setDemo] = useState(null);
   const [demoBusy, setDemoBusy] = useState(false);
+  const [live, setLive] = useState(true);
 
   useEffect(() => {
-    Promise.allSettled([api.health(), api.tower(), api.vikingid(), api.crm(), api.agent(), api.models(), api.ncr(), api.security(), api.tables()])
-      .then((results) => {
-        const val = (i) => (results[i].status === "fulfilled" ? results[i].value : null);
-        const failed = results.filter((r) => r.status === "rejected").map((r) => r.reason?.message || "request failed");
-        setHealth(val(0)); setTower(val(1)); setViking(val(2)); setCrm(val(3)); setAgent(val(4)); setModels(val(5)); setNcr(val(6)); setSec(val(7)); setTables(val(8));
-        if (!val(1)) setError(failed[0] || "tower api failed");
-      });
-    api.demo().then(setDemo).catch(() => {});
+    loadConsole()
+      .then((data) => {
+        setHealth(data.health); setTower(data.tower); setViking(data.viking); setCrm(data.crm); setAgent(data.agent); setModels(data.models); setNcr(data.ncr); setSec(data.sec); setTables(data.tables); setDemo(data.demo); setLive(data.live);
+      })
+      .catch((err) => setError(err.message || "load failed"));
   }, []);
 
   async function refreshDemo() {
     setDemoBusy(true);
     try {
-      setDemo(await api.demo(true));
+      if (live) setDemo(await api.demo(true));
+      else setDemo(await fetch("/demo-snapshot.json").then((r) => r.json()));
     } finally {
       setDemoBusy(false);
     }
   }
 
   useEffect(() => {
+    if (!live) {
+      const spend = wi.web_spend_k + wi.wecom_spend_k + wi.phone_spend_k + wi.buy_spend_k;
+      const base = Number(demo?.forecast?.[1]?.ncr || 0) / 10;
+      const revenue = Math.round(base * (1 + spend / 800) * (1 - wi.discount_pct / 200));
+      setWiOut({
+        revenue_ek: revenue,
+        cabin_gap: Math.round(Number(demo?.kpis.available_cabins || 0) / 100),
+        roi: spend ? (revenue / spend).toFixed(2) : "0",
+        lift_pct: Math.round((spend / 800) * 10),
+        recommendation: "快照仿真：投入增加会抬高预测营收，折扣会压低回报。",
+      });
+      return;
+    }
     api.whatif(wi).then(setWiOut).catch(() => {});
-  }, [wi]);
+  }, [wi, live, demo]);
 
   useEffect(() => {
     const handle = setTimeout(() => {
@@ -157,7 +169,9 @@ export default function App() {
     const question = (text || q).trim();
     if (!question) return;
     setChat((c) => [...c, { role: "u", text: question }]);
-    const ans = await api.ask(question);
+    const ans = live
+      ? await api.ask(question)
+      : { answer: `Demo 快照：线索 ${demo?.kpis.leads ?? "—"}，高意向 ${demo?.kpis.high ?? "—"}，90 天转化 ${pct(demo?.windows?.[3]?.rate)}。` };
     setChat((c) => [...c, { role: "a", text: ans.answer }]);
     setQ("");
   }
@@ -189,7 +203,7 @@ export default function App() {
         <div className="top">
           <div className="crumb">Viking 数据平台&nbsp; /&nbsp; <b>{NAMES[view]}</b></div>
           <div className="top-right">
-            <span className="pill"><span className="dot"></span>{demo ? "已读取 S3 Demo 结果" : "已连接 S3 十四张表"}</span>
+            <span className="pill"><span className="dot"></span>{live ? (demo ? "已读取 S3 Demo 结果" : "已连接 S3 十四张表") : "Demo 汇总快照"}</span>
             <button className="btn" onClick={refreshDemo} disabled={demoBusy}>{demoBusy ? "正在重读 Demo" : "重读 Demo"}</button>
             <div className="search"><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="搜索线索编号 / 城市" /></div>
             <div className="avatar">CC</div>
@@ -198,7 +212,7 @@ export default function App() {
         <div className="content">
           {view === "tower" && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">经营总览</div><div className="page-sub">{demo ? `图形来自 ${demo.source} · ${demo.analyzed_at}` : "正在读取 S3 Demo 目录"}</div></div></div>
+              <div className="page-head"><div><div className="page-title">经营总览</div><div className="page-sub">{demo ? `${live ? "图形来自" : "快照来自"} ${demo.source} · ${demo.analyzed_at}` : "正在读取 S3 Demo 目录"}</div></div></div>
               <div className="grid g4 mb16">
                 <Kpi lab="待跟进线索" val={demo?.kpis.leads ?? tower.kpis.follow} unit="人" chg="Demo/Dim_Lead_ML" />
                 <Kpi lab="高意向线索" val={demo?.kpis.high ?? tower.kpis.high} unit="人" chg="转化概率 ≥ 75%" />
