@@ -46,6 +46,21 @@ def num(existing, name, default="0"):
     return f"TRY_CAST(NULLIF(NULLIF(\"{name}\", ''), 'null') AS DOUBLE)"
 
 
+def cny_amount(existing):
+    raw = num(existing, "KaptioTravel__Amount_Per_Person__c", num(existing, "NetCabinRevenue__c", "0"))
+    corp_amt = num(existing, "KaptioTravel__Amount_Per_Person_Ccy__c", "NULL")
+    brand_amt = num(existing, "KaptioTravel__Amount_Per_Person_BCY__c", "NULL")
+    currency = text(existing, "CurrencyIsoCode")
+    corporate = text(existing, "KaptioTravel__CorporateCurrencyIsoCode__c")
+    brand = text(existing, "KaptioTravel__BrandCurrencyIsoCode__c")
+    return f"""CASE
+      WHEN {currency} = 'CNY' THEN COALESCE({raw}, 0)
+      WHEN {corporate} = 'CNY' AND COALESCE({corp_amt}, 0) > 0 THEN {corp_amt}
+      WHEN {brand} = 'CNY' AND COALESCE({brand_amt}, 0) > 0 THEN {brand_amt}
+      ELSE COALESCE({raw}, 0)
+    END"""
+
+
 def text(existing, name, default="''"):
     if name not in existing:
         return default
@@ -182,7 +197,7 @@ def score_itinerary(con):
     booked = num(c, "CabinsBooked__c", num(c, "NumberOfCabinsAllocated__c", "0"))
     allocated = num(c, "NumberOfCabinsAllocated__c", booked)
     pax = num(c, "NumberOfPassengers__c", "1")
-    amount = num(c, "KaptioTravel__Amount_Per_Person__c", num(c, "NetCabinRevenue__c", "0"))
+    amount = cny_amount(c)
     status = text(c, "KaptioTravel__Status__c")
     cancelled = flag(c, "KaptioTravel__Cancelled__c")
     total = f"GREATEST(COALESCE({allocated}, 0), COALESCE({booked}, 0), 1)"
@@ -225,7 +240,7 @@ def score_itinerary(con):
       ROUND(({occ}) - 0.5, 4) AS ml_coeff_beta,
       ROUND(0.3 + ({occ}) * 0.4, 4) AS ml_corr_r,
       COALESCE(NULLIF({text(c, "RouteName__c")}, ''), NULLIF({text(c, "SailingDescription__c")}, ''), {text(c, "Name")}) AS route_name,
-      COALESCE(NULLIF({text(c, "ShipId__c")}, ''), NULLIF({text(c, "CruiseType__c")}, ''), {text(c, "Sailing__c")}) AS vessel_name,
+      COALESCE(NULLIF({text(c, "ShipId__c")}, ''), NULLIF({text(c, "CruiseType__c")}, ''), '') AS vessel_name,
       CAST(COALESCE({pax}, 0) AS INTEGER) AS passenger_count
     FROM s."kaptiotravel__itinerary__c"
     """
@@ -679,20 +694,42 @@ def build_console_tables(con):
         SELECT
           m.voyage_id,
           m.sailing_date,
-          MAX(COALESCE(NULLIF(m.route_name, ''), NULLIF(i.SailingDescription__c, ''), NULLIF(i.Name, ''), '')) AS route_name,
-          MAX(COALESCE(NULLIF(m.vessel_name, ''), NULLIF(i.CruiseType__c, ''), NULLIF(i.Sailing__c, ''), '')) AS vessel_name,
+          MAX(COALESCE(NULLIF(NULLIF(m.route_name, ''), 'null'), NULLIF(NULLIF(i.SailingDescription__c, ''), 'null'), NULLIF(NULLIF(i.Name, ''), 'null'), '')) AS route_name,
+          MAX(COALESCE(NULLIF(NULLIF(m.vessel_name, ''), 'null'), NULLIF(NULLIF(i.CruiseType__c, ''), 'null'), NULLIF(NULLIF(i.ShipId__c, ''), 'null'), '')) AS vessel_name,
           SUM(m.vessel_inv_sold_cabin) AS vessel_inv_sold_cabin,
           SUM(m.vessel_inv_available_cabin) AS vessel_inv_available_cabin,
           SUM(m.vessel_inv_capacity_gap_cabin) AS vessel_inv_capacity_gap_cabin,
           AVG(m.vessel_inv_occupancy_pct) AS vessel_inv_occupancy_pct,
           AVG(m.suggested_price_eur) AS suggested_price_eur,
-          CASE WHEN SUM(m.vessel_inv_sold_cabin) <= 0 THEN 0 ELSE ROUND(AVG(TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person__c, ''), 'null') AS DOUBLE)) * 0.99, 2) END AS forecast_ncr_by_pax_7d,
-          CASE WHEN SUM(m.vessel_inv_sold_cabin) <= 0 THEN 0 ELSE ROUND(AVG(TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person__c, ''), 'null') AS DOUBLE)) * 0.90, 2) END AS forecast_ncr_by_pax_30d,
-          CASE WHEN SUM(m.vessel_inv_sold_cabin) <= 0 THEN 0 ELSE ROUND(AVG(TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person__c, ''), 'null') AS DOUBLE)) * 0.78, 2) END AS forecast_ncr_by_pax_60d,
-          CASE WHEN SUM(m.vessel_inv_sold_cabin) <= 0 THEN 0 ELSE ROUND(AVG(TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person__c, ''), 'null') AS DOUBLE)) * 0.60, 2) END AS forecast_ncr_by_pax_90d,
+          CASE WHEN SUM(m.vessel_inv_sold_cabin) <= 0 THEN 0 ELSE ROUND(AVG(CASE
+            WHEN i.CurrencyIsoCode = 'CNY' THEN TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person__c, ''), 'null') AS DOUBLE)
+            WHEN i.KaptioTravel__CorporateCurrencyIsoCode__c = 'CNY' THEN TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person_Ccy__c, ''), 'null') AS DOUBLE)
+            WHEN i.KaptioTravel__BrandCurrencyIsoCode__c = 'CNY' THEN TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person_BCY__c, ''), 'null') AS DOUBLE)
+            ELSE TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person__c, ''), 'null') AS DOUBLE)
+          END) * 0.99, 2) END AS forecast_ncr_by_pax_7d,
+          CASE WHEN SUM(m.vessel_inv_sold_cabin) <= 0 THEN 0 ELSE ROUND(AVG(CASE
+            WHEN i.CurrencyIsoCode = 'CNY' THEN TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person__c, ''), 'null') AS DOUBLE)
+            WHEN i.KaptioTravel__CorporateCurrencyIsoCode__c = 'CNY' THEN TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person_Ccy__c, ''), 'null') AS DOUBLE)
+            WHEN i.KaptioTravel__BrandCurrencyIsoCode__c = 'CNY' THEN TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person_BCY__c, ''), 'null') AS DOUBLE)
+            ELSE TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person__c, ''), 'null') AS DOUBLE)
+          END) * 0.90, 2) END AS forecast_ncr_by_pax_30d,
+          CASE WHEN SUM(m.vessel_inv_sold_cabin) <= 0 THEN 0 ELSE ROUND(AVG(CASE
+            WHEN i.CurrencyIsoCode = 'CNY' THEN TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person__c, ''), 'null') AS DOUBLE)
+            WHEN i.KaptioTravel__CorporateCurrencyIsoCode__c = 'CNY' THEN TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person_Ccy__c, ''), 'null') AS DOUBLE)
+            WHEN i.KaptioTravel__BrandCurrencyIsoCode__c = 'CNY' THEN TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person_BCY__c, ''), 'null') AS DOUBLE)
+            ELSE TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person__c, ''), 'null') AS DOUBLE)
+          END) * 0.78, 2) END AS forecast_ncr_by_pax_60d,
+          CASE WHEN SUM(m.vessel_inv_sold_cabin) <= 0 THEN 0 ELSE ROUND(AVG(CASE
+            WHEN i.CurrencyIsoCode = 'CNY' THEN TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person__c, ''), 'null') AS DOUBLE)
+            WHEN i.KaptioTravel__CorporateCurrencyIsoCode__c = 'CNY' THEN TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person_Ccy__c, ''), 'null') AS DOUBLE)
+            WHEN i.KaptioTravel__BrandCurrencyIsoCode__c = 'CNY' THEN TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person_BCY__c, ''), 'null') AS DOUBLE)
+            ELSE TRY_CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person__c, ''), 'null') AS DOUBLE)
+          END) * 0.60, 2) END AS forecast_ncr_by_pax_90d,
           COUNT(*) AS booking_rows
         FROM s.kaptiotravel__itinerary__c_ML m
         JOIN s.kaptiotravel__itinerary__c i ON i.Id = m.Id
+        WHERE COALESCE(m.voyage_id, '') <> ''
+          AND COALESCE(m.sailing_date, '') NOT IN ('', 'null')
         GROUP BY m.voyage_id, m.sailing_date
         """
     )

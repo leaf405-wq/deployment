@@ -391,7 +391,12 @@ function voyageMetricRows() {
   if (voyageMetricCache) return voyageMetricCache;
   const actuals = new Map(all(`
     SELECT m.voyage_id AS voyage_id,
-           AVG(CAST(i.KaptioTravel__Amount_Per_Person__c AS REAL)) AS actual_ncr
+           AVG(CASE
+             WHEN i.CurrencyIsoCode = 'CNY' THEN CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person__c, ''), 'null') AS REAL)
+             WHEN i.KaptioTravel__CorporateCurrencyIsoCode__c = 'CNY' THEN CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person_Ccy__c, ''), 'null') AS REAL)
+             WHEN i.KaptioTravel__BrandCurrencyIsoCode__c = 'CNY' THEN CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person_BCY__c, ''), 'null') AS REAL)
+             ELSE CAST(NULLIF(NULLIF(i.KaptioTravel__Amount_Per_Person__c, ''), 'null') AS REAL)
+           END) AS actual_ncr
     FROM kaptiotravel__itinerary__c_ML m
     JOIN kaptiotravel__itinerary__c i ON i.Id = m.Id
     WHERE COALESCE(m.voyage_id, '') <> ''
@@ -409,7 +414,7 @@ function voyageMetricRows() {
            forecast_ncr_by_pax_60d, forecast_ncr_by_pax_90d
     FROM voyage_board
     WHERE COALESCE(voyage_id, '') <> ''
-    ORDER BY sailing_date ASC, voyage_id ASC
+    ORDER BY sailing_date DESC, voyage_id DESC
   `).map((row) => {
     const after = corrections.has(row.voyage_id) ? JSON.parse(corrections.get(row.voyage_id) || "{}") : {};
     const cabins = cabinCurve(row.vessel_inv_sold_cabin, row.vessel_inv_available_cabin, after);
@@ -553,7 +558,7 @@ function forecastExplain(kind, voyageId) {
     title: "收入预测 · MASE 解释",
     sub: `${scopeLabel} · 7 天 MASE ${maseText(settle.mase)}`,
     chart_title: `收入误差 · ${scopeLabel}`,
-    chart_sub: "对照值是已订每客金额。MASE = 该窗口平均绝对误差 / 上一航次实际变化。",
+    chart_sub: "对照值是已订每客金额，已统一成人民币。MASE = 该窗口平均绝对误差 / 上一航次实际变化。",
     foot: `7 天 MASE ${maseText(settle.mase)}，90 天 MASE ${maseText(windowStats[0].mase)}。小于 1 表示好于沿用上一航次已订金额。`,
     chart: {
       labels: ["90天", "60天", "30天", "7天", "已订"],
@@ -567,8 +572,8 @@ function forecastExplain(kind, voyageId) {
     })),
     points: [
       selected
-        ? `航次 ${selected.voyage_id} 已订每客金额 ${Math.round(selected.actual_ncr).toLocaleString("zh-CN")}。90 / 60 / 30 / 7 天预测为 ${Math.round(selected.ncr90).toLocaleString("zh-CN")} / ${Math.round(selected.ncr60).toLocaleString("zh-CN")} / ${Math.round(selected.ncr30).toLocaleString("zh-CN")} / ${Math.round(selected.ncr7).toLocaleString("zh-CN")}。`
-        : `全部 ${rows.length} 个航次平均已订每客金额 ${Math.round(actual).toLocaleString("zh-CN")}。90 / 60 / 30 / 7 天平均预测为 ${windowStats.map((item) => Math.round(item.forecast).toLocaleString("zh-CN")).join(" / ")}。`,
+        ? `航次 ${selected.voyage_id} 已订每客金额 ${Math.round(selected.actual_ncr).toLocaleString("zh-CN")} 人民币。90 / 60 / 30 / 7 天预测为 ${Math.round(selected.ncr90).toLocaleString("zh-CN")} / ${Math.round(selected.ncr60).toLocaleString("zh-CN")} / ${Math.round(selected.ncr30).toLocaleString("zh-CN")} / ${Math.round(selected.ncr7).toLocaleString("zh-CN")}。`
+        : `全部 ${rows.length} 个航次平均已订每客金额 ${Math.round(actual).toLocaleString("zh-CN")} 人民币。90 / 60 / 30 / 7 天平均预测为 ${windowStats.map((item) => Math.round(item.forecast).toLocaleString("zh-CN")).join(" / ")}。`,
         `各窗口 MASE：${windowStats.map((item) => `${item.label} ${maseText(item.mase)}`).join("，")}。对照值是已订每客金额，窗口值随已订舱位靠近开航而上升，7 天接近当前已订金额。分母是按开航顺序，上一航次已订每客金额的平均绝对变化 ${Math.round(revenueScale).toLocaleString("zh-CN")}。`,
       "MASE 小于 1 表示该窗口预测好于直接沿用上一航次金额，大于 1 表示误差大于这个朴素基准。结果只供收益复核，不自动改价。",
     ],

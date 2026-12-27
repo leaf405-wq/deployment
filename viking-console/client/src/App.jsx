@@ -511,9 +511,9 @@ export default function App() {
                       <div className="chart-stat">90 天平均 <b>{pct(demo.windows[3]?.rate)}</b> · 样本 <b>{num(demo.kpis.leads)}</b> 人</div>
                     </div>
                   </div>
-                  <div className="card"><div className="card-h"><div className="card-t">航次收入预测<small>Demo 行程结果表</small></div></div>
+                  <div className="card"><div className="card-h"><div className="card-t">航次收入预测<small>Demo 行程结果表 · 人民币</small></div></div>
                     <div className="card-b">
-                      <ChartLegend series={[{ name: "每客预测收入", color: "#B8860B", values: demo.forecast.map((w) => w.ncr) }]} />
+                      <ChartLegend series={[{ name: "每客预测收入（人民币）", color: "#B8860B", values: demo.forecast.map((w) => w.ncr) }]} />
                       <LineChart labels={demo.forecast.map((w) => `${w.window}天`)} series={[{ name: "收入", color: "#B8860B", values: demo.forecast.map((w) => w.ncr) }]} />
                       <div className="chart-stat">舱位使用率 <b>{pct(demo.kpis.occupancy)}</b> · 待售 <b>{num(demo.kpis.available_cabins)}</b></div>
                     </div>
@@ -541,7 +541,7 @@ export default function App() {
               <div className="card mb16"><div className="card-h"><div className="card-t">航次库存与缺口</div></div>
                 <table><thead><tr><th>航次</th><th>日期</th><th>航线</th><th>已订舱位</th><th>剩余舱位</th><th>待售缺口</th><th>建议价</th></tr></thead>
                   <tbody>{tower.voyages.map((v) => (
-                    <tr key={`${v.voyage_id}-${v.sailing_date}`}><td className="mono">{v.voyage_id || "—"}</td><td>{day(v.sailing_date)}</td><td>{v.route_name || "—"}</td><td>{num(v.vessel_inv_sold_cabin)}</td><td>{num(v.vessel_inv_available_cabin)}</td><td>{num(v.vessel_inv_capacity_gap_cabin)}</td><td>{Number(v.suggested_price_eur) > 100000 ? "—" : money(v.suggested_price_eur)}</td></tr>
+                    <tr key={`${v.voyage_id}-${v.sailing_date}`}><td className="mono">{v.voyage_id || "—"}</td><td>{day(v.sailing_date)}</td><td>{v.route_name || "—"}</td><td>{num(v.vessel_inv_sold_cabin)}</td><td>{num(v.vessel_inv_available_cabin)}</td><td>{num(v.vessel_inv_capacity_gap_cabin)}</td><td>{money(v.suggested_price_eur)}</td></tr>
                   ))}</tbody></table>
                 <Pager shown={tower.voyage_page?.shown ?? tower.voyages.length} page={tower.voyage_page?.page ?? 1} pages={tower.voyage_page?.pages ?? 1} total={tower.voyage_page?.total ?? tower.voyages.length} onPage={setVoyagePage} />
               </div>
@@ -716,7 +716,7 @@ export default function App() {
                     </div>
                     <div className="grid g2c">
                       <div className="chart-click" onClick={() => openForecastExplain("revenue")} title="点击查看收入预测 MASE 解释">
-                        <div style={{ fontSize: 12, fontWeight: 700, color: "var(--navy)", marginBottom: 2 }}>收入预测</div>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: "var(--navy)", marginBottom: 2 }}>收入预测（人民币）</div>
                         {forecastChart ? (
                           <>
                             <ChartLegend series={[{ name: forecastChart.scope, color: "#2E4C70", values: forecastChart.revenue.values }]} />
@@ -1070,7 +1070,7 @@ export default function App() {
               <div className="kv"><span>60 天</span><span>{num(voyage.forecast_cabin_sold_60d)}</span></div>
               <div className="kv"><span>90 天</span><span>{num(voyage.forecast_cabin_sold_90d)}</span></div>
             </div>
-            <div className="dblock"><h4>7 / 30 / 60 / 90 天每客收入</h4>
+            <div className="dblock"><h4>7 / 30 / 60 / 90 天每客收入（人民币）</h4>
               <div className="kv"><span>7 天</span><span>{money(voyage.forecast_ncr_by_pax_7d)}</span></div>
               <div className="kv"><span>30 天</span><span>{money(voyage.forecast_ncr_by_pax_30d)}</span></div>
               <div className="kv"><span>60 天</span><span>{money(voyage.forecast_ncr_by_pax_60d)}</span></div>
