@@ -214,7 +214,7 @@ export default function App() {
     <div className="app">
       <aside className="side">
         <div className="brand">
-          <div className="brand-mark"><div className="brand-ico">V</div><div><div className="brand-name">Call Center+</div><div className="brand-sub">维京数据平台</div></div></div>
+          <div className="brand-mark"><div className="brand-ico"><img src="https://www.vikingcruises.cn/favicon.ico" alt="Viking Cruises" /></div><div><div className="brand-name">Call Center+</div><div className="brand-sub">维京数据平台</div></div></div>
         </div>
         <div className="nav">
           {NAV.map(([cap, items]) => (
