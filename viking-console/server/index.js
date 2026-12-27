@@ -1329,25 +1329,81 @@ app.get("/api/console/agent", wrap((_req, res) => {
   res.json({ pending, high, ncr, connected, rows });
 }));
 
-app.get("/api/console/ncr", wrap((_req, res) => {
-  const sample = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML").n;
-  const windows = [7, 30, 60, 90].map((d) => {
-    const row = get(`SELECT AVG(CAST(conv_${d}d_prob AS REAL)) AS rate FROM Dim_Lead_ML`);
-    return { window: d, rate: row.rate || 0, sample };
-  });
-  const risk = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE CAST(ncr_risk_score AS REAL) >= 0.6").n;
-  const newer = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE segment_tag = 'New to Brand'").n;
-  const older = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE segment_tag IN ('Past Pax', 'Previous Buyer')").n;
-  const retention = [1, 2, 3, 6].map((month) => {
-    const col = `tenure_m${String(month).padStart(2, "0")}`;
-    const row = get(`SELECT AVG(CAST(${col} AS REAL)) AS rate FROM Dim_Lead_ML`);
-    return { window: month * 30, rate: row.rate || 0, sample: older || sample };
-  });
-  const newWindows = [30, 60, 90].map((d) => {
-    const row = get(`SELECT AVG(CAST(conv_${d}d_prob AS REAL)) AS rate FROM Dim_Lead_ML WHERE segment_tag = 'New to Brand'`);
+const NCR_CATEGORY_SQL = `CASE
+  WHEN m.stage_pred = 'S7' THEN '8'
+  WHEN m.stage_pred = 'S6' THEN '3'
+  WHEN m.stage_pred = 'S5' AND CAST(m.ncr_risk_score AS REAL) >= 0.12 THEN '4'
+  WHEN m.status_text = 'Unqualified' THEN '5'
+  WHEN m.stage_pred = 'S2' THEN '7'
+  WHEN m.segment_tag IN ('Past Pax', 'Previous Buyer') THEN '1'
+  WHEN CAST(m.ml_propensity_prob AS REAL) >= 0.75 OR m.segment_tag = 'Quoted not Book' OR m.stage_pred = 'S4' THEN '6'
+  ELSE '2'
+END`;
+
+function ncrScope(req) {
+  const stage = String(req.query.stage || "");
+  const category = String(req.query.category || "");
+  const clauses = [];
+  const params = [];
+  if (/^S[1-7]$/.test(stage)) {
+    clauses.push("m.stage_pred = ?");
+    params.push(stage);
+  }
+  if (/^[1-8]$/.test(category)) {
+    clauses.push(`${NCR_CATEGORY_SQL} = ?`);
+    params.push(category);
+  }
+  return { stage, category, where: clauses.length ? ` AND ${clauses.join(" AND ")}` : "", params };
+}
+
+app.get("/api/console/ncr", wrap((req, res) => {
+  const scope = ncrScope(req);
+  const sample = get(`SELECT COUNT(*) AS n FROM Dim_Lead_ML m WHERE 1 = 1${scope.where}`, scope.params).n;
+  const risk = get(`SELECT COUNT(*) AS n FROM Dim_Lead_ML m WHERE CAST(m.ncr_risk_score AS REAL) >= 0.6${scope.where}`, scope.params).n;
+  const newer = get(`SELECT COUNT(*) AS n FROM Dim_Lead_ML m WHERE m.segment_tag = 'New to Brand'${scope.where}`, scope.params).n;
+  const older = get(`SELECT COUNT(*) AS n FROM Dim_Lead_ML m WHERE m.segment_tag IN ('Past Pax', 'Previous Buyer')${scope.where}`, scope.params).n;
+  const newWindows = [7, 30, 60, 90].map((d) => {
+    const row = get(`SELECT AVG(CAST(m.conv_${d}d_prob AS REAL)) AS rate FROM Dim_Lead_ML m WHERE m.segment_tag = 'New to Brand'${scope.where}`, scope.params);
     return { window: d, rate: row.rate || 0, sample: newer };
   });
-  res.json({ windows, leads: sample, risk, newer, older, retention, newWindows });
+  const retention = [1, 2, 3, 6].map((month) => {
+    const col = `tenure_m${String(month).padStart(2, "0")}`;
+    const row = get(`SELECT AVG(CAST(m.${col} AS REAL)) AS rate FROM Dim_Lead_ML m WHERE m.segment_tag IN ('Past Pax', 'Previous Buyer')${scope.where}`, scope.params);
+    return { window: month * 30, rate: row.rate || 0, sample: older };
+  });
+  const history = all(`
+    SELECT substr(l.LeadCreatedDate, 1, 7) AS month,
+           COUNT(*) AS entered,
+           AVG(CAST(m.conv_90d_prob AS REAL)) AS conv_90d,
+           AVG(CAST(m.tenure_m03 AS REAL)) AS retain_90d
+    FROM Dim_Lead_ML m
+    JOIN Dim_Lead l ON l.LeadId = m.LeadId
+    WHERE l.LeadCreatedDate IS NOT NULL
+      AND l.LeadCreatedDate NOT IN ('', 'null')
+      AND l.LeadCreatedDate >= date('now', '-12 months')
+      ${scope.where}
+    GROUP BY 1
+    ORDER BY 1
+  `, scope.params);
+  const latest = history[history.length - 1];
+  const previous = history[history.length - 2];
+  const delta = latest && previous ? Number(latest.conv_90d || 0) - Number(previous.conv_90d || 0) : 0;
+  const retainDelta = latest && previous ? Number(latest.retain_90d || 0) - Number(previous.retain_90d || 0) : 0;
+  res.json({
+    windows: newWindows,
+    leads: sample,
+    risk,
+    newer,
+    older,
+    retention,
+    newWindows,
+    history,
+    history_note: latest && previous
+      ? `${latest.month} 相对 ${previous.month}：90 天转化${delta >= 0 ? "上升" : "下降"} ${Math.abs(delta * 100).toFixed(1)} 个百分点，90 天留存${retainDelta >= 0 ? "上升" : "下降"} ${Math.abs(retainDelta * 100).toFixed(1)} 个百分点。`
+      : "S1 进入事件不足两个月，暂不能比较升降。",
+    stage: scope.stage,
+    category: scope.category,
+  });
 }));
 
 app.get("/api/console/security", wrap((req, res) => {

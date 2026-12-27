@@ -327,6 +327,8 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
+  const [ncrStage, setNcrStage] = useState("");
+  const [ncrCategory, setNcrCategory] = useState("");
   const [crmSort, setCrmSort] = useState("");
   const [crmBusy, setCrmBusy] = useState(false);
   const [idFilter, setIdFilter] = useState("全部");
@@ -406,6 +408,17 @@ export default function App() {
     if (!live || view !== "ml") return;
     api.forecastChart(chartVoyage).then(setForecastChart).catch(() => {});
   }, [chartVoyage, live, view]);
+
+  useEffect(() => {
+    if (!live || view !== "ncr") return;
+    let cancelled = false;
+    api.ncr({ stage: ncrStage, category: ncrCategory }).then((data) => {
+      if (!cancelled) setNcr(data);
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [ncrStage, ncrCategory, live, view]);
 
   useEffect(() => {
     if (!live) return;
@@ -810,7 +823,6 @@ export default function App() {
                 {models.models.map((m) => (
                   <div className="card model clickable" key={m.score_name} onClick={() => openExplain(m.score_name)}><div className="mh"><div className="mn">{m.score_name}</div><span className="badge b-green">{m.status}</span></div><div className="ma">{Number(m.metric_value).toFixed(2)} <span>{m.metric_name}</span></div><div className="md">{m.note}</div><div className="meta"><span>v{m.version}</span><span>特征 {m.feature_count}</span><span>漂移 {m.drift_level}</span></div><span className="hint">查看算法解释图 ↗</span></div>
                 ))}
-                <div className="card model forecast" style={{ gridColumn: "span 3", cursor: "pointer" }} onClick={() => go("ml3")}><div className="mh"><div className="mn">动态销量仿真 What-if 求解器</div><span className="badge b-gold">规划中</span></div><div className="ma">30 / 60 / 90 / 120 <span>天</span></div><div className="md">模拟渠道投入与促销变量对营收的影响，测算销量缺口。结果只供复核。</div></div>
               </div>
               {(forecastChart || models.series || demo?.voyage_series) && (
                 <div className="card mb16">
@@ -974,8 +986,22 @@ export default function App() {
 
           {view === "ncr" && ncr && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">NCR 结果闭合</div><div className="page-sub">新客转化、老客留存、客单价与 NCR · 高风险 {num(demo?.kpis.ncr ?? ncr.risk)} 人</div></div></div>
+              <div className="page-head"><div><div className="page-title">NCR 结果闭合</div><div className="page-sub">新客转化、老客留存、客单价与 NCR · 高风险 {num(ncr.risk)} 人 · S1–S7 与 8 个动态分群</div></div></div>
               <PageMeta shown={(ncr.newWindows || ncr.windows || []).length + (ncr.retention || []).length} page={1} pages={1} total={ncr.leads} unit="人" />
+              <div className="card mb16"><div className="card-b" style={{ padding: "12px 16px" }}>
+                <div className="chips">
+                  <span className={`chip${!ncrStage ? " on" : ""}`} onClick={() => setNcrStage("")}>全部阶段</span>
+                  {[["S1", "获客"], ["S2", "互动"], ["S3", "资格"], ["S4", "报价"], ["S5", "预订"], ["S6", "履约"], ["S7", "挽回"]].map(([id, label]) => (
+                    <span key={id} className={`chip${ncrStage === id ? " on" : ""}`} onClick={() => setNcrStage(id)}>{id} {label}</span>
+                  ))}
+                </div>
+                <div className="chips" style={{ margin: 0 }}>
+                  <span className={`chip${!ncrCategory ? " on" : ""}`} onClick={() => setNcrCategory("")}>全部分群</span>
+                  {[["1", "复购家庭"], ["2", "首航客人"], ["3", "履约在途"], ["4", "付款风险"], ["5", "服务问题"], ["6", "高意向"], ["7", "沉默 ≥30 天"], ["8", "取消挽回"]].map(([id, label]) => (
+                    <span key={id} className={`chip${ncrCategory === id ? " on" : ""}`} onClick={() => setNcrCategory(id)}><span className="num">{id}</span>{label}</span>
+                  ))}
+                </div>
+              </div></div>
               <div className="grid g4 mb16">
                 <div className="card model"><div className="mh"><div className="mn">转化打分</div><span className="badge b-navy">预测</span></div><div className="md">新客这个窗口会不会转化</div></div>
                 <div className="card model"><div className="mh"><div className="mn">留存</div><span className="badge b-navy">预测</span></div><div className="md">老客再联系后的留存</div></div>
@@ -983,9 +1009,9 @@ export default function App() {
                 <div className="card model"><div className="mh"><div className="mn">回归</div><span className="badge b-navy">解释</span></div><div className="md">客单价和 NCR 由什么组成</div></div>
               </div>
               <div className="grid g2 mb16">
-                <div className="card"><div className="card-h"><div className="card-t">新客 · 转化</div><span className="tiny">样本 {num(ncr.newer ?? ncr.leads)} · 显示 {(ncr.newWindows || ncr.windows).length} 行 · 第 1 / 1 页</span></div>
+                <div className="card"><div className="card-h"><div className="card-t">新客 · 转化</div><span className="tiny">样本 {num(ncr.newer ?? ncr.leads)} · 显示 {(ncr.newWindows || ncr.windows || []).length} 行 · 第 1 / 1 页</span></div>
                   <table><thead><tr><th>窗口</th><th>转化率</th><th>样本</th><th>这一窗在看什么</th></tr></thead><tbody>
-                    {(ncr.newWindows || ncr.windows).map((w) => <tr key={w.window}><td><b>{w.window} 天</b></td><td><b>{pct(w.rate)}</b></td><td>{num(w.sample)}</td><td>{w.window <= 30 ? "有没有进入互动" : w.window <= 60 ? "有没有发出报价" : "有没有付订金"}</td></tr>)}
+                    {(ncr.newWindows || ncr.windows || []).map((w) => <tr key={w.window}><td><b>{w.window} 天</b></td><td><b>{pct(w.rate)}</b></td><td>{num(w.sample)}</td><td>{w.window <= 30 ? "有没有进入互动" : w.window <= 60 ? "有没有发出报价" : "有没有付订金"}</td></tr>)}
                   </tbody></table>
                 </div>
                 <div className="card"><div className="card-h"><div className="card-t">老客 · 留存</div><span className="tiny">样本 {num(ncr.older ?? ncr.leads)} · 显示 {(ncr.retention || []).length} 行 · 第 1 / 1 页</span></div>
@@ -994,14 +1020,42 @@ export default function App() {
                   </tbody></table>
                 </div>
               </div>
-              {demo && (
-                <div className="card mb16"><div className="card-h"><div className="card-t">转化窗口曲线</div></div>
+              <div className="grid g2 mb16">
+                <div className="card"><div className="card-h"><div className="card-t">转化窗口曲线</div><span className="tiny">新客</span></div>
                   <div className="card-b">
-                    <ChartLegend unit="%" series={[{ name: "转化率", color: "#2E4C70", values: demo.windows.map((w) => w.rate) }]} />
-                    <LineChart unit="%" labels={demo.windows.map((w) => `${w.window}天`)} series={[{ name: "转化", color: "#2E4C70", values: demo.windows.map((w) => w.rate) }]} />
+                    <ChartLegend unit="%" series={[{ name: "转化率", color: "#2E4C70", values: (ncr.newWindows || ncr.windows || []).map((w) => w.rate) }]} />
+                    <LineChart unit="%" labels={(ncr.newWindows || ncr.windows || []).map((w) => `${w.window}天`)} series={[{ name: "转化", color: "#2E4C70", values: (ncr.newWindows || ncr.windows || []).map((w) => w.rate) }]} />
                   </div>
                 </div>
-              )}
+                <div className="card"><div className="card-h"><div className="card-t">老客留存曲线</div><span className="tiny">老客</span></div>
+                  <div className="card-b">
+                    {Number(ncr.older) > 0 ? (
+                      <>
+                        <ChartLegend unit="%" series={[{ name: "留存率", color: "#2E7D5B", values: (ncr.retention || []).map((w) => w.rate) }]} />
+                        <LineChart unit="%" labels={(ncr.retention || []).map((w) => `${w.window}天`)} series={[{ name: "留存", color: "#2E7D5B", values: (ncr.retention || []).map((w) => w.rate) }]} />
+                      </>
+                    ) : <div className="note">当前阶段或分群下没有老客样本，留存曲线不画。</div>}
+                  </div>
+                </div>
+              </div>
+              <div className="card mb16"><div className="card-h"><div className="card-t">S1 进入事件 · 历史分析<small>按线索创建月份，作为进入 S1 获客的历史事件</small></div><span className="tiny">近 12 个月</span></div>
+                <div className="card-b">
+                  <div className="note" style={{ marginBottom: 10 }}>{ncr.history_note || "选择阶段或分群后，比较各月进入 S1 的转化和留存是上升还是下降。"}</div>
+                  {(ncr.history || []).length > 0 && (
+                    <>
+                      <ChartLegend unit="%" series={[
+                        { name: "90 天转化", color: "#2E4C70", values: ncr.history.map((row) => row.conv_90d) },
+                        { name: "90 天留存", color: "#2E7D5B", values: ncr.history.map((row) => row.retain_90d) },
+                      ]} />
+                      <LineChart unit="%" labels={ncr.history.map((row) => row.month.slice(2))} series={[
+                        { name: "转化", color: "#2E4C70", values: ncr.history.map((row) => row.conv_90d) },
+                        { name: "留存", color: "#2E7D5B", values: ncr.history.map((row) => row.retain_90d) },
+                      ]} />
+                      <div className="tiny" style={{ marginTop: 8 }}>各月进入人数 {ncr.history.map((row) => `${row.month.slice(2)} ${num(row.entered)}`).join(" · ")}</div>
+                    </>
+                  )}
+                </div>
+              </div>
               <div className="grid g23">
                 <div className="card"><div className="card-h"><div className="card-t">结果集交回五个部门</div></div><div className="card-b">
                   <div className="kv"><span>技术部</span><span>特征、切分、模型版本；挂起和冲突退回身份页</span></div>
