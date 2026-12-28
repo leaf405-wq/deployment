@@ -23,6 +23,12 @@ export function getDb() {
   db = new Database(dbPath, { readonly: false });
   db.pragma("journal_mode = WAL");
   db.pragma("query_only = OFF");
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_lead_ml_stage_prob_real
+      ON Dim_Lead_ML(stage_pred, CAST(ml_propensity_prob AS REAL));
+    CREATE INDEX IF NOT EXISTS idx_lead_ml_risk_prob_real
+      ON Dim_Lead_ML(CAST(ncr_risk_score AS REAL), CAST(ml_propensity_prob AS REAL));
+  `);
   return db;
 }
 

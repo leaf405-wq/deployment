@@ -755,12 +755,14 @@ app.get("/api/console/tower", wrap((req, res) => {
   `, [voyagePage.size, voyagePage.offset]);
   const focusPage = pageArgs({ query: { page: req.query.focus_page, size: req.query.focus_size } }, 8);
   const focusTotal = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE CAST(ml_propensity_prob AS REAL) >= 0.75 OR CAST(ncr_risk_score AS REAL) >= 0.6").n;
-  const focus = all(`
-    ${leadSelect()}
-    WHERE CAST(COALESCE(m.ml_propensity_prob, 0) AS REAL) >= 0.75 OR CAST(COALESCE(m.ncr_risk_score, 0) AS REAL) >= 0.6
-    ORDER BY CAST(COALESCE(m.ncr_risk_score, 0) AS REAL) DESC, CAST(COALESCE(m.ml_propensity_prob, 0) AS REAL) DESC
+  const focusIds = all(`
+    SELECT LeadId
+    FROM Dim_Lead_ML
+    WHERE CAST(ml_propensity_prob AS REAL) >= 0.75 OR CAST(ncr_risk_score AS REAL) >= 0.6
+    ORDER BY CAST(ncr_risk_score AS REAL) DESC, CAST(ml_propensity_prob AS REAL) DESC, rowid ASC
     LIMIT ? OFFSET ?
-  `, [focusPage.size, focusPage.offset]).map((row) => ({
+  `, [focusPage.size, focusPage.offset]);
+  const focus = focusIds.map(({ LeadId }) => get(`${leadSelect()} WHERE l.LeadId = ? LIMIT 1`, [LeadId])).filter(Boolean).map((row) => ({
     ...publicLead(row),
     category: categoryOf(row),
     alert_text: alertFor(row),

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { api, loadConsole, pct } from "./api.js";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api, loadConsole, loadConsoleRest, pct } from "./api.js";
 
 const NAMES = {
   tower: "经营总览",
@@ -369,7 +369,8 @@ export default function App() {
   const [idFilter, setIdFilter] = useState("全部");
   const [demo, setDemo] = useState(null);
   const [demoBusy, setDemoBusy] = useState(false);
-  const [live, setLive] = useState(true);
+  const [live, setLive] = useState(false);
+  const skipTowerReload = useRef(true);
   const [voyagePage, setVoyagePage] = useState(1);
   const [focusPage, setFocusPage] = useState(1);
   const [crmPage, setCrmPage] = useState(1);
@@ -392,7 +393,20 @@ export default function App() {
   useEffect(() => {
     track(loadConsole()
       .then((data) => {
-        setHealth(data.health); setTower(data.tower); setViking(data.viking); setCrm(data.crm); setAgent(data.agent); setModels(data.models); setNcr(data.ncr); setSec(data.sec); setTables(data.tables); setDemo(data.demo); setLive(data.live);
+        setHealth(data.health); setTower(data.tower); setLive(data.live);
+        if (!data.live) {
+          setViking(data.viking); setCrm(data.crm); setAgent(data.agent); setModels(data.models); setNcr(data.ncr); setSec(data.sec); setTables(data.tables); setDemo(data.demo);
+          if (data.forecastChart) setForecastChart(data.forecastChart);
+          return;
+        }
+        loadConsoleRest()
+          .then((rest) => {
+            if (rest.viking) setViking(rest.viking);
+            if (rest.agent) setAgent(rest.agent);
+            if (rest.tables) setTables(rest.tables);
+            if (rest.demo) setDemo(rest.demo);
+          })
+          .catch(() => {});
       })
       .catch((err) => setError(err.message || "load failed")));
   }, []);
@@ -401,7 +415,7 @@ export default function App() {
     setDemoBusy(true);
     try {
       if (live) setDemo(await track(api.demo(true)));
-      else setDemo(await track(fetch("/demo-snapshot.json").then((r) => r.json())));
+      else setDemo(await track(fetch(`${import.meta.env.BASE_URL}demo-snapshot.json`).then((r) => r.json())));
     } finally {
       setDemoBusy(false);
     }
@@ -421,7 +435,7 @@ export default function App() {
       });
       return;
     }
-    track(api.whatif({ ...wi, horizon_days: horizon }).then(setWiOut).catch(() => {}));
+    api.whatif({ ...wi, horizon_days: horizon }).then(setWiOut).catch(() => {});
   }, [wi, live, demo, horizon]);
 
   useEffect(() => {
@@ -432,32 +446,40 @@ export default function App() {
     const handle = setTimeout(() => {
       if (!live) return;
       setCrmBusy(true);
-      track(api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort, page: crmPage, size: 20 }).then(setCrm).catch(() => {}).finally(() => setCrmBusy(false)));
+      const request = api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort, page: crmPage, size: 20 }).then(setCrm).catch(() => {}).finally(() => setCrmBusy(false));
+      if (crm) track(request);
     }, 250);
     return () => clearTimeout(handle);
   }, [search, stageFilter, categoryFilter, crmSort, crmPage, live]);
 
   useEffect(() => {
     if (!live) return;
+    if (skipTowerReload.current) {
+      skipTowerReload.current = false;
+      return;
+    }
     track(api.tower({ voyagePage, focusPage }).then(setTower).catch(() => {}));
   }, [voyagePage, focusPage, live]);
 
   useEffect(() => {
     if (!live) return;
-    track(api.models({ page: modelPage }).then(setModels).catch(() => {}));
+    const request = api.models({ page: modelPage }).then(setModels).catch(() => {});
+    if (models) track(request);
   }, [modelPage, live]);
 
   useEffect(() => {
     if (!live || view !== "ml") return;
-    track(api.forecastChart(chartVoyage).then(setForecastChart).catch(() => {}));
+    const request = api.forecastChart(chartVoyage).then(setForecastChart).catch(() => {});
+    if (forecastChart) track(request);
   }, [chartVoyage, live, view]);
 
   useEffect(() => {
     if (!live || view !== "ncr") return;
     let cancelled = false;
-    track(api.ncr({ stage: ncrStage, category: ncrCategory }).then((data) => {
+    const request = api.ncr({ stage: ncrStage, category: ncrCategory }).then((data) => {
       if (!cancelled) setNcr(data);
-    }).catch(() => {}));
+    }).catch(() => {});
+    if (ncr) track(request);
     return () => {
       cancelled = true;
     };
@@ -467,9 +489,10 @@ export default function App() {
     if (!live) return;
     let cancelled = false;
     setPickedEvent(null);
-    track(api.security({ page: eventPage, size: 5, from: secFrom, to: secTo }).then((data) => {
+    const request = api.security({ page: eventPage, size: 5, from: secFrom, to: secTo }).then((data) => {
       if (!cancelled) setSec(data);
-    }).catch(() => {}));
+    }).catch(() => {});
+    if (sec) track(request);
     return () => {
       cancelled = true;
     };
@@ -627,6 +650,14 @@ export default function App() {
 
   if (error) return <div className="err">无法连接业务库 API：{error}</div>;
   if (!tower) return <LoadingMark />;
+  const viewLoading = live && (
+    (view === "VikingID" && !viking)
+    || (view === "agent" && !agent)
+    || ((view === "ml" || view === "ml2") && !models)
+    || (view === "ncr" && !ncr)
+    || (view === "sec" && !sec)
+    || (view === "data" && !tables)
+  );
 
   return (
     <div className="app">
@@ -771,6 +802,7 @@ export default function App() {
               <div className="page-head"><div><div className="page-title">用户画像模型 · 动态分群</div><div className="page-sub">8 个动态页 · 7 个 Journey · 事实标签 + S1–S7 维度标签 · 内容读取 s3://viking-dbx-s3/Demo/{crmBusy ? " · 正在读取" : ""}</div></div>
                 <div className="head-actions"><button className="btn" onClick={downloadCrm}>下载今日名单</button><button className="btn" onClick={refreshCrm}>重读 Demo</button><button className="btn primary" onClick={() => setCrmSort("alert")}>按警示排序</button></div></div>
               <PageMeta shown={crm?.shown ?? crmRows.length} page={crm?.page ?? 1} pages={crm?.pages ?? 1} total={crm?.total ?? crmRows.length} unit="人" />
+              {!live && <div className="note" style={{ marginBottom: 12 }}>公开页面使用 Demo 汇总快照。客户明细留在本地业务库，不随 GitHub Pages 发布。</div>}
               <div className="card mb16"><div className="card-b" style={{ padding: "12px 16px" }}>
                 <div className="chips">
                   <span className={`chip${!stageFilter ? " on" : ""}`} onClick={() => setStageFilter("")}>全部阶段</span>
@@ -823,6 +855,7 @@ export default function App() {
             <section className="view on">
               <div className="page-head"><div><div className="page-title">坐席任务台 · 今日优先跟进</div><div className="page-sub">按线索意向和风险排序，意向得分来自线索结果，不再使用同一任务分</div></div></div>
               <PageMeta shown={agentSlice.shown} page={agentSlice.page} pages={agentSlice.pages} total={agentSlice.total} unit="条" />
+              {!live && <div className="note" style={{ marginBottom: 12 }}>公开页面只显示任务汇总。坐席名单留在本地业务库，不随 GitHub Pages 发布。</div>}
               <div className="grid g4 mb16">
                 <Kpi lab="待呼任务" val={agent.pending} unit="条" chg="未开始" />
                 <Kpi lab="高意向" val={agent.high} unit="人" chg="意向 ≥ 75%" />
@@ -1276,7 +1309,7 @@ export default function App() {
           </div>
         </div>
       )}
-      {pending > 0 && <LoadingMark />}
+      {(pending > 0 || viewLoading) && <LoadingMark />}
     </div>
   );
 }
