@@ -214,27 +214,25 @@ const WEBIQ_FEATURES = [
   { k: "water_level", n: "水位上涨 / 通航净空受限", b: -14.2, c: -6.8, p: "p<0.01", conf: 0.88, decay: 14, cat: "交通变动" },
   { k: "political", n: "政治 / 签证限制", b: -11.4, c: -5.2, p: "p<0.01", conf: 0.81, decay: 30, cat: "地缘冲突" },
   { k: "weather", n: "极端天气 / 风暴窗口", b: -7.8, c: -3.1, p: "p<0.01", conf: 0.86, decay: 7, cat: "公共事件" },
-  { k: "health_advisory", n: "港口公共卫生提示", b: -6.2, c: -2.6, p: "p<0.05", conf: 0.74, decay: 14, cat: "公共事件" },
   { k: "resupply", n: "紧急补给停靠", b: -5.3, c: -1.9, p: "p<0.05", conf: 0.83, decay: 7, cat: "交通变动" },
-  { k: "congestion", n: "港口拥堵 / 泊位延误", b: -4.1, c: -1.4, p: "p<0.05", conf: 0.79, decay: 10, cat: "交通变动" },
-  { k: "fuel", n: "船用燃油价格冲击", b: -3.6, c: -0.8, p: "p<0.05", conf: 0.9, decay: 21, cat: "公共事件" },
   { k: "promo_response", n: "WebIQ 触发早鸟促销", b: 5.2, c: 2.9, p: "p<0.05", conf: 0.77, decay: 14, cat: "营销活动" },
   { k: "fx_shift", n: "有利汇率变动", b: 6.9, c: 2.4, p: "p<0.01", conf: 0.85, decay: 30, cat: "公共事件" },
   { k: "demand_surge", n: "目的地需求激增", b: 8.4, c: 3.7, p: "p<0.01", conf: 0.8, decay: 21, cat: "公共事件" },
+  { k: "port_reopen", n: "港口复航 / 泊位恢复", b: 7.1, c: 3.2, p: "p<0.01", conf: 0.84, decay: 14, cat: "交通变动" },
+  { k: "shore_partner", n: "岸上游览合作扩容", b: 4.6, c: 1.8, p: "p<0.05", conf: 0.76, decay: 21, cat: "营销活动" },
 ];
 
 const WEBIQ_EVENTS = [
   { k: "route_diversion", sev: "高", cls: "b-red", src: "WebIQ · 河道管理局公告", t: "帕绍泊位因应急河道施工关闭；01/12 多瑙河改挂替代港口", sail: "01/12 多瑙河", date: "2027-01-12", act: "重算 30 天 / 7 天预测；向运营发布调整后泊位窗口；暂缓 90 天舱位分配。" },
-  { k: "water_level", sev: "高", cls: "b-red", src: "WebIQ · 水文数据", t: "科隆段莱茵河水位上涨 +1.6 米；桥梁净空限制上层甲板通行", sail: "04/10 莱茵河", date: "2027-04-10", act: "运行净空约束情景；复核上层甲板舱位库存；不自动调价。" },
-  { k: "political", sev: "高", cls: "b-red", src: "WebIQ · 旅行警示", t: "主要客源国申根签证审理延迟；登船 no-show 风险上升", sail: "S5–S6 共 3 个航次", date: "2027-01-18", act: "在 NCR 名单中标记护照 / no-show 风险；触发主动证件核查。" },
-  { k: "resupply", sev: "中", cls: "b-gold", src: "WebIQ · 港口运营", t: "供应商召回后临时在林茨补给停靠；增加泊位费并压缩行程", sail: "01/12 多瑙河", date: "2027-01-12", act: "将补给成本计入净贡献复核；更新岸上游览库存。" },
-  { k: "weather", sev: "高", cls: "b-red", src: "WebIQ · 海事气象", t: "北海风暴窗口预报；12/25 北欧峡湾挂靠有取消风险", sail: "12/25 北欧", date: "2026-12-25", act: "重算挂靠风险；准备客人沟通模板与补偿准备金。" },
-  { k: "congestion", sev: "中", cls: "b-gold", src: "WebIQ · 港口状态", t: "阿姆斯特丹泊位拥堵使周转 +6 小时；后续到港缓冲收窄", sail: "05/20 波罗的海", date: "2027-05-20", act: "复核接驳时间与岸上预订；暂不变更已公布行程。" },
-  { k: "fuel", sev: "中", cls: "b-gold", src: "WebIQ · 大宗商品行情", t: "船用燃油环比 +9%；长航段附加费承压", sail: "03/01 北欧", date: "2027-03-01", act: "将成本增量输入净贡献敏感性；交财务复核。" },
-  { k: "health_advisory", sev: "中", cls: "b-gold", src: "WebIQ · 公共卫生", t: "挂靠港公共卫生提示；两项岸上游览暂时停售", sail: "02/02 地中海", date: "2027-02-02", act: "暂停受影响游览推荐；在 30 天 / 7 天监测退订。" },
   { k: "demand_surge", sev: "正向", cls: "b-green", src: "WebIQ · 目的地委员会", t: "目的地旅游推广使邮轮咨询量 +22%", sail: "05/20 波罗的海", date: "2027-05-20", act: "提高早鸟舱位建议；任何调价动作前先监测转化。" },
+  { k: "water_level", sev: "高", cls: "b-red", src: "WebIQ · 水文数据", t: "科隆段莱茵河水位上涨 +1.6 米；桥梁净空限制上层甲板通行", sail: "04/10 莱茵河", date: "2027-04-10", act: "运行净空约束情景；复核上层甲板舱位库存；不自动调价。" },
   { k: "fx_shift", sev: "正向", cls: "b-green", src: "WebIQ · 外汇监测", t: "欧元相对主要客源货币走弱；船上消费预期改善", sail: "全部示例航次", date: "2026-12-28", act: "调整收入预测中的附加消费假设；最低限价保持不变。" },
+  { k: "political", sev: "高", cls: "b-red", src: "WebIQ · 旅行警示", t: "主要客源国申根签证审理延迟；登船 no-show 风险上升", sail: "S5–S6 共 3 个航次", date: "2027-01-18", act: "在 NCR 名单中标记护照 / no-show 风险；触发主动证件核查。" },
+  { k: "port_reopen", sev: "正向", cls: "b-green", src: "WebIQ · 港口运营", t: "帕绍替代泊位确认复航；01/12 多瑙河挂靠窗口恢复", sail: "01/12 多瑙河", date: "2027-01-16", act: "恢复该航次舱位分配复核；重算 30 天 / 7 天预测，不自动调价。" },
+  { k: "weather", sev: "高", cls: "b-red", src: "WebIQ · 海事气象", t: "北海风暴窗口预报；12/25 北欧峡湾挂靠有取消风险", sail: "12/25 北欧", date: "2026-12-25", act: "重算挂靠风险；准备客人沟通模板与补偿准备金。" },
   { k: "promo_response", sev: "正向", cls: "b-green", src: "WebIQ · 活动监测", t: "WebIQ 触发早鸟套餐抵消改道行程的取消", sail: "01/12 多瑙河", date: "2027-01-12", act: "记录增量响应供归因复核；无对照组不得宣称增量效果。" },
+  { k: "resupply", sev: "中", cls: "b-gold", src: "WebIQ · 港口运营", t: "供应商召回后临时在林茨补给停靠；增加泊位费并压缩行程", sail: "01/12 多瑙河", date: "2027-01-12", act: "将补给成本计入净贡献复核；更新岸上游览库存。" },
+  { k: "shore_partner", sev: "正向", cls: "b-green", src: "WebIQ · 目的地合作", t: "波罗的海新增两家岸上游览合作方；可售游览库存上升", sail: "05/20 波罗的海", date: "2027-05-08", act: "把新增游览写入推荐清单；先观察预订转化，再决定是否加推。" },
 ];
 
 function inDateRange(date, from, to) {
@@ -256,9 +254,10 @@ function WebiqStatic({ from = "", to = "" }) {
   const [page, setPage] = useState(0);
   const [picked, setPicked] = useState(null);
   const matched = WEBIQ_EVENTS.filter((event) => inDateRange(event.date, from, to));
-  const pages = Math.max(1, Math.ceil(matched.length / 5));
+  const pageSize = 5;
+  const pages = matched.length > pageSize ? 2 : 1;
   const safePage = Math.min(page, pages - 1);
-  const visible = matched.slice(safePage * 5, safePage * 5 + 5);
+  const visible = matched.slice(safePage * pageSize, safePage * pageSize + pageSize);
   const features = visible.map((event) => WEBIQ_FEATURES.find((item) => item.k === event.k)).filter(Boolean);
   const feature = WEBIQ_FEATURES.find((item) => item.k === picked);
   const news = WEBIQ_EVENTS.find((item) => item.k === picked);
@@ -279,29 +278,31 @@ function WebiqStatic({ from = "", to = "" }) {
       </div>
       <div className="card-b">
         <div className="note" style={{ marginBottom: 12 }}>这是 WebIQ 待实现的静态版本。系数来自历史事件回归的因果分析示例，用来说明外部因素对单航次 NCR 和船仓使用率的有符号影响。当前没有接入实时 WebIQ。</div>
-        <div className="grid g23">
-          <div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+        <div className="grid g23 sec-split">
+          <div className="sec-coef webiq-coef">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, gap: 10 }}>
               <span className="sec-coef-h" style={{ marginBottom: 0 }}>标准化系数 β · NCR（€k）/ 船仓使用率（pt）</span>
               <span className="tiny">n = 10,000 示例航次 · adj. R² 0.68 · VIF &lt; 3</span>
             </div>
+            <div className="ext-list">
             {features.length === 0 && <div className="note">所选日期内没有外部事件。</div>}
             {features.map((item) => {
-              const width = Math.min(50, (Math.abs(item.b) / 20) * 50);
+              const width = Math.min(48, Math.abs(item.b) * 2.2);
               return (
-                <div className={`ext-row webiq${picked === item.k ? " sel" : ""}`} key={item.k} onClick={() => setPicked(item.k)}>
+                <div className={`ext-row live${picked === item.k ? " sel" : ""}`} key={item.k} onClick={() => setPicked(item.k)}>
                   <div className="ext-name" title={`${item.n} · ${item.cat} · 置信度 ${item.conf} · 半衰期 ${item.decay} 天`}>{item.n}</div>
                   <div className="ext-track"><div className="ext-zero"></div><div className="ext-bar" style={{ left: item.b < 0 ? `${50 - width}%` : "50%", width: `${width}%`, background: item.b < 0 ? "#B4472F" : "#2E7D5B" }}></div></div>
                   <div className={`ext-val ${item.b < 0 ? "ext-neg" : "ext-pos"}`}>{signedEuro(item.b)} NCR / {signedPt(item.c)} 使用率</div>
                 </div>
               );
             })}
+            </div>
             <div className="note" style={{ marginTop: 10 }}>符号约定：β = 在控制季节性、票价与预订节奏不变时，外部因素触发后单航次 NCR（€k）与船仓使用率（pt）的变化。红色 = 负向拖累，绿色 = 正向拉动。挂起 / 尾款未付行已排除；系数仅用于复核与重预测，不触发自动调价。</div>
           </div>
-          <div>
+          <div className="sec-feed">
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-              <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--navy)" }}>WebIQ 外部新闻流</span>
-              <span className="tiny">静态 · 第 {safePage + 1} 页 · T+1 06:30</span>
+              <span className="sec-coef-h" style={{ marginBottom: 0 }}>WebIQ 外部新闻流</span>
+              <span className="tiny">静态 · 第 {safePage + 1} / {pages} 页 · T+1 06:30</span>
             </div>
             {visible.map((event) => {
               const item = WEBIQ_FEATURES.find((row) => row.k === event.k);
@@ -317,7 +318,14 @@ function WebiqStatic({ from = "", to = "" }) {
             <div className="note" style={{ marginTop: 8 }}>
               {feature
                 ? <><b>映射特征：{feature.n}</b> · β = <span className={feature.b < 0 ? "ext-neg" : "ext-pos"}>{signedEuro(feature.b)} NCR / {signedPt(feature.c)} 使用率</span> ({feature.p}).{news ? <><br /><b>新闻信号：</b>{news.t} ({news.sail}).<br /><b>建议动作：</b>{news.act}</> : null}<br /><b>事件权重：</b>类别 {feature.cat} · 置信度 {feature.conf.toFixed(2)} · 时间衰减半衰期 {feature.decay} 天。<br /><b>边界：</b>WebIQ 待实现。历史事件回归只用于因果分析示例，不自动调价。</>
-                : <>已加载静态第 {safePage + 1} 页 · 综合 β = {signedEuro(sumB)} NCR / {signedPt(sumC)} 使用率。点击任意新闻或系数行查看单特征拆解与建议动作。综合影响仅为示意，无实时 API，仅用于监控。</>}
+                : <>已加载静态第 {safePage + 1} / {pages} 页 · 综合 β = {signedEuro(sumB)} NCR / {signedPt(sumC)} 使用率。点击任意新闻或系数行查看单特征拆解与建议动作。综合影响仅为示意，无实时 API，仅用于监控。</>}
+            </div>
+            <div className="pager" style={{ padding: "10px 0 0", borderTop: 0 }}>
+              <span>显示 <b>{visible.length}</b> 条 · 第 <b>{safePage + 1}</b> / <b>{pages}</b> 页 · 总共 <b>{matched.length}</b> 条</span>
+              <span className="btns">
+                <button className="btn" type="button" disabled={safePage <= 0} onClick={() => { setPage(safePage - 1); setPicked(null); }}>上一页</button>
+                <button className="btn" type="button" disabled={safePage >= pages - 1} onClick={() => { setPage(safePage + 1); setPicked(null); }}>下一页</button>
+              </span>
             </div>
           </div>
         </div>

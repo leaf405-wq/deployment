@@ -291,6 +291,7 @@ tbody tr:hover{background:#F4F8FC!important}
 .sec-coef-h{font-size:13px;font-weight:700;color:var(--navy);margin-bottom:8px}
 .ext-list{display:flex;flex-direction:column;gap:6px;flex:1}
 .ext-row.live{grid-template-columns:minmax(0,1.1fr) minmax(140px,1fr);grid-template-rows:auto auto;gap:6px 14px;padding:10px 12px;flex:1;align-content:center}
+.webiq-coef .ext-row.live{flex:0 0 auto;min-height:74px}
 .ext-row.live .ext-name{font-size:14px;grid-column:1}
 .ext-row.live .ext-track{grid-column:2;height:18px}
 .ext-row.live .ext-bar{top:3px;height:12px}
