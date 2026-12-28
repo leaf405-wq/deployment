@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>六大功能模块 · AWS 架构解读</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; background: #070b14; color: #f5f8fc; font: 16px/1.55 "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif; }
+    header { padding: 28px 32px 8px; max-width: 1180px; margin: 0 auto; }
+    h1 { margin: 0 0 8px; font-size: 28px; }
+    p { margin: 0 0 10px; color: #93a4bb; }
+    .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 14px; }
+    a.dl { display: inline-block; background: #ff9900; color: #070b14; text-decoration: none; padding: 10px 16px; border-radius: 4px; font-weight: 700; }
+    a.dl:hover { background: #ffb340; }
+    main { max-width: 1180px; margin: 0 auto; padding: 8px 32px 48px; }
+    figure { margin: 22px 0; background: #10192c; border: 1px solid #2a3a55; }
+    figcaption { padding: 10px 14px; color: #93a4bb; font-size: 14px; }
+    img { display: block; width: 100%; height: auto; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>六大功能模块 · AWS 架构解读</h1>
+    <p>25 分钟讲稿。页面只保留要点，完整讲解、案例口径和时间分配写在每页备注。打开 PowerPoint 的「视图 → 备注」即可对照讲解。已演示的功能只点架构落点，不重复操作。</p>
+    <div class="bar">
+      <a class="dl" href="六大功能模块-AWS架构解读.pptx" download>下载 PPT（20 页）</a>
+    </div>
+  </header>
+  <main>
+    <figure><img src="slides/slide-01.png" alt="封面：六大功能模块" /><figcaption>01 · 封面。六块能力对照现有 CDH 架构来讲。</figcaption></figure>
+    <figure><img src="slides/slide-02.png" alt="25 分钟讲解节奏" /><figcaption>02 · 时间分配。开场读图 4 分钟，六个模块按路径展开。</figcaption></figure>
+    <figure><img src="slides/slide-03.png" alt="现有 AWS 架构全图" /><figcaption>03 · 架构全图。先看 CDH 的 SRC、Prep、SEM，以及 Stream 与 Batch。</figcaption></figure>
+    <figure><img src="slides/slide-04.png" alt="接入区放大" /><figcaption>04 · 接入区放大。无界流、有界库表和文件都先进入 SRC。</figcaption></figure>
+    <figure><img src="slides/slide-05.png" alt="分层与湖仓加速放大" /><figcaption>05 · 分层放大。Glue 与 EMR 按负载分流，Redshift 承接同步后的查询。</figcaption></figure>
+    <figure><img src="slides/slide-06.png" alt="五条读图主线" /><figcaption>06 · 五条主线：分流、蓝图、三层、双引擎、湖仓加速。</figcaption></figure>
+    <figure><img src="slides/slide-07.png" alt="六大模块与架构落点" /><figcaption>07 · 模块地图。每块能力对应图上落点和 AWS 产品。</figcaption></figure>
+    <figure><img src="slides/slide-08.png" alt="数据集成的接入判断" /><figcaption>08 · 数据集成。先判断数据类型，再选择入湖蓝图。</figcaption></figure>
+    <figure><img src="slides/slide-09.png" alt="批量增量流式三条路径" /><figcaption>09 · 批量、增量、流式，三条路径都回到 SRC。</figcaption></figure>
+    <figure><img src="slides/slide-10.png" alt="数仓三层建模" /><figcaption>10 · 数仓规划。SRC、Prep、SEM 在湖上建模，在仓上加速。</figcaption></figure>
+    <figure><img src="slides/slide-11.png" alt="模型版本管理" /><figcaption>11 · 模型版本。结构、加工逻辑和授权一起发布，也要能回到上一版。</figcaption></figure>
+    <figure><img src="slides/slide-12.png" alt="数据开发与计算分流" /><figcaption>12 · 数据开发。蓝图是开发单元，Glue 与 EMR 按负载选择。</figcaption></figure>
+    <figure><img src="slides/slide-13.png" alt="编排测试发布调度运维" /><figcaption>13 · 编排、测试、发布、调度、运维是一条链。</figcaption></figure>
+    <figure><img src="slides/slide-14.png" alt="算法开发承接" /><figcaption>14 · 算法开发。特征来自 SEM，训练、版本和部署由 SageMaker 承接。</figcaption></figure>
+    <figure><img src="slides/slide-15.png" alt="数据服务与资产" /><figcaption>15 · 数据服务与资产。目录可检索，指标可调用，服务可限额。</figcaption></figure>
+    <figure><img src="slides/slide-16.png" alt="公共底座" /><figcaption>16 · 公共底座。元数据、标准、质量、血缘、分级、权限和审计。</figcaption></figure>
+    <figure><img src="slides/slide-17.png" alt="AWS 产品技术含量" /><figcaption>17 · 这些 AWS 产品各自提供什么技术含量。</figcaption></figure>
+    <figure><img src="slides/slide-18.png" alt="订单增量典型路径" /><figcaption>18 · 典型路径。订单增量当天可查询、可评分。</figcaption></figure>
+    <figure><img src="slides/slide-19.png" alt="六块能力收束" /><figcaption>19 · 收束。六块能力共用同一张运行图。</figcaption></figure>
+    <figure><img src="slides/slide-20.png" alt="蓝图与库附录" /><figcaption>20 · 附录。图上蓝图与库，问答时按职责备查。</figcaption></figure>
+  </main>
+</body>
+</html>
