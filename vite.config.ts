@@ -6,7 +6,7 @@ import { defineConfig, type Plugin } from "vite";
 function keepPagesFolders(): Plugin {
   const root = path.resolve("docs");
   const hold = path.join(os.tmpdir(), "deployment-pages-keep");
-  const names = ["market", "paradise", "cruise", "viking-ml"];
+  const names = ["market", "paradise", "cruise", "viking-ml", "aws-cdh-modules"];
   return {
     name: "keep-pages-folders",
     apply: "build",
