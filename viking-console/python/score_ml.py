@@ -113,7 +113,7 @@ def score_lead(con):
     duration = num(c, "CallDuration")
     prob = f"""
       LEAST(0.95, GREATEST(0.05,
-        0.22
+        0.00
         + CASE {status}
             WHEN 'Qualified' THEN 0.28
             WHEN 'Engaged' THEN 0.18
