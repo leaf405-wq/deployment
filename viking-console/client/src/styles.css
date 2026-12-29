@@ -383,10 +383,11 @@ tbody tr:hover{background:#F4F8FC!important}
 .err{color:#B4472F}
 .search input{border:0;outline:0;background:transparent;width:100%;font:inherit;color:inherit}
 .cohort-wrap{overflow:auto}
-.cohort-table{width:100%;border-collapse:separate;border-spacing:6px}
+.cohort-table{width:100%;border-collapse:separate;border-spacing:6px 4px}
 .cohort-table th{font-size:11px;color:var(--muted);font-weight:700;text-align:center;padding:4px}
+.cohort-table td{padding:2px 4px}
 .cohort-table th.grp,.cohort-table td.grp{text-align:left;min-width:168px;color:var(--navy);font-weight:700;font-size:12px}
-.cohort-cell{min-width:62px;height:38px;padding:0 4px;box-sizing:border-box;border-radius:7px;display:flex;align-items:center;justify-content:center;font-family:Consolas,monospace;font-weight:700;font-size:12px;color:#fff;white-space:nowrap}
+.cohort-cell{min-width:62px;height:27px;padding:0 4px;box-sizing:border-box;border-radius:7px;display:flex;align-items:center;justify-content:center;font-family:Consolas,monospace;font-weight:700;font-size:12px;line-height:1;color:#fff;white-space:nowrap}
 .cohort-cell.empty{background:#EEF2F6;color:var(--muted);font-weight:600}
 .cohort-legend{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11px;color:var(--muted)}
 .cohort-legend i{display:inline-block;width:88px;height:8px;border-radius:8px;background:linear-gradient(90deg,#228048,#D69A1C,#B83A2E)}
