@@ -51,6 +51,53 @@ function money(n) {
   return Math.round(v).toLocaleString("zh-CN");
 }
 
+function cohortTone(rate) {
+  if (rate == null || !Number.isFinite(Number(rate))) return null;
+  const t = Math.max(0, Math.min(1, Number(rate)));
+  const r = Math.round(213 - t * 182);
+  const g = Math.round(228 - t * 175);
+  const b = Math.round(242 - t * 160);
+  return `rgb(${r},${g},${b})`;
+}
+
+function CohortHeatmap({ cohort }) {
+  const groups = cohort?.groups || [];
+  if (!groups.length) {
+    return <div className="note">本地 _ML 业务库不可用，或尚未算出分组。Cohort 与聚类置信度不展示估算值。</div>;
+  }
+  return (
+    <div className="cohort-wrap">
+      <table className="cohort-table">
+        <thead>
+          <tr>
+            <th className="grp">分组</th>
+            {(cohort.months || []).map((month) => <th key={month}>{month}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {groups.map((group) => (
+            <tr key={group.category_id}>
+              <td className="grp"><span className="num" style={{ fontFamily: "Consolas", color: "#B8860B", marginRight: 6 }}>{group.category_id}</span>{group.name}</td>
+              {(group.rates || []).map((cell) => {
+                const pctValue = cell.rate == null ? null : Math.round(Number(cell.rate) * 100);
+                const bg = cohortTone(cell.rate);
+                return (
+                  <td key={`${group.category_id}-${cell.month}`}>
+                    <div className={`cohort-cell${pctValue == null ? " empty" : ""}`} style={bg ? { background: bg, color: Number(cell.rate) >= 0.55 ? "#fff" : "#1F3552" } : undefined} title={cell.sample ? `样本 ${cell.sample}` : "未满该月龄"}>
+                      {pctValue == null ? "—" : pctValue}
+                    </div>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="cohort-legend"><span>低</span><i /><span>高</span><span>数字为存续率百分数，不是编造迁移率。</span></div>
+    </div>
+  );
+}
+
 function formatChartValue(value, unit) {
   const n = Number(value) || 0;
   if (unit === "%") return `${Math.round(n * (n <= 1 ? 100 : 1))}%`;
@@ -770,14 +817,6 @@ export default function App() {
                   <tr><td><span className="badge b-blue">独立身份拆分</span></td><td>后续提供护照或身份证</td><td>拆成独立完整身份，并重建历史旅程。</td></tr>
                 </tbody></table>
               </div>
-              <div className="card mb16"><div className="card-h"><div className="card-t">清洗四步</div></div>
-                <div className="card-b"><div className="steps">
-                  <div className="step"><div className="n">01 / 认人</div><div className="t">收成一个 VikingID</div><div className="d">手机、微信、档案号和行程编号归到同一个人。</div></div>
-                  <div className="step"><div className="n">02 / 冲突</div><div className="t">临时归并，待强身份拆分</div><div className="d">没有强标识时先挂在已有编号上，补齐证件后再拆分。</div></div>
-                  <div className="step"><div className="n">03 / 挂起</div><div className="t">身份键不齐先挂起</div><div className="d">没有手机、微信和档案号的行先挂起，不新建第二个人。</div></div>
-                  <div className="step"><div className="n">04 / 每天重刷</div><div className="t">全量合并后开放</div><div className="d">冲突未写完的行不进入跟进名单。</div></div>
-                </div></div>
-              </div>
               <div className="grid g23">
                 <div className="card"><div className="card-h"><div className="card-t">后台名单 · 一行一个来源键</div>
                   <div className="chips" style={{ margin: 0 }}>{["全部", "已合并", "挂起"].map((name) => <span key={name} className={`chip${idFilter === name ? " on" : ""}`} onClick={() => setIdFilter(name)}>{name}</span>)}</div>
@@ -799,10 +838,17 @@ export default function App() {
 
           {view === "crm" && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">用户画像模型 · 动态分群</div><div className="page-sub">8 个动态页 · 7 个 Journey · 事实标签 + S1–S7 维度标签 · 内容读取 s3://viking-dbx-s3/Demo/{crmBusy ? " · 正在读取" : ""}</div></div>
-                <div className="head-actions"><button className="btn" onClick={downloadCrm}>下载今日名单</button><button className="btn" onClick={refreshCrm}>重读 Demo</button><button className="btn primary" onClick={() => setCrmSort("alert")}>按警示排序</button></div></div>
+              <div className="page-head"><div><div className="page-title">用户画像模型 · 动态分群</div><div className="page-sub">{crm?.group_count || (crm?.categories || []).length || 8} 个聚类分组 · 目标置信度 99% · 上限 15 组 · 内容读取本地 Dim_Lead_ML{crmBusy ? " · 正在读取" : ""}</div></div>
+                <div className="head-actions"><button className="btn" onClick={downloadCrm}>下载今日名单</button><button className="btn" onClick={refreshCrm}>重算聚类</button><button className="btn primary" onClick={() => setCrmSort("alert")}>按警示排序</button></div></div>
               <PageMeta shown={crm?.shown ?? crmRows.length} page={crm?.page ?? 1} pages={crm?.pages ?? 1} total={crm?.total ?? crmRows.length} unit="人" />
               {!live && <div className="note" style={{ marginBottom: 12 }}>公开页面使用 Demo 汇总快照。客户明细留在本地业务库，不随 GitHub Pages 发布。</div>}
+              <div className="grid g4 mb16">
+                <Kpi lab="聚类置信度" val={crm?.confidence_pct ?? "—"} unit={crm?.confidence_pct == null ? "" : "%"} chg={crm?.reached_target ? "达到 99% 目标" : "按实测值显示"} />
+                <Kpi lab="分组数" val={crm?.group_count ?? (crm?.categories || []).length ?? "—"} unit="组" chg="上限 15" />
+                <Kpi lab="建模线索" val={crm?.total ?? "—"} unit="人" chg="当前筛选名单" />
+                <Kpi lab="数据来源" val={crm?.live_ml ? "本地" : "快照"} unit="" chg={crm?.source || "Demo"} />
+              </div>
+              {crm?.confidence_definition && <div className="note" style={{ marginBottom: 12 }}>{crm.confidence_definition}</div>}
               <div className="card mb16"><div className="card-b" style={{ padding: "12px 16px" }}>
                 <div className="chips">
                   <span className={`chip${!stageFilter ? " on" : ""}`} onClick={() => setStageFilter("")}>全部阶段</span>
@@ -812,16 +858,22 @@ export default function App() {
                 </div>
                 <div className="chips" style={{ margin: 0 }}>
                   <span className={`chip${!categoryFilter ? " on" : ""}`} onClick={() => setCategoryFilter("")}>全部细分</span>
-                  {[["1", "复购家庭"], ["2", "首航客人"], ["3", "履约在途"], ["4", "付款风险"], ["5", "服务问题"], ["6", "高意向"], ["7", "沉默 ≥30 天"], ["8", "取消挽回"]].map(([id, label]) => (
-                    <span key={id} className={`chip${categoryFilter === id ? " on" : ""}`} onClick={() => setCategoryFilter(id)}><span className="num">{id}</span>{label}</span>
+                  {(crm?.categories?.length ? crm.categories : []).map((c) => (
+                    <span key={c.category_id} className={`chip${categoryFilter === String(c.category_id) ? " on" : ""}`} onClick={() => setCategoryFilter(String(c.category_id))}><span className="num">{c.category_id}</span>{(c.category || "").replace(/^\d+\s/, "")}</span>
                   ))}
                 </div>
               </div></div>
-              <div className="card mb16"><div className="card-h"><div className="card-t">标签体系与核心客群画像（数据锚定）<small>事实标签 + S1–S7 维度标签 + 历史行为；以数据统计结果为准，不预设主观分类</small></div><button className="btn" onClick={() => go("data")}>数据需求清单 →</button></div>
+              <div className="card mb16"><div className="card-h"><div className="card-t">标签体系与核心客群画像（数据锚定）<small>特征来自 Dim_Lead_ML 的阶段、意向、NCR、客群和存续字段；分组由当场聚类得到</small></div><button className="btn" onClick={() => go("data")}>数据需求清单 →</button></div>
                 <div className="card-b grid g3">
-                  <div><div className="badge b-navy">事实与画像标签</div><div style={{ fontSize: 11.5, color: "var(--body)", marginTop: 7, lineHeight: 1.7 }}>城市来自 Dim_Lead_ML.city，市场和年龄段来自 dim_passenger_ML。客群结论以 Demo 统计为准。</div></div>
-                  <div><div className="badge b-gold">S1–S7 维度标签</div><div style={{ fontSize: 11.5, color: "var(--body)", marginTop: 7, lineHeight: 1.7 }}>阶段读取 Dim_Lead_ML.stage_pred，分类结合 segment_tag、ncr_risk_score、报价和投诉结果。</div></div>
+                  <div><div className="badge b-navy">事实与画像标签</div><div style={{ fontSize: 11.5, color: "var(--body)", marginTop: 7, lineHeight: 1.7 }}>城市来自 Dim_Lead_ML.city，市场来自 dim_passenger_ML。分组人数按当前聚类当场统计。</div></div>
+                  <div><div className="badge b-gold">聚类特征</div><div style={{ fontSize: 11.5, color: "var(--body)", marginTop: 7, lineHeight: 1.7 }}>stage_pred、segment_tag、status_text、ml_propensity_prob、ncr_risk_score、tenure_m01、conv_90d_prob。</div></div>
                   <div><div className="badge b-green">输出边界</div><div style={{ fontSize: 11.5, color: "var(--body)", marginTop: 7, lineHeight: 1.7 }}>本页输出分层和跟进建议，不直接执行外呼或营销动作。</div></div>
+                </div>
+              </div>
+              <div className="card mb16"><div className="card-h"><div className="card-t">Cohort 分类表现 · M1–M12<small>Y 轴为当前聚类分组</small></div></div>
+                <div className="card-b">
+                  {crm?.cohort?.note && <div className="note" style={{ marginBottom: 12 }}>{crm.cohort.note} 截止日期 {crm.cohort.as_of || "—"}。</div>}
+                  <CohortHeatmap cohort={live ? crm?.cohort : null} />
                 </div>
               </div>
               <div className="grid g23">
@@ -841,11 +893,11 @@ export default function App() {
                     ))}</tbody></table>
                   <Pager shown={crm?.shown ?? crmRows.length} page={crm?.page ?? 1} pages={crm?.pages ?? 1} total={crm?.total ?? crmRows.length} unit="人" onPage={setCrmPage} />
                 </div>
-                <div className="card"><div className="card-h"><div className="card-t">一个人 · 一个 VikingID<small>8 页分类</small></div></div><div className="card-b">
+                <div className="card"><div className="card-h"><div className="card-t">一个人 · 一个 VikingID<small>{crm?.group_count || (crm?.categories || []).length || 0} 组聚类</small></div></div><div className="card-b">
                   {(crm?.categories || []).map((c) => (
                     <div className="kv" key={c.category_id || c.category}><span><span className="num" style={{ fontFamily: "Consolas", color: "#B8860B", marginRight: 6 }}>{c.category_id}</span>{c.category?.replace(/^\d+\s/, "")}</span><span>{num(c.count)} 人</span></div>
                   ))}
-                  <div className="note" style={{ marginTop: 14 }}>名单按 Demo 结果表字段匹配：VikingID 用 white_id，电话用 mobile_phone，阶段用 stage_pred，警示用报价跟进和付款状态。14 张 Demo 表里没有邮箱字段，所以邮件列为空。</div>
+                  <div className="note" style={{ marginTop: 14 }}>名单按本地业务库字段匹配：VikingID 用 white_id，电话用 mobile_phone 并掩码，阶段用 stage_pred。14 张结果表里没有邮箱字段，所以邮件列为空。</div>
                 </div></div>
               </div>
             </section>

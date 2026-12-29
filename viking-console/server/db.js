@@ -20,12 +20,14 @@ export function getDb() {
   if (!fs.existsSync(dbPath)) {
     throw new Error(`SQLite database not found: ${dbPath}. Run python3 python/run_pipeline.py`);
   }
-  let writable = true;
-  try {
-    fs.accessSync(dbPath, fs.constants.W_OK);
-    fs.accessSync(path.dirname(dbPath), fs.constants.W_OK);
-  } catch {
-    writable = false;
+  let writable = String(process.env.VIKING_DB_READONLY || "") !== "1";
+  if (writable) {
+    try {
+      fs.accessSync(dbPath, fs.constants.W_OK);
+      fs.accessSync(path.dirname(dbPath), fs.constants.W_OK);
+    } catch {
+      writable = false;
+    }
   }
   db = new Database(dbPath, { readonly: !writable });
   if (writable) {

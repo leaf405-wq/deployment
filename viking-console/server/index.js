@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getIdentity } from "../cursor/identity.js";
 import { all, get, resolveDbPath, run, tableExists } from "./db.js";
+import { clusterJoinSql, clusterLabel, getClusterModel, resetClusterCache } from "./cluster.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -1259,6 +1260,178 @@ function runCrmFromS3(query) {
   return crmPending;
 }
 
+function crmAlert(row) {
+  const stage = row.stage_pred || "S1";
+  if (stage === "S7") return "舱位已释放";
+  if (stage === "S6") return "护照页未回";
+  if (stage === "S5") return "尾款未付";
+  if (stage === "S4") return "报价待确认";
+  if (stage === "S3") return "还没有报价 → 推送方案";
+  if (stage === "S2") return "空窗超过 30 天";
+  if (row.segment_tag === "Past Pax" || row.segment_tag === "Previous Buyer") return "老客问新航线 → 不新建档";
+  if (row.status_text === "New") return "今日留资 → 首次跟进";
+  return "按当前阶段跟进";
+}
+
+function crmStatus(row) {
+  const stage = row.stage_pred || "S1";
+  if (stage === "S5") return row.status_text || "订金已付";
+  if (stage === "S7") return "已取消";
+  if (stage === "S2") return "互动未推进";
+  if (stage === "S6") return "履约在途";
+  if (stage === "S3") return "资格已过";
+  if (stage === "S1" && row.status_text === "New") return "今日留资";
+  return row.status_text || "—";
+}
+
+function queryCrmFromDb(req) {
+  const stage = String(req.query.stage || "").trim();
+  const category = String(req.query.category || "").trim();
+  const refresh = String(req.query.refresh || "") === "1";
+  if (refresh) resetClusterCache();
+  const model = getClusterModel({ refresh });
+  const paging = pageArgs(req, 20);
+  const clauses = ["COALESCE(m.mobile_phone, '') <> ''"];
+  const params = [];
+  if (stage) {
+    clauses.push("m.stage_pred = ?");
+    params.push(stage);
+  }
+  if (category) {
+    clauses.push("c.cluster_id = ?");
+    params.push(Number(category));
+  }
+  const q = String(req.query.q || "").trim();
+  if (q) {
+    clauses.push("(LOWER(COALESCE(m.white_id, '')) LIKE ? OR LOWER(COALESCE(m.LeadId, '')) LIKE ? OR LOWER(COALESCE(m.city, '')) LIKE ?)");
+    const like = `%${q.toLowerCase()}%`;
+    params.push(like, like, like);
+  }
+  const where = clauses.join(" AND ");
+  const total = get(`SELECT COUNT(*) AS n FROM Dim_Lead_ML m ${clusterJoinSql("m", "c")} WHERE ${where}`, params).n;
+  const meta = pageMeta(total, paging.page, paging.size, 0);
+  const order = String(req.query.sort || "") === "alert"
+    ? "CAST(COALESCE(m.ncr_risk_score, 0) AS REAL) DESC, CAST(COALESCE(m.ml_propensity_prob, 0) AS REAL) DESC, m.LeadId"
+    : "m.stage_pred, m.LeadId";
+  const rows = all(`
+    SELECT m.LeadId, COALESCE(NULLIF(m.white_id, ''), m.LeadId) AS viking_id,
+           m.mobile_phone, m.city, m.segment_tag, m.stage_pred, m.status_text,
+           m.channel, m.ml_propensity_prob, m.ncr_risk_score,
+           c.cluster_id AS category_id
+    FROM Dim_Lead_ML m
+    ${clusterJoinSql("m", "c")}
+    WHERE ${where}
+    ORDER BY ${order}
+    LIMIT ? OFFSET ?
+  `, [...params, paging.size, (meta.page - 1) * paging.size]);
+  const markets = rows.length && tableExists("dim_passenger_ML")
+    ? all(`
+        SELECT LeadId, MAX(market) AS market
+        FROM dim_passenger_ML
+        WHERE LeadId IN (${rows.map(() => "?").join(",")})
+        GROUP BY LeadId
+      `, rows.map((row) => row.LeadId))
+    : [];
+  const marketByLead = new Map(markets.map((row) => [row.LeadId, row.market]));
+  const people = rows.map((row) => {
+    const categoryId = Number(row.category_id) || 0;
+    const address = [row.city, marketByLead.get(row.LeadId)].filter(Boolean).join(" · ") || "—";
+    return {
+      customer_id: row.LeadId,
+      viking_id: row.viking_id,
+      phone_mask: maskPhone(row.mobile_phone) || "—",
+      email_mask: "—",
+      address,
+      category_id: categoryId,
+      category: clusterLabel(categoryId, model) || "未分组",
+      stage_pred: row.stage_pred || "S1",
+      status_text: crmStatus(row),
+      alert_text: crmAlert(row),
+      city: row.city,
+      segment_tag: row.segment_tag,
+      channel: row.channel,
+      ml_propensity_prob: row.ml_propensity_prob,
+    };
+  });
+  return {
+    source: "sqlite:Dim_Lead_ML",
+    analyzed_at: model.built_at,
+    live_ml: true,
+    rows: people,
+    total: meta.total,
+    page: meta.page,
+    pages: meta.pages,
+    page_size: paging.size,
+    shown: people.length,
+    categories: model.groups.map((group) => ({
+      category_id: group.category_id,
+      category: `${group.category_id} ${group.name}`,
+      count: group.list_count ?? group.count,
+    })),
+    group_count: model.k,
+    confidence: model.confidence,
+    confidence_pct: model.confidence_pct,
+    confidence_definition: model.confidence_definition,
+    reached_target: model.reached_target,
+    max_groups: model.max_groups,
+    cohort: model.cohort,
+    fields: {
+      viking_id: "Dim_Lead_ML.white_id / LeadId",
+      phone: "Dim_Lead_ML.mobile_phone",
+      address: "Dim_Lead_ML.city + dim_passenger_ML.market",
+      stage: "Dim_Lead_ML.stage_pred",
+      status: "Dim_Lead_ML.status_text",
+      category: "live k-means on Dim_Lead_ML fields",
+      cohort: "Dim_Lead.LeadCreatedDate + Dim_Lead_ML.tenure_m01..tenure_m12",
+    },
+  };
+}
+
+function emptyCohortPayload() {
+  return {
+    live_ml: false,
+    confidence: null,
+    confidence_pct: null,
+    group_count: 0,
+    categories: [],
+    groups: [],
+    cohort: { groups: [], months: [], note: "本地 _ML 业务库不可用，Cohort 与置信度没有可展示的实测值。" },
+  };
+}
+
+app.get("/api/console/crm/cohort", (req, res) => {
+  try {
+    if (!tableExists("Dim_Lead_ML") || !tableExists("Dim_Lead")) {
+      res.json(emptyCohortPayload());
+      return;
+    }
+    const refresh = String(req.query.refresh || "") === "1";
+    if (refresh) resetClusterCache();
+    const model = getClusterModel({ refresh });
+    res.json({
+      live_ml: true,
+      source: "sqlite:Dim_Lead_ML",
+      leads: model.leads,
+      group_count: model.k,
+      max_groups: model.max_groups,
+      confidence: model.confidence,
+      confidence_pct: model.confidence_pct,
+      confidence_definition: model.confidence_definition,
+      reached_target: model.reached_target,
+      categories: model.groups.map((group) => ({
+        category_id: group.category_id,
+        category: `${group.category_id} ${group.name}`,
+        count: group.count,
+      })),
+      cohort: model.cohort,
+      built_at: model.built_at,
+    });
+  } catch (err) {
+    console.error(err);
+    res.json(emptyCohortPayload());
+  }
+});
+
 app.get("/api/console/crm", async (req, res) => {
   try {
     const stage = String(req.query.stage || "").trim();
@@ -1267,13 +1440,19 @@ app.get("/api/console/crm", async (req, res) => {
       res.status(400).json({ error: "invalid stage" });
       return;
     }
-    if (category && !/^[1-8]$/.test(category)) {
+    if (category && !/^([1-9]|1[0-5])$/.test(category)) {
       res.status(400).json({ error: "invalid category" });
       return;
     }
+    try {
+      res.json(queryCrmFromDb(req));
+      return;
+    } catch (dbErr) {
+      console.error(dbErr);
+    }
     const data = await runCrmFromS3({
       stage,
-      category,
+      category: /^[1-8]$/.test(category) ? category : "",
       refresh: String(req.query.refresh || "") === "1",
       sortAlert: String(req.query.sort || "") === "alert",
       q: String(req.query.q || "").trim(),

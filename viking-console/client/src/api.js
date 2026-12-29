@@ -155,6 +155,7 @@ export const api = {
     const query = params.toString();
     return req(`/api/console/crm${query ? `?${query}` : ""}`);
   },
+  crmCohort: (refresh = false) => req(`/api/console/crm/cohort${refresh ? "?refresh=1" : ""}`),
   agent: () => req("/api/console/agent"),
   ncr: (filters = {}) => {
     const params = new URLSearchParams();

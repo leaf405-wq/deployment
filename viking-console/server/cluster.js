@@ -1,0 +1,513 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import Database from "better-sqlite3";
+import { all, get, getDb, resolveDbPath, tableExists } from "./db.js";
+
+const ASSIGN_PATH = path.join(os.tmpdir(), "vikingid-cohort-assign.db");
+
+const MIN_GROUPS = 8;
+const MAX_GROUPS = 15;
+const TARGET_CONFIDENCE = 0.99;
+const POSTERIOR_CUTOFF = 0.99;
+const SOFTMAX_T = 0.1;
+const KMEANS_SEED = 20261229;
+const FEATURE_WEIGHTS = { stage: 2.2, segment: 1.6, status: 0.9, numeric: 1 };
+
+const STAGE_LABEL = {
+  S1: "获客",
+  S2: "互动",
+  S3: "资格",
+  S4: "报价",
+  S5: "预订",
+  S6: "履约",
+  S7: "挽回",
+};
+
+let cache = null;
+
+function mulberry32(seed) {
+  let t = seed >>> 0;
+  return () => {
+    t += 0x6d2b79f5;
+    let r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function dist2(a, b) {
+  let sum = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    const d = a[i] - b[i];
+    sum += d * d;
+  }
+  return sum;
+}
+
+function oneHot(value, vocab, weight) {
+  return vocab.map((item) => (item === value ? weight : 0));
+}
+
+function featureVector(row, vocab) {
+  return [
+    ...oneHot(row.stage_pred || "", vocab.stages, FEATURE_WEIGHTS.stage),
+    ...oneHot(row.segment_tag || "", vocab.segments, FEATURE_WEIGHTS.segment),
+    ...oneHot(row.status_text || "", vocab.statuses, FEATURE_WEIGHTS.status),
+    FEATURE_WEIGHTS.numeric * (Number(row.prop) || 0),
+    FEATURE_WEIGHTS.numeric * (Number(row.ncr) || 0),
+    FEATURE_WEIGHTS.numeric * (Number(row.tenure) || 0),
+    FEATURE_WEIGHTS.numeric * (Number(row.conv) || 0),
+  ];
+}
+
+function nearest(vec, centroids) {
+  let best = 0;
+  let bestD = Infinity;
+  const distances = new Array(centroids.length);
+  for (let i = 0; i < centroids.length; i += 1) {
+    const d = Math.sqrt(dist2(vec, centroids[i]));
+    distances[i] = d;
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  }
+  return { index: best, distances };
+}
+
+function posterior(distances) {
+  const min = Math.min(...distances);
+  const exps = distances.map((d) => Math.exp(-(d - min) / SOFTMAX_T));
+  const z = exps.reduce((s, v) => s + v, 0) || 1;
+  let best = 0;
+  for (let i = 1; i < exps.length; i += 1) {
+    if (exps[i] > exps[best]) best = i;
+  }
+  return { index: best, p: exps[best] / z };
+}
+
+function kmeans(cells, k, seed) {
+  const rng = mulberry32(seed);
+  const dim = cells[0].vec.length;
+  const centroids = [cells[Math.floor(rng() * cells.length)].vec.slice()];
+  while (centroids.length < k) {
+    const weights = cells.map((cell) => {
+      let best = Infinity;
+      for (const c of centroids) best = Math.min(best, dist2(cell.vec, c));
+      return best * cell.n;
+    });
+    const total = weights.reduce((s, v) => s + v, 0) || 1;
+    let pick = rng() * total;
+    let chosen = cells.length - 1;
+    for (let i = 0; i < weights.length; i += 1) {
+      pick -= weights[i];
+      if (pick <= 0) {
+        chosen = i;
+        break;
+      }
+    }
+    centroids.push(cells[chosen].vec.slice());
+  }
+
+  const assign = new Array(cells.length).fill(0);
+  for (let iter = 0; iter < 40; iter += 1) {
+    let changed = false;
+    for (let i = 0; i < cells.length; i += 1) {
+      const next = nearest(cells[i].vec, centroids).index;
+      if (assign[i] !== next) {
+        assign[i] = next;
+        changed = true;
+      }
+    }
+    const sums = Array.from({ length: k }, () => new Array(dim).fill(0));
+    const counts = new Array(k).fill(0);
+    for (let i = 0; i < cells.length; i += 1) {
+      const g = assign[i];
+      counts[g] += cells[i].n;
+      for (let d = 0; d < dim; d += 1) sums[g][d] += cells[i].vec[d] * cells[i].n;
+    }
+    for (let g = 0; g < k; g += 1) {
+      if (!counts[g]) {
+        centroids[g] = cells[Math.floor(rng() * cells.length)].vec.slice();
+        continue;
+      }
+      centroids[g] = sums[g].map((v) => v / counts[g]);
+    }
+    if (!changed) break;
+  }
+  return centroids;
+}
+
+function scoreConfidence(rows, centroids, vocab) {
+  let high = 0;
+  for (const row of rows) {
+    const { distances } = nearest(featureVector(row, vocab), centroids);
+    if (posterior(distances).p >= POSTERIOR_CUTOFF) high += row.n;
+  }
+  const total = rows.reduce((s, r) => s + r.n, 0) || 1;
+  return high / total;
+}
+
+function dominant(map) {
+  let best = "";
+  let n = -1;
+  for (const [key, value] of map.entries()) {
+    if (value > n) {
+      best = key;
+      n = value;
+    }
+  }
+  return { key: best, n, share: n };
+}
+
+function nameCluster(stats, used) {
+  const stage = dominant(stats.stages).key;
+  const segment = dominant(stats.segments).key;
+  const status = dominant(stats.statuses).key;
+  const avgProp = stats.n ? stats.prop / stats.n : 0;
+  const avgNcr = stats.n ? stats.ncr / stats.n : 0;
+  const pastShare = stats.n ? ((stats.segments.get("Past Pax") || 0) + (stats.segments.get("Previous Buyer") || 0)) / stats.n : 0;
+  let base = "综合客群";
+  if (stage === "S7") base = "取消挽回";
+  else if (stage === "S6") base = "履约在途";
+  else if (stage === "S5" && avgNcr >= 0.12) base = "付款风险";
+  else if (stage === "S5") base = "预订跟进";
+  else if (status === "Unqualified") base = "服务问题";
+  else if (stage === "S2") base = "沉默互动";
+  else if (pastShare >= 0.45) base = "复购家庭";
+  else if (avgProp >= 0.75 || stage === "S4" || segment === "Quoted not Book") base = "高意向";
+  else if (stage === "S1") base = "首航获客";
+  else if (stage === "S3") base = "资格推进";
+  else if (segment === "WeCom") base = "企微线索";
+  else if (segment === "New to Brand") base = "首航客人";
+
+  const detail = [STAGE_LABEL[stage] || stage, segment].filter(Boolean).join(" · ");
+  let name = detail ? `${base} · ${detail}` : base;
+  if (used.has(name)) name = `${name} · ${status || "分组"}`;
+  let suffix = 2;
+  const root = name;
+  while (used.has(name)) {
+    name = `${root} ${suffix}`;
+    suffix += 1;
+  }
+  used.add(name);
+  return name;
+}
+
+function emptyStats() {
+  return {
+    n: 0,
+    prop: 0,
+    ncr: 0,
+    tenure: 0,
+    stages: new Map(),
+    segments: new Map(),
+    statuses: new Map(),
+  };
+}
+
+function bump(map, key, n = 1) {
+  map.set(key, (map.get(key) || 0) + n);
+}
+
+export function featureKeySql(alias = "m") {
+  return [
+    `COALESCE(${alias}.stage_pred, '')`,
+    `COALESCE(${alias}.segment_tag, '')`,
+    `COALESCE(${alias}.status_text, '')`,
+    `ROUND(CAST(${alias}.ml_propensity_prob AS REAL), 3)`,
+    `ROUND(CAST(${alias}.ncr_risk_score AS REAL), 3)`,
+    `ROUND(CAST(${alias}.tenure_m01 AS REAL), 3)`,
+    `ROUND(CAST(${alias}.conv_90d_prob AS REAL), 3)`,
+  ].join(` || '|' || `);
+}
+
+function cellKey(row) {
+  return [
+    row.stage_pred || "",
+    row.segment_tag || "",
+    row.status_text || "",
+    row.prop,
+    row.ncr,
+    row.tenure,
+    row.conv,
+  ].join("|");
+}
+
+function attachAssignDb() {
+  const db = getDb();
+  try {
+    db.exec("DETACH DATABASE clus");
+  } catch {
+    // not attached yet
+  }
+  db.exec(`ATTACH DATABASE '${ASSIGN_PATH.replace(/'/g, "''")}' AS clus`);
+}
+
+function writeAssignDb(cells, cellAssign) {
+  if (fs.existsSync(ASSIGN_PATH)) fs.unlinkSync(ASSIGN_PATH);
+  const out = new Database(ASSIGN_PATH);
+  out.exec(`
+    CREATE TABLE cell_cluster (
+      stage_pred TEXT NOT NULL,
+      segment_tag TEXT NOT NULL,
+      status_text TEXT NOT NULL,
+      prop REAL NOT NULL,
+      ncr REAL NOT NULL,
+      tenure REAL NOT NULL,
+      conv REAL NOT NULL,
+      cluster_id INTEGER NOT NULL,
+      PRIMARY KEY (stage_pred, segment_tag, status_text, prop, ncr, tenure, conv)
+    );
+  `);
+  const insert = out.prepare(`
+    INSERT INTO cell_cluster (stage_pred, segment_tag, status_text, prop, ncr, tenure, conv, cluster_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const writeAll = out.transaction(() => {
+    for (const row of cells) {
+      insert.run(
+        row.stage_pred || "",
+        row.segment_tag || "",
+        row.status_text || "",
+        Number(row.prop) || 0,
+        Number(row.ncr) || 0,
+        Number(row.tenure) || 0,
+        Number(row.conv) || 0,
+        cellAssign.get(cellKey(row)) || 0,
+      );
+    }
+  });
+  writeAll();
+  out.exec("CREATE INDEX idx_cell_cluster_id ON cell_cluster(cluster_id)");
+  out.close();
+  attachAssignDb();
+}
+
+export function clusterJoinSql(alias = "m", clusterAlias = "c") {
+  return `
+    JOIN clus.cell_cluster ${clusterAlias}
+      ON ${clusterAlias}.stage_pred = COALESCE(${alias}.stage_pred, '')
+     AND ${clusterAlias}.segment_tag = COALESCE(${alias}.segment_tag, '')
+     AND ${clusterAlias}.status_text = COALESCE(${alias}.status_text, '')
+     AND ${clusterAlias}.prop = ROUND(CAST(${alias}.ml_propensity_prob AS REAL), 3)
+     AND ${clusterAlias}.ncr = ROUND(CAST(${alias}.ncr_risk_score AS REAL), 3)
+     AND ${clusterAlias}.tenure = ROUND(CAST(${alias}.tenure_m01 AS REAL), 3)
+     AND ${clusterAlias}.conv = ROUND(CAST(${alias}.conv_90d_prob AS REAL), 3)
+  `;
+}
+
+function loadCells() {
+  return all(`
+    SELECT COALESCE(stage_pred, '') AS stage_pred,
+           COALESCE(segment_tag, '') AS segment_tag,
+           COALESCE(status_text, '') AS status_text,
+           ROUND(CAST(ml_propensity_prob AS REAL), 3) AS prop,
+           ROUND(CAST(ncr_risk_score AS REAL), 3) AS ncr,
+           ROUND(CAST(tenure_m01 AS REAL), 3) AS tenure,
+           ROUND(CAST(conv_90d_prob AS REAL), 3) AS conv,
+           COUNT(*) AS n
+    FROM Dim_Lead_ML
+    GROUP BY 1, 2, 3, 4, 5, 6, 7
+  `).map((row) => ({ ...row, n: Number(row.n) || 0 }));
+}
+
+function chooseModel(cells, vocab) {
+  const prepared = cells.map((row) => ({ ...row, vec: featureVector(row, vocab) }));
+  const tried = [];
+  let fallback = null;
+  for (let k = MIN_GROUPS; k <= MAX_GROUPS; k += 1) {
+    const centroids = kmeans(prepared, k, KMEANS_SEED + k);
+    const confidence = scoreConfidence(prepared, centroids, vocab);
+    tried.push({ k, confidence });
+    const candidate = { k, centroids, confidence };
+    if (!fallback || confidence > fallback.confidence) fallback = candidate;
+    if (confidence >= TARGET_CONFIDENCE) return { ...candidate, tried, reached_target: true };
+  }
+  return { ...fallback, tried, reached_target: false };
+}
+
+function assignLead(row, model, vocab) {
+  const { distances } = nearest(featureVector(row, vocab), model.centroids);
+  const post = posterior(distances);
+  return { cluster_id: post.index + 1, posterior: post.p };
+}
+
+function buildAssignments(model, vocab, cells) {
+  const stats = Array.from({ length: model.k }, emptyStats);
+  const cellAssign = new Map();
+  let high = 0;
+  let total = 0;
+  for (const row of cells) {
+    const assigned = assignLead(row, model, vocab);
+    cellAssign.set(cellKey(row), assigned.cluster_id);
+    const bucket = stats[assigned.cluster_id - 1];
+    bucket.n += row.n;
+    bucket.prop += (Number(row.prop) || 0) * row.n;
+    bucket.ncr += (Number(row.ncr) || 0) * row.n;
+    bucket.tenure += (Number(row.tenure) || 0) * row.n;
+    bump(bucket.stages, row.stage_pred || "", row.n);
+    bump(bucket.segments, row.segment_tag || "", row.n);
+    bump(bucket.statuses, row.status_text || "", row.n);
+    if (assigned.posterior >= POSTERIOR_CUTOFF) high += row.n;
+    total += row.n;
+  }
+  const used = new Set();
+  const groups = stats.map((item, index) => ({
+    category_id: index + 1,
+    name: nameCluster(item, used),
+    count: item.n,
+    avg_propensity: item.n ? item.prop / item.n : 0,
+    avg_ncr: item.n ? item.ncr / item.n : 0,
+    avg_tenure_m01: item.n ? item.tenure / item.n : 0,
+    top_stage: dominant(item.stages).key,
+    top_segment: dominant(item.segments).key,
+  })).filter((g) => g.count > 0);
+
+  return {
+    cellAssign,
+    groups,
+    confidence: total ? high / total : 0,
+    leads: total,
+  };
+}
+
+function asOfDate() {
+  const today = get("SELECT date('now') AS d")?.d;
+  const latest = get(`
+    SELECT MAX(substr(LeadCreatedDate, 1, 10)) AS d
+    FROM Dim_Lead
+    WHERE LeadCreatedDate IS NOT NULL AND LeadCreatedDate NOT IN ('', 'null')
+  `)?.d;
+  if (today && latest) return today > latest ? today : latest;
+  return today || latest || "2026-12-29";
+}
+
+function buildCohort(groups) {
+  const asOf = asOfDate();
+  const monthSql = Array.from({ length: 12 }, (_, i) => {
+    const n = i + 1;
+    const col = `tenure_m${String(n).padStart(2, "0")}`;
+    return `
+      AVG(CASE WHEN l.LeadCreatedDate <= date(?, '-${n} months') THEN CAST(m.${col} AS REAL) END) AS m${n},
+      SUM(CASE WHEN l.LeadCreatedDate <= date(?, '-${n} months') THEN 1 ELSE 0 END) AS n${n}
+    `;
+  }).join(",\n");
+  const params = [];
+  for (let n = 1; n <= 12; n += 1) params.push(asOf, asOf);
+  const rows = all(`
+    SELECT c.cluster_id AS category_id,
+           ${monthSql}
+    FROM Dim_Lead_ML m
+    JOIN Dim_Lead l ON l.LeadId = m.LeadId
+    ${clusterJoinSql("m", "c")}
+    WHERE l.LeadCreatedDate IS NOT NULL
+      AND l.LeadCreatedDate NOT IN ('', 'null')
+    GROUP BY 1
+    ORDER BY 1
+  `, params);
+
+  const byId = new Map(rows.map((row) => [Number(row.category_id), row]));
+  return {
+    as_of: asOf,
+    months: Array.from({ length: 12 }, (_, i) => `M${i + 1}`),
+    metric: "tenure_stay_rate",
+    note: "格子是该组线索在创建满 N 个月后的模型存续率，取 Dim_Lead_ML.tenure_mNN 均值。历史分组没有按月落库，所以按当前聚类回看，不是编造的组间迁移率。未满 N 个月的线索不进入该列。",
+    groups: groups.map((group) => {
+      const row = byId.get(group.category_id) || {};
+      return {
+        category_id: group.category_id,
+        name: group.name,
+        rates: Array.from({ length: 12 }, (_, i) => {
+          const rate = row[`m${i + 1}`];
+          const sample = Number(row[`n${i + 1}`] || 0);
+          return {
+            month: i + 1,
+            rate: rate == null || sample === 0 ? null : Number(rate),
+            sample,
+          };
+        }),
+      };
+    }),
+  };
+}
+
+export function confidenceDefinition() {
+  return "置信度 = 后验概率 ≥ 0.99 的线索占比。后验由线索到各簇中心的距离经 softmax（温度 0.10）得到。特征来自 Dim_Lead_ML 的 stage_pred、segment_tag、status_text、ml_propensity_prob、ncr_risk_score、tenure_m01、conv_90d_prob。";
+}
+
+export function resetClusterCache() {
+  cache = null;
+}
+
+export function getClusterModel({ refresh = false } = {}) {
+  if (!tableExists("Dim_Lead_ML") || !tableExists("Dim_Lead")) {
+    throw new Error("Dim_Lead_ML is unavailable");
+  }
+  if (cache && !refresh) {
+    attachAssignDb();
+    return cache;
+  }
+  const cells = loadCells();
+  if (!cells.length) throw new Error("Dim_Lead_ML has no rows");
+  const vocab = {
+    stages: [...new Set(cells.map((r) => r.stage_pred || ""))].sort(),
+    segments: [...new Set(cells.map((r) => r.segment_tag || ""))].sort(),
+    statuses: [...new Set(cells.map((r) => r.status_text || ""))].sort(),
+  };
+  let chosen = chooseModel(cells, vocab);
+  let assigned = buildAssignments(chosen, vocab, cells);
+  if (assigned.confidence < TARGET_CONFIDENCE && chosen.k < MAX_GROUPS) {
+    const prepared = cells.map((row) => ({ ...row, vec: featureVector(row, vocab) }));
+    for (let k = chosen.k + 1; k <= MAX_GROUPS; k += 1) {
+      const centroids = kmeans(prepared, k, KMEANS_SEED + k);
+      const trial = { k, centroids, confidence: scoreConfidence(prepared, centroids, vocab) };
+      const trialAssigned = buildAssignments(trial, vocab, cells);
+      if (trialAssigned.confidence > assigned.confidence) {
+        chosen = { ...trial, tried: chosen.tried, reached_target: trialAssigned.confidence >= TARGET_CONFIDENCE };
+        assigned = trialAssigned;
+      }
+      if (trialAssigned.confidence >= TARGET_CONFIDENCE) break;
+    }
+  }
+  writeAssignDb(cells, assigned.cellAssign);
+  const confidence = assigned.confidence;
+  const listCounts = new Map(
+    all(`
+      SELECT c.cluster_id AS category_id, COUNT(*) AS n
+      FROM Dim_Lead_ML m
+      ${clusterJoinSql("m", "c")}
+      WHERE COALESCE(m.mobile_phone, '') <> ''
+      GROUP BY 1
+    `).map((row) => [Number(row.category_id), Number(row.n) || 0]),
+  );
+  const groups = assigned.groups.map((group) => ({
+    ...group,
+    list_count: listCounts.get(group.category_id) || 0,
+  }));
+  cache = {
+    k: groups.length,
+    requested_k: chosen.k,
+    confidence,
+    confidence_pct: Math.round(confidence * 1000) / 10,
+    confidence_definition: confidenceDefinition(),
+    target: TARGET_CONFIDENCE,
+    reached_target: confidence >= TARGET_CONFIDENCE,
+    max_groups: MAX_GROUPS,
+    leads: assigned.leads,
+    groups,
+    tried: chosen.tried,
+    vocab,
+    cohort: buildCohort(groups),
+    built_at: new Date().toISOString(),
+    db_path: resolveDbPath(),
+  };
+  return cache;
+}
+
+export function clusterLabel(categoryId, model = cache) {
+  const group = model?.groups?.find((g) => g.category_id === Number(categoryId));
+  if (!group) return "";
+  return `${group.category_id} ${group.name}`;
+}
