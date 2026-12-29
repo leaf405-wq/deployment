@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import fs from "node:fs";
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +8,7 @@ import { all, get, resolveDbPath, run, tableExists } from "./db.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
+const HOST = process.env.HOST || "0.0.0.0";
 const app = express();
 app.use(express.json({ limit: "32kb" }));
 app.use("/api", async (req, res, next) => {
@@ -709,17 +711,30 @@ app.get("/api/console/demo", async (req, res) => {
 
 app.get("/api/health", wrap((_req, res) => {
   const dbPath = resolveDbPath();
-  const tables = all("SELECT name FROM sqlite_master WHERE type IN ('table','view') ORDER BY name").map((r) => r.name);
-  const sources = SOURCE_TABLES.filter((name) => tableExists(name));
-  res.json({
-    ok: sources.length === 14,
-    dbPath,
-    source: "s3://viking-dbx-s3",
-    resultPrefix: "s3://viking-dbx-s3/Demo/",
-    tables,
-    sourceTables: sources,
-    sourceTablesUntouched: true,
-  });
+  try {
+    const tables = all("SELECT name FROM sqlite_master WHERE type IN ('table','view') ORDER BY name").map((r) => r.name);
+    const sources = SOURCE_TABLES.filter((name) => tableExists(name));
+    res.json({
+      ok: sources.length === 14,
+      dbPath,
+      source: "s3://viking-dbx-s3",
+      resultPrefix: "s3://viking-dbx-s3/Demo/",
+      tables,
+      sourceTables: sources,
+      sourceTablesUntouched: true,
+    });
+  } catch (err) {
+    res.json({
+      ok: false,
+      dbPath,
+      source: "s3://viking-dbx-s3",
+      resultPrefix: "s3://viking-dbx-s3/Demo/",
+      tables: [],
+      sourceTables: [],
+      sourceTablesUntouched: true,
+      error: err.message || "database unavailable",
+    });
+  }
 }));
 
 app.get("/api/console/tower", wrap((req, res) => {
@@ -1492,7 +1507,10 @@ app.get("/api/console/tables", wrap((_req, res) => {
   res.json({ dbPath: resolveDbPath(), source: "s3://viking-dbx-s3", tables: [...catalog, ...ml] });
 }));
 
-const clientDist = path.resolve(__dirname, "../client/dist");
+const clientDist = [
+  path.resolve(__dirname, "../dist"),
+  path.resolve(__dirname, "../client/dist"),
+].find((dir) => fs.existsSync(path.join(dir, "index.html"))) || path.resolve(__dirname, "../dist");
 app.use(express.static(clientDist));
 app.get("*", (req, res, next) => {
   if (req.path.startsWith("/api/")) return next();
@@ -1501,7 +1519,7 @@ app.get("*", (req, res, next) => {
   });
 });
 
-app.listen(PORT, "127.0.0.1", () => {
-  console.log(`viking api http://127.0.0.1:${PORT}`);
+app.listen(PORT, HOST, () => {
+  console.log(`viking api http://${HOST}:${PORT}`);
   console.log(`sqlite ${resolveDbPath()}`);
 });

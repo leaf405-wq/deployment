@@ -20,15 +20,24 @@ export function getDb() {
   if (!fs.existsSync(dbPath)) {
     throw new Error(`SQLite database not found: ${dbPath}. Run python3 python/run_pipeline.py`);
   }
-  db = new Database(dbPath, { readonly: false });
-  db.pragma("journal_mode = WAL");
-  db.pragma("query_only = OFF");
-  db.exec(`
-    CREATE INDEX IF NOT EXISTS idx_lead_ml_stage_prob_real
-      ON Dim_Lead_ML(stage_pred, CAST(ml_propensity_prob AS REAL));
-    CREATE INDEX IF NOT EXISTS idx_lead_ml_risk_prob_real
-      ON Dim_Lead_ML(CAST(ncr_risk_score AS REAL), CAST(ml_propensity_prob AS REAL));
-  `);
+  let writable = true;
+  try {
+    fs.accessSync(dbPath, fs.constants.W_OK);
+    fs.accessSync(path.dirname(dbPath), fs.constants.W_OK);
+  } catch {
+    writable = false;
+  }
+  db = new Database(dbPath, { readonly: !writable });
+  if (writable) {
+    db.pragma("journal_mode = WAL");
+    db.pragma("query_only = OFF");
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_lead_ml_stage_prob_real
+        ON Dim_Lead_ML(stage_pred, CAST(ml_propensity_prob AS REAL));
+      CREATE INDEX IF NOT EXISTS idx_lead_ml_risk_prob_real
+        ON Dim_Lead_ML(CAST(ncr_risk_score AS REAL), CAST(ml_propensity_prob AS REAL));
+    `);
+  }
   return db;
 }
 
