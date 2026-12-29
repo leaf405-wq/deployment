@@ -1,6 +1,6 @@
 async function req(path, options = {}) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 120000);
+  const timer = setTimeout(() => ctrl.abort(), options.timeout || 120000);
   try {
     const res = await fetch(path, { ...options, signal: options.signal || ctrl.signal });
     if (!res.ok) throw new Error(`${path} ${res.status}`);
@@ -164,9 +164,9 @@ export const api = {
     if (filters.page) params.set("page", filters.page);
     if (filters.size) params.set("size", filters.size);
     const query = params.toString();
-    return req(`/api/console/crm${query ? `?${query}` : ""}`);
+    return req(`/api/console/crm${query ? `?${query}` : ""}`, { timeout: 600000 });
   },
-  crmCohort: (refresh = false) => req(`/api/console/crm/cohort${refresh ? "?refresh=1" : ""}`),
+  crmCohort: (refresh = false) => req(`/api/console/crm/cohort${refresh ? "?refresh=1" : ""}`, { timeout: 600000 }),
   agent: () => req("/api/console/agent"),
   ncr: (filters = {}) => {
     const params = new URLSearchParams();

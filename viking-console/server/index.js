@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { getIdentity } from "../cursor/identity.js";
 import { all, get, resolveDbPath, run, tableExists } from "./db.js";
 import { clusterJoinSql, clusterLabel, getClusterModel, resetClusterCache } from "./cluster.js";
+import { all as crmAll, closeCrmDb, get as crmGet, tableExists as crmTableExists } from "./crmdb.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -1472,22 +1473,16 @@ app.get("/api/console/vikingid", wrap((_req, res) => {
   });
 }));
 
-let crmPending = null;
+const CRM_SOURCE = "s3://viking-dbx-s3/Demo/Dim_Lead_ML.csv";
+const CRM_SOURCE_LABEL = "S3 Demo";
+let crmCachePending = null;
 
-function runCrmFromS3(query) {
-  const script = path.resolve(__dirname, "../python/crm_demo.py");
-  const parquet = path.resolve(__dirname, "../data/crm_leads.parquet");
-  const args = [script];
-  if (query.refresh) args.push("--refresh");
-  if (query.stage) args.push("--stage", query.stage);
-  if (query.category) args.push("--category", query.category);
-  if (query.sortAlert) args.push("--sort-alert");
-  if (query.q) args.push("--q", query.q);
-  if (query.page) args.push("--page", String(query.page));
-  if (query.pageSize) args.push("--page-size", String(query.pageSize));
-  const run = () => new Promise((resolve, reject) => {
-    const child = spawn("python3", args, {
-      env: { ...process.env, VIKING_CRM_PARQUET: parquet },
+function runCrmS3Cache(refresh) {
+  if (crmCachePending) return crmCachePending;
+  const script = path.resolve(__dirname, "../python/crm_s3_cache.py");
+  crmCachePending = new Promise((resolve, reject) => {
+    const child = spawn("python3", refresh ? [script, "--refresh"] : [script], {
+      env: { ...process.env },
     });
     let out = "";
     let err = "";
@@ -1498,8 +1493,9 @@ function runCrmFromS3(query) {
       err += chunk;
     });
     child.on("close", (code) => {
+      crmCachePending = null;
       if (code !== 0) {
-        reject(new Error(err.trim() || `crm extract exited ${code}`));
+        reject(new Error(err.trim() || `S3 Demo CRM cache exited ${code}`));
         return;
       }
       try {
@@ -1509,11 +1505,16 @@ function runCrmFromS3(query) {
       }
     });
   });
-  if (crmPending) return crmPending.then(run);
-  crmPending = run().finally(() => {
-    crmPending = null;
-  });
-  return crmPending;
+  return crmCachePending;
+}
+
+async function ensureCrmS3Cache(refresh) {
+  const loaded = await runCrmS3Cache(refresh);
+  if (refresh || loaded.cache === "miss") {
+    closeCrmDb();
+    resetClusterCache();
+  }
+  return loaded;
 }
 
 function crmAlert(row) {
@@ -1540,7 +1541,7 @@ function crmStatus(row) {
   return row.status_text || "—";
 }
 
-function queryCrmFromDb(req) {
+function queryCrmFromDemoCache(req) {
   const stage = String(req.query.stage || "").trim();
   const category = String(req.query.category || "").trim();
   const refresh = String(req.query.refresh || "") === "1";
@@ -1564,12 +1565,12 @@ function queryCrmFromDb(req) {
     params.push(like, like, like);
   }
   const where = clauses.join(" AND ");
-  const total = get(`SELECT COUNT(*) AS n FROM Dim_Lead_ML m ${clusterJoinSql("m", "c")} WHERE ${where}`, params).n;
+  const total = crmGet(`SELECT COUNT(*) AS n FROM Dim_Lead_ML m ${clusterJoinSql("m", "c")} WHERE ${where}`, params).n;
   const meta = pageMeta(total, paging.page, paging.size, 0);
   const order = String(req.query.sort || "") === "alert"
     ? "CAST(COALESCE(m.ncr_risk_score, 0) AS REAL) DESC, CAST(COALESCE(m.ml_propensity_prob, 0) AS REAL) DESC, m.LeadId"
     : "m.stage_pred, m.LeadId";
-  const rows = all(`
+  const rows = crmAll(`
     SELECT m.LeadId, COALESCE(NULLIF(m.white_id, ''), m.LeadId) AS viking_id,
            m.mobile_phone, m.city, m.segment_tag, m.stage_pred, m.status_text,
            m.channel, m.ml_propensity_prob, m.ncr_risk_score,
@@ -1580,8 +1581,8 @@ function queryCrmFromDb(req) {
     ORDER BY ${order}
     LIMIT ? OFFSET ?
   `, [...params, paging.size, (meta.page - 1) * paging.size]);
-  const markets = rows.length && tableExists("dim_passenger_ML")
-    ? all(`
+  const markets = rows.length && crmTableExists("dim_passenger_ML")
+    ? crmAll(`
         SELECT LeadId, MAX(market) AS market
         FROM dim_passenger_ML
         WHERE LeadId IN (${rows.map(() => "?").join(",")})
@@ -1610,7 +1611,8 @@ function queryCrmFromDb(req) {
     };
   });
   return {
-    source: "sqlite:Dim_Lead_ML",
+    source: CRM_SOURCE,
+    source_label: CRM_SOURCE_LABEL,
     analyzed_at: model.built_at,
     live_ml: true,
     rows: people,
@@ -1632,13 +1634,13 @@ function queryCrmFromDb(req) {
     max_groups: model.max_groups,
     cohort: model.cohort,
     fields: {
-      viking_id: "Dim_Lead_ML.white_id / LeadId",
-      phone: "Dim_Lead_ML.mobile_phone",
-      address: "Dim_Lead_ML.city + dim_passenger_ML.market",
-      stage: "Dim_Lead_ML.stage_pred",
-      status: "Dim_Lead_ML.status_text",
-      category: "live k-means on Dim_Lead_ML fields",
-      cohort: "Dim_Lead.LeadCreatedDate + Dim_Lead_ML.tenure_m01..tenure_m12",
+      viking_id: "Demo/Dim_Lead_ML.white_id / LeadId",
+      phone: "Demo/Dim_Lead_ML.mobile_phone",
+      address: "Demo/Dim_Lead_ML.city + Demo/dim_passenger_ML.market",
+      stage: "Demo/Dim_Lead_ML.stage_pred",
+      status: "Demo/Dim_Lead_ML.status_text",
+      category: "live k-means on S3 Demo Dim_Lead_ML fields",
+      cohort: "Dim_Lead.LeadCreatedDate + Demo/Dim_Lead_ML.tenure_m01..tenure_m12",
     },
   };
 }
@@ -1651,22 +1653,24 @@ function emptyCohortPayload() {
     group_count: 0,
     categories: [],
     groups: [],
-    cohort: { groups: [], months: [], note: "本地 _ML 业务库不可用，Cohort 与置信度没有可展示的实测值。" },
+    cohort: { groups: [], months: [], note: "S3 Demo 结果表不可用，Cohort 与置信度没有可展示的实测值。" },
   };
 }
 
-app.get("/api/console/crm/cohort", (req, res) => {
+app.get("/api/console/crm/cohort", async (req, res) => {
   try {
-    if (!tableExists("Dim_Lead_ML") || !tableExists("Dim_Lead")) {
-      res.json(emptyCohortPayload());
+    const refresh = String(req.query.refresh || "") === "1";
+    await ensureCrmS3Cache(refresh);
+    if (!crmTableExists("Dim_Lead_ML") || !crmTableExists("Dim_Lead")) {
+      res.status(500).json({ error: "S3 Demo Dim_Lead_ML is unavailable" });
       return;
     }
-    const refresh = String(req.query.refresh || "") === "1";
     if (refresh) resetClusterCache();
     const model = getClusterModel({ refresh });
     res.json({
       live_ml: true,
-      source: "sqlite:Dim_Lead_ML",
+      source: CRM_SOURCE,
+      source_label: CRM_SOURCE_LABEL,
       leads: model.leads,
       group_count: model.k,
       max_groups: model.max_groups,
@@ -1684,7 +1688,7 @@ app.get("/api/console/crm/cohort", (req, res) => {
     });
   } catch (err) {
     console.error(err);
-    res.json(emptyCohortPayload());
+    res.status(500).json({ error: err.message || "S3 Demo cohort failed" });
   }
 });
 
@@ -1700,25 +1704,12 @@ app.get("/api/console/crm", async (req, res) => {
       res.status(400).json({ error: "invalid category" });
       return;
     }
-    try {
-      res.json(queryCrmFromDb(req));
-      return;
-    } catch (dbErr) {
-      console.error(dbErr);
-    }
-    const data = await runCrmFromS3({
-      stage,
-      category: /^[1-8]$/.test(category) ? category : "",
-      refresh: String(req.query.refresh || "") === "1",
-      sortAlert: String(req.query.sort || "") === "alert",
-      q: String(req.query.q || "").trim(),
-      page: String(req.query.page || "1"),
-      pageSize: String(req.query.size || "20"),
-    });
-    res.json(data);
+    const refresh = String(req.query.refresh || "") === "1";
+    await ensureCrmS3Cache(refresh);
+    res.json(queryCrmFromDemoCache(req));
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: err.message || "crm extract failed" });
+    res.status(500).json({ error: err.message || "S3 Demo CRM extract failed" });
   }
 });
 

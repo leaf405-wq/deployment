@@ -9,6 +9,7 @@ data/*.duckdb
 data/demo_analysis.json
 data/crm_leads.parquet
 data/crm_leads.parquet.stamp
+data/crm_s3_demo.db.stamp
 data/*.db-wal
 data/*.db-shm
 data/*.db-journal

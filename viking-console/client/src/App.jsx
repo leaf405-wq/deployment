@@ -632,7 +632,7 @@ export default function App() {
       if (!live) return;
       setCrmBusy(true);
       const request = api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort, page: crmPage, size: 20 }).then(setCrm).catch(() => {}).finally(() => setCrmBusy(false));
-      if (crm) track(request);
+      track(request);
     }, 250);
     return () => clearTimeout(handle);
   }, [search, stageFilter, categoryFilter, crmSort, crmPage, live]);
@@ -850,6 +850,7 @@ export default function App() {
     || (view === "ncr" && !ncr)
     || (view === "sec" && !sec)
     || (view === "data" && !tables)
+    || (view === "crm" && !crm)
   );
 
   return (
@@ -1006,7 +1007,7 @@ export default function App() {
 
           {view === "crm" && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">用户画像模型 · 动态分群</div><div className="page-sub">{crm?.group_count || (crm?.categories || []).length || 8} 个聚类分组 · 目标置信度 99% · 上限 15 组 · 内容读取本地 Dim_Lead_ML{crmBusy ? " · 正在读取" : ""}</div></div>
+              <div className="page-head"><div><div className="page-title">用户画像模型 · 动态分群</div><div className="page-sub">{crm?.group_count || (crm?.categories || []).length || 8} 个聚类分组 · 目标置信度 99% · 上限 15 组 · 内容读取 S3 Demo · {crm?.source || "s3://viking-dbx-s3/Demo/Dim_Lead_ML.csv"}{crmBusy ? " · 正在读取" : ""}</div></div>
                 <div className="head-actions"><button className="btn" onClick={downloadCrm}>下载今日名单</button><button className="btn" onClick={refreshCrm}>重算聚类</button><button className="btn primary" onClick={() => setCrmSort("alert")}>按警示排序</button></div></div>
               <PageMeta shown={crm?.shown ?? crmRows.length} page={crm?.page ?? 1} pages={crm?.pages ?? 1} total={crm?.total ?? crmRows.length} unit="人" />
               {!live && <div className="note" style={{ marginBottom: 12 }}>公开页面使用 Demo 汇总快照。客户明细留在本地业务库，不随 GitHub Pages 发布。</div>}
@@ -1014,7 +1015,7 @@ export default function App() {
                 <Kpi lab="聚类置信度" val={crm?.confidence_pct ?? "—"} unit={crm?.confidence_pct == null ? "" : "%"} chg={crm?.reached_target ? "达到 99% 目标" : "按实测值显示"} />
                 <Kpi lab="分组数" val={crm?.group_count ?? (crm?.categories || []).length ?? "—"} unit="组" chg="上限 15" />
                 <Kpi lab="建模线索" val={crm?.total ?? "—"} unit="人" chg="当前筛选名单" />
-                <Kpi lab="数据来源" val={crm?.live_ml ? "本地" : "快照"} unit="" chg={crm?.source || "Demo"} />
+                <Kpi lab="数据来源" val={crm?.source_label || (crm?.live_ml ? "S3 Demo" : "快照")} unit="" chg={crm?.source || "s3://viking-dbx-s3/Demo/Dim_Lead_ML.csv"} />
               </div>
               {crm?.confidence_definition && <div className="note" style={{ marginBottom: 12 }}>{crm.confidence_definition}</div>}
               <div className="card mb16"><div className="card-b" style={{ padding: "12px 16px" }}>
@@ -1031,9 +1032,9 @@ export default function App() {
                   ))}
                 </div>
               </div></div>
-              <div className="card mb16"><div className="card-h"><div className="card-t">标签体系与核心客群画像（数据锚定）<small>特征来自 Dim_Lead_ML 的阶段、意向、NCR、客群和存续字段；分组由当场聚类得到</small></div><button className="btn" onClick={() => go("data")}>数据需求清单 →</button></div>
+              <div className="card mb16"><div className="card-h"><div className="card-t">标签体系与核心客群画像（数据锚定）<small>特征来自 S3 Demo Dim_Lead_ML 的阶段、意向、NCR、客群和存续字段；分组由当场聚类得到</small></div><button className="btn" onClick={() => go("data")}>数据需求清单 →</button></div>
                 <div className="card-b grid g3">
-                  <div><div className="badge b-navy">事实与画像标签</div><div style={{ fontSize: 11.5, color: "var(--body)", marginTop: 7, lineHeight: 1.7 }}>城市来自 Dim_Lead_ML.city，市场来自 dim_passenger_ML。分组人数按当前聚类当场统计。</div></div>
+                  <div><div className="badge b-navy">事实与画像标签</div><div style={{ fontSize: 11.5, color: "var(--body)", marginTop: 7, lineHeight: 1.7 }}>城市来自 Demo/Dim_Lead_ML.city，市场来自 Demo/dim_passenger_ML。分组人数按当前聚类当场统计。</div></div>
                   <div><div className="badge b-gold">聚类特征</div><div style={{ fontSize: 11.5, color: "var(--body)", marginTop: 7, lineHeight: 1.7 }}>stage_pred、segment_tag、status_text、ml_propensity_prob、ncr_risk_score、tenure_m01、conv_90d_prob。</div></div>
                   <div><div className="badge b-green">输出边界</div><div style={{ fontSize: 11.5, color: "var(--body)", marginTop: 7, lineHeight: 1.7 }}>本页输出分层和跟进建议，不直接执行外呼或营销动作。</div></div>
                 </div>
@@ -1065,7 +1066,7 @@ export default function App() {
                   {(crm?.categories || []).map((c) => (
                     <div className="kv" key={c.category_id || c.category}><span><span className="num" style={{ fontFamily: "Consolas", color: "#B8860B", marginRight: 6 }}>{c.category_id}</span>{c.category?.replace(/^\d+\s/, "")}</span><span>{num(c.count)} 人</span></div>
                   ))}
-                  <div className="note" style={{ marginTop: 14 }}>名单按本地业务库字段匹配：VikingID 用 white_id，电话用 mobile_phone 并掩码，阶段用 stage_pred。14 张结果表里没有邮箱字段，所以邮件列为空。</div>
+                  <div className="note" style={{ marginTop: 14 }}>名单按 S3 Demo 字段匹配：VikingID 用 Demo/Dim_Lead_ML.white_id，电话用 mobile_phone 并掩码，阶段用 stage_pred。14 张结果表里没有邮箱字段，所以邮件列为空。</div>
                 </div></div>
               </div>
             </section>

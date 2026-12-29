@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
-import { all, get, getDb, resolveDbPath, tableExists } from "./db.js";
+import { all, get, getCrmDb, resolveCrmDbPath, tableExists } from "./crmdb.js";
 
 const ASSIGN_PATH = path.join(os.tmpdir(), "vikingid-cohort-assign.db");
 
@@ -236,7 +236,7 @@ function cellKey(row) {
 }
 
 function attachAssignDb() {
-  const db = getDb();
+  const db = getCrmDb();
   try {
     db.exec("DETACH DATABASE clus");
   } catch {
@@ -413,7 +413,7 @@ function buildCohort(groups) {
     as_of: asOf,
     months: Array.from({ length: 12 }, (_, i) => `M${i + 1}`),
     metric: "tenure_stay_rate",
-    note: "格子是该组线索在创建满 N 个月后的模型存续率，取 Dim_Lead_ML.tenure_mNN 均值。历史分组没有按月落库，所以按当前聚类回看，不是编造的组间迁移率。未满 N 个月的线索不进入该列。",
+    note: "格子是该组线索在创建满 N 个月后的模型存续率，取 S3 Demo Dim_Lead_ML.tenure_mNN 均值。历史分组没有按月落库，所以按当前聚类回看，不是编造的组间迁移率。未满 N 个月的线索不进入该列。",
     groups: groups.map((group) => {
       const row = byId.get(group.category_id) || {};
       return {
@@ -434,7 +434,7 @@ function buildCohort(groups) {
 }
 
 export function confidenceDefinition() {
-  return "置信度 = 后验概率 ≥ 0.99 的线索占比。后验由线索到各簇中心的距离经 softmax（温度 0.10）得到。特征来自 Dim_Lead_ML 的 stage_pred、segment_tag、status_text、ml_propensity_prob、ncr_risk_score、tenure_m01、conv_90d_prob。";
+  return "置信度 = 后验概率 ≥ 0.99 的线索占比。后验由线索到各簇中心的距离经 softmax（温度 0.10）得到。特征来自 S3 Demo Dim_Lead_ML 的 stage_pred、segment_tag、status_text、ml_propensity_prob、ncr_risk_score、tenure_m01、conv_90d_prob。";
 }
 
 export function resetClusterCache() {
@@ -443,14 +443,14 @@ export function resetClusterCache() {
 
 export function getClusterModel({ refresh = false } = {}) {
   if (!tableExists("Dim_Lead_ML") || !tableExists("Dim_Lead")) {
-    throw new Error("Dim_Lead_ML is unavailable");
+    throw new Error("S3 Demo Dim_Lead_ML is unavailable");
   }
   if (cache && !refresh) {
     attachAssignDb();
     return cache;
   }
   const cells = loadCells();
-  if (!cells.length) throw new Error("Dim_Lead_ML has no rows");
+  if (!cells.length) throw new Error("S3 Demo Dim_Lead_ML has no rows");
   const vocab = {
     stages: [...new Set(cells.map((r) => r.stage_pred || ""))].sort(),
     segments: [...new Set(cells.map((r) => r.segment_tag || ""))].sort(),
@@ -501,7 +501,8 @@ export function getClusterModel({ refresh = false } = {}) {
     vocab,
     cohort: buildCohort(groups),
     built_at: new Date().toISOString(),
-    db_path: resolveDbPath(),
+    db_path: resolveCrmDbPath(),
+    source: "s3://viking-dbx-s3/Demo/Dim_Lead_ML.csv",
   };
   return cache;
 }
