@@ -2,8 +2,9 @@
 """Load CRM profile inputs from s3://viking-dbx-s3/Demo/ into a local query cache.
 
 The cache is rebuilt from the Demo result objects. Source objects at the bucket
-root stay read-only. LeadCreatedDate is read from Dim_Lead.csv only so the
-M1–M12 cohort can keep the existing month-age filter.
+root stay read-only. LeadCreatedDate and IsConverted are read from Dim_Lead.csv
+only so the M1–M12 cohort can keep the existing month-age filter and count
+closed deals.
 """
 
 import json
@@ -25,7 +26,8 @@ DEMO_OBJECTS = [
     ("Demo/Dim_Lead_ML.csv", "Dim_Lead_ML.csv"),
     ("Demo/dim_passenger_ML.csv", "dim_passenger_ML.csv"),
 ]
-# Cohort month-age uses LeadCreatedDate, which is not on the Demo _ML tables.
+# Cohort month-age uses LeadCreatedDate, and closed-deal conversion uses
+# IsConverted. Neither field is on the Demo _ML tables.
 SOURCE_DATE_OBJECT = ("Dim_Lead.csv", "Dim_Lead.csv")
 
 LEAD_ML_COLUMNS = [
@@ -42,6 +44,18 @@ LEAD_ML_COLUMNS = [
     "conv_90d_prob",
     *[f"tenure_m{i:02d}" for i in range(1, 13)],
 ]
+
+
+def cache_has_converted():
+    if not DB_PATH.exists():
+        return False
+    import sqlite3
+    con = sqlite3.connect(DB_PATH)
+    try:
+        cols = [row[1] for row in con.execute("PRAGMA table_info(Dim_Lead)")]
+    finally:
+        con.close()
+    return "IsConverted" in cols and "LeadCreatedDate" in cols
 
 
 def fingerprint(s3):
@@ -91,7 +105,7 @@ def build_db(lead_csv: Path, passenger_csv: Path, dim_lead_csv: Path):
     con.execute(
         f"""
         CREATE TABLE cache.Dim_Lead AS
-        SELECT LeadId, LeadCreatedDate
+        SELECT LeadId, LeadCreatedDate, IsConverted
         FROM {csv_sql(dim_lead_csv)}
         """
     )
@@ -107,6 +121,7 @@ def build_db(lead_csv: Path, passenger_csv: Path, dim_lead_csv: Path):
     sql.execute("CREATE INDEX IF NOT EXISTS idx_crm_lead_id ON Dim_Lead(LeadId)")
     sql.execute("CREATE INDEX IF NOT EXISTS idx_crm_lead_ml_stage_id ON Dim_Lead_ML(stage_pred, LeadId)")
     sql.execute("CREATE INDEX IF NOT EXISTS idx_crm_lead_created ON Dim_Lead(LeadCreatedDate)")
+    sql.execute("CREATE INDEX IF NOT EXISTS idx_crm_lead_converted ON Dim_Lead(IsConverted)")
     sql.commit()
     sql.close()
     if not leads:
@@ -125,6 +140,7 @@ def main():
         and DB_PATH.exists()
         and STAMP_PATH.exists()
         and STAMP_PATH.read_text(encoding="utf-8") == stamp
+        and cache_has_converted()
     )
     cache_state = "hit"
     counts = {}

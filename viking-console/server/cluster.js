@@ -15,7 +15,8 @@ function modelPath() {
   return process.env.VIKING_CRM_MODEL_PATH || path.join(DATA_DIR, "crm_cluster_model.json");
 }
 
-const COHORT_NOTE = "格子是该组线索在创建满 N 个月后的转化率/存续率。第一个百分数是平均转化概率（S3 Demo Dim_Lead_ML.ml_propensity_prob），第二个百分数是平均存续率（tenure_mNN）。两项都按创建满 N 个月的线索计算。历史分组没有按月落库，所以按当前聚类回看，不是编造的组间迁移率。未满 N 个月的线索不进入该列。";
+const COHORT_NOTE = "格子是该组线索的转化率/存续率。第一个百分数是成交人数比例（源表 Dim_Lead.IsConverted 为 true 的线索占比），第二个百分数是平均存续率（tenure_mNN）。分母是这一组、并且创建已满 N 个月的线索；未满 N 个月的线索不进入该列分母。历史分组没有按月落库，所以按当前聚类回看，不是编造的组间迁移率。";
+const COHORT_CONVERSION_KIND = "is_converted_share";
 const MIN_GROUPS = 8;
 const MAX_GROUPS = 15;
 const TARGET_CONFIDENCE = 0.99;
@@ -445,7 +446,7 @@ function buildCohort(groups) {
     const col = `tenure_m${String(n).padStart(2, "0")}`;
     return `
       AVG(CASE WHEN l.LeadCreatedDate <= date(?, '-${n} months') THEN CAST(m.${col} AS REAL) END) AS m${n},
-      AVG(CASE WHEN l.LeadCreatedDate <= date(?, '-${n} months') THEN CAST(m.ml_propensity_prob AS REAL) END) AS c${n},
+      AVG(CASE WHEN l.LeadCreatedDate <= date(?, '-${n} months') THEN CASE WHEN lower(CAST(l.IsConverted AS TEXT)) = 'true' THEN 1.0 ELSE 0.0 END END) AS c${n},
       SUM(CASE WHEN l.LeadCreatedDate <= date(?, '-${n} months') THEN 1 ELSE 0 END) AS n${n}
     `;
   }).join(",\n");
@@ -468,6 +469,7 @@ function buildCohort(groups) {
     as_of: asOf,
     months: Array.from({ length: 12 }, (_, i) => `M${i + 1}`),
     metric: "conversion_and_stay_rate",
+    conversion_kind: COHORT_CONVERSION_KIND,
     note: COHORT_NOTE,
     groups: groups.map((group) => {
       const row = byId.get(group.category_id) || {};
@@ -493,6 +495,7 @@ function buildCohort(groups) {
 function cohortHasConversion(cohort) {
   const groups = cohort?.groups;
   if (!Array.isArray(groups) || !groups.length) return false;
+  if (cohort?.conversion_kind !== COHORT_CONVERSION_KIND) return false;
   return groups.every((group) => Array.isArray(group?.rates) && group.rates.length === 12 && group.rates.every((cell) => {
     if (!cell || !cell.sample || cell.rate == null) return true;
     return cell.conversion != null && Number.isFinite(Number(cell.conversion));

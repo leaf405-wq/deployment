@@ -31,6 +31,7 @@ function ensureCrmIndexes(handle) {
     CREATE INDEX IF NOT EXISTS idx_crm_lead_id ON Dim_Lead(LeadId);
     CREATE INDEX IF NOT EXISTS idx_crm_lead_ml_stage_id ON Dim_Lead_ML(stage_pred, LeadId);
     CREATE INDEX IF NOT EXISTS idx_crm_lead_created ON Dim_Lead(LeadCreatedDate);
+    CREATE INDEX IF NOT EXISTS idx_crm_lead_converted ON Dim_Lead(IsConverted);
   `);
 }
 
@@ -59,4 +60,13 @@ export function get(sql, params = []) {
 
 export function tableExists(name) {
   return Boolean(get("SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name=?", [name]));
+}
+
+export function crmLeadHasConverted() {
+  try {
+    const cols = getCrmDb().prepare("PRAGMA table_info(Dim_Lead)").all();
+    return cols.some((col) => col.name === "IsConverted");
+  } catch {
+    return false;
+  }
 }

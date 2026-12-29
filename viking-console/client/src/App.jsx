@@ -99,8 +99,8 @@ function CohortCell({ cell }) {
   const text = stayPct == null || convPct == null ? null : `${convPct}%/${stayPct}%`;
   const bg = cohortTone(cell.rate);
   const title = cell.sample
-    ? `样本 ${cell.sample} · 转化率 ${convPct ?? "—"}% · 存续率 ${stayPct ?? "—"}%`
-    : "未满该月龄";
+    ? `样本 ${cell.sample}（创建已满该月，未满该月不计入分母） · 成交比例 ${convPct ?? "—"}% · 存续率 ${stayPct ?? "—"}%`
+    : "未满该月龄，不计入分母";
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -158,7 +158,7 @@ function CohortHeatmap({ cohort }) {
           ))}
         </tbody>
       </table>
-      <div className="cohort-legend"><span>高</span><i /><span>低</span><span>格子为转化率/存续率。第一个百分数是平均转化概率（ml_propensity_prob），第二个是平均存续率（tenure_mNN），都按创建满 N 个月的线索计算。</span></div>
+      <div className="cohort-legend"><span>高</span><i /><span>低</span><span>格子为转化率/存续率。第一个百分数是成交人数比例（IsConverted），第二个是平均存续率（tenure_mNN）。未满 N 个月的线索不计入该列分母。</span></div>
     </div>
   );
 }

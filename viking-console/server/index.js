@@ -7,7 +7,7 @@ import { getIdentity } from "../cursor/identity.js";
 import { all, get, resolveDbPath, run, tableExists } from "./db.js";
 import { clusterJoinSql, clusterLabel, ensureClusterModel, readCrmFingerprint, resetClusterCache } from "./cluster.js";
 import { getTowerPayload, warmTowerCache } from "./tower-cache.js";
-import { all as crmAll, closeCrmDb, get as crmGet, resolveCrmDbPath, tableExists as crmTableExists } from "./crmdb.js";
+import { all as crmAll, closeCrmDb, crmLeadHasConverted, get as crmGet, resolveCrmDbPath, tableExists as crmTableExists } from "./crmdb.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -1351,6 +1351,7 @@ function localCrmCacheHit() {
   const dbPath = resolveCrmDbPath();
   const stampPath = `${dbPath}.stamp`;
   if (!fs.existsSync(dbPath) || !fs.existsSync(stampPath)) return null;
+  if (!crmLeadHasConverted()) return null;
   return {
     ok: true,
     source: CRM_SOURCE,
@@ -1525,7 +1526,7 @@ function queryCrmFromDemoCache(req, model) {
       stage: "Demo/Dim_Lead_ML.stage_pred",
       status: "Demo/Dim_Lead_ML.status_text",
       category: "live k-means on S3 Demo Dim_Lead_ML fields",
-      cohort: "Dim_Lead.LeadCreatedDate + Demo/Dim_Lead_ML.ml_propensity_prob + tenure_m01..tenure_m12",
+      cohort: "Dim_Lead.LeadCreatedDate + Dim_Lead.IsConverted + Demo/Dim_Lead_ML.tenure_m01..tenure_m12",
     },
   };
 }
