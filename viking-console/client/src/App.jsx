@@ -97,7 +97,11 @@ function LineChart({ labels, series, unit = "", pointLabels = false, axisTitle =
             points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")}
           />
           {s.values.map((v, i) => (
-            <circle key={`${s.name}-${i}`} cx={x(i)} cy={y(v)} r="3" fill={s.color} />
+            <g key={`${s.name}-${i}`}>
+              <circle cx={x(i)} cy={y(v)} r="3" fill={s.color} />
+              {!showLabels && series.length <= 3 && series.length > 1 && <text x={x(i)} y={y(v) - 7 - (series.indexOf(s) * 9)} textAnchor="middle" fontSize="9" fontWeight="700" fill={s.color}>{formatChartValue(v, unit, precise)}</text>}
+              {!showLabels && series.length > 3 && i === s.values.length - 1 && <text x={x(i) - 4} y={y(v) - 7} textAnchor="end" fontSize="8" fontWeight="700" fill={s.color}>{formatChartValue(v, unit, precise)}</text>}
+            </g>
           ))}
         </g>
       ))}
@@ -132,6 +136,108 @@ function LineChart({ labels, series, unit = "", pointLabels = false, axisTitle =
       ))}
       {axisTitle && <text x={(pad.l + width - pad.r) / 2} y={height - 6} textAnchor="middle" fontSize="9" fill="#7A8897">{axisTitle}</text>}
     </svg>
+  );
+}
+
+const ROUTE_COLORS = ["#2E4C70", "#B8860B", "#2E7D5B", "#C0392B", "#6C5B7B", "#1F7A8C", "#D4762C", "#3D5A80", "#8A5A44", "#4F6F52"];
+const MAX_FORECAST_ROUTES = 10;
+
+function chartSeries(chart, fallbackName, fallbackColor) {
+  const rows = chart?.series?.length ? chart.series : [{ name: fallbackName, values: chart?.values || [] }];
+  return rows.map((row, index) => ({
+    name: row.name,
+    color: ROUTE_COLORS[index] || fallbackColor,
+    values: row.values || [],
+  }));
+}
+
+function RouteMultiSelect({ selected, onChange, live }) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [options, setOptions] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [hint, setHint] = useState("");
+  const boxRef = useRef(null);
+
+  useEffect(() => {
+    if (!live) return undefined;
+    let cancelled = false;
+    setSearching(true);
+    const handle = setTimeout(() => {
+      api.forecastRoutes(query).then((data) => {
+        if (!cancelled) setOptions(data.routes || []);
+      }).catch(() => {
+        if (!cancelled) setOptions([]);
+      }).finally(() => {
+        if (!cancelled) setSearching(false);
+      });
+    }, 180);
+    return () => {
+      cancelled = true;
+      clearTimeout(handle);
+    };
+  }, [query, live]);
+
+  useEffect(() => {
+    function onDoc(event) {
+      if (boxRef.current && !boxRef.current.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, []);
+
+  function toggle(routeName) {
+    if (selected.includes(routeName)) {
+      onChange(selected.filter((name) => name !== routeName));
+      setHint("");
+      return;
+    }
+    if (selected.length >= MAX_FORECAST_ROUTES) {
+      setHint("最多选择 10 条航线");
+      return;
+    }
+    onChange([...selected, routeName]);
+    setHint("");
+  }
+
+  return (
+    <div className="chart-scope route-picker" ref={boxRef}>
+      <label htmlFor="chart-route-search">航线</label>
+      <div className="route-picker-box">
+        <div className="route-chips">
+          {!selected.length && <span className="route-default">全部平均</span>}
+          {selected.map((name) => (
+            <button type="button" className="route-chip" key={name} onClick={() => toggle(name)}>{name} ×</button>
+          ))}
+        </div>
+        <input
+          id="chart-route-search"
+          value={query}
+          placeholder="搜索航线，最多 10 条"
+          onFocus={() => setOpen(true)}
+          onChange={(e) => { setQuery(e.target.value); setOptions([]); setOpen(true); }}
+        />
+        {open && (
+          <div className="route-menu">
+            <button type="button" className={`route-option${!selected.length ? " on" : ""}`} onClick={() => { onChange([]); setHint(""); setOpen(false); }}>全部平均</button>
+            {options.map((row) => (
+              <button
+                type="button"
+                key={row.route_name}
+                className={`route-option${selected.includes(row.route_name) ? " on" : ""}`}
+                onClick={() => toggle(row.route_name)}
+              >
+                <span>{row.route_name}</span>
+                <small>{row.voyage_count} 个航次</small>
+              </button>
+            ))}
+            {searching && <div className="route-empty">正在搜索航线</div>}
+            {!searching && !options.length && <div className="route-empty">没有匹配的航线</div>}
+          </div>
+        )}
+        <div className="route-meta">{selected.length ? `已选 ${selected.length} / ${MAX_FORECAST_ROUTES}` : "未选航线时显示全部航线平均"}{hint ? ` · ${hint}` : ""}</div>
+      </div>
+    </div>
   );
 }
 
@@ -379,7 +485,7 @@ export default function App() {
   const [tables, setTables] = useState(null);
   const [customer, setCustomer] = useState(null);
   const [voyage, setVoyage] = useState(null);
-  const [chartVoyage, setChartVoyage] = useState("");
+  const [chartRoutes, setChartRoutes] = useState([]);
   const [forecastChart, setForecastChart] = useState(null);
   const [explain, setExplain] = useState(null);
   const [explainBusy, setExplainBusy] = useState(false);
@@ -500,10 +606,19 @@ export default function App() {
   }, [modelPage, live]);
 
   useEffect(() => {
-    if (!live || view !== "ml") return;
-    const request = api.forecastChart(chartVoyage).then(setForecastChart).catch(() => {});
-    if (forecastChart) track(request);
-  }, [chartVoyage, live, view]);
+    if (!live || view !== "ml") return undefined;
+    let cancelled = false;
+    const handle = setTimeout(() => {
+      const request = api.forecastChart(chartRoutes).then((data) => {
+        if (!cancelled) setForecastChart(data);
+      }).catch(() => {});
+      if (forecastChart) track(request);
+    }, 180);
+    return () => {
+      cancelled = true;
+      clearTimeout(handle);
+    };
+  }, [chartRoutes, live, view]);
 
   useEffect(() => {
     if (!live || view !== "ncr") return;
@@ -581,14 +696,13 @@ export default function App() {
     setFeedbackMsg("");
     setVote("");
     setCustomer(null);
-    setChartVoyage(id);
     setVoyage(await track(api.voyage(id)));
   }
 
   async function openForecastExplain(kind) {
     setExplainBusy(true);
     try {
-      if (live) setExplain(await track(api.forecastExplain(kind, chartVoyage)));
+      if (live) setExplain(await track(api.forecastExplain(kind, chartRoutes)));
       else setExplain({ title: "MASE 解释", sub: "快照模式没有明细", bars: [], points: ["当前使用快照，MASE 需要本地业务库。"], chart_title: "MASE", chart_sub: "", foot: "" });
     } catch (err) {
       setExplain({ title: "MASE 解释", sub: "读取失败", bars: [], points: [err.message || "解释读取失败"], chart_title: "MASE", chart_sub: "", foot: "" });
@@ -618,7 +732,7 @@ export default function App() {
       if (targetType === "voyage") {
         const detail = result.detail || await track(api.voyage(targetId));
         setVoyage(detail);
-        if (live) track(api.forecastChart(chartVoyage).then(setForecastChart).catch(() => {}));
+        if (live) track(api.forecastChart(chartRoutes).then(setForecastChart).catch(() => {}));
         setModels((prev) => prev ? {
           ...prev,
           voyages: (prev.voyages || []).map((row) => row.voyage_id === targetId ? {
@@ -958,22 +1072,14 @@ export default function App() {
                 <div className="card mb16">
                   <div className="card-h"><div className="card-t">7 / 30 / 60 / 90 天预测<small>{forecastChart?.scope || "全部航次平均"}</small></div><span className="tiny">{forecastChart ? "点击图表查看 MASE" : `显示 ${(models.series || demo.voyage_series).length} 个航次`}</span></div>
                   <div className="card-b">
-                    <div className="chart-scope">
-                      <label htmlFor="chart-voyage">航次</label>
-                      <select id="chart-voyage" value={chartVoyage} onChange={(e) => setChartVoyage(e.target.value)}>
-                        <option value="">全部平均</option>
-                        {(forecastChart?.options || models.voyages || []).map((v) => (
-                          <option key={v.voyage_id} value={v.voyage_id}>{String(v.sailing_date || "").slice(0, 10)} · {v.route_name || "航次"} · {v.voyage_id}</option>
-                        ))}
-                      </select>
-                    </div>
+                    <RouteMultiSelect selected={chartRoutes} onChange={setChartRoutes} live={live} />
                     <div className="grid g2c">
                       <div className="chart-click" onClick={() => openForecastExplain("revenue")} title="点击查看收入预测 MASE 解释">
                         <div style={{ fontSize: 12, fontWeight: 700, color: "var(--navy)", marginBottom: 2 }}>收入预测（人民币）</div>
                         {forecastChart ? (
                           <>
-                            <ChartLegend series={[{ name: forecastChart.scope, color: "#2E4C70", values: forecastChart.revenue.values }]} />
-                            <LineChart labels={forecastChart.revenue.labels} series={[{ name: "收入", color: "#2E4C70", values: forecastChart.revenue.values }]} />
+                            <ChartLegend series={chartSeries(forecastChart.revenue, forecastChart.scope, "#2E4C70")} />
+                            <LineChart labels={forecastChart.revenue.labels} series={chartSeries(forecastChart.revenue, "收入", "#2E4C70")} />
                             <div className="chart-stat">7 天 MASE <b>{Number.isFinite(forecastChart.revenue_mase) ? Number(forecastChart.revenue_mase).toFixed(2) : "—"}</b></div>
                           </>
                         ) : (
@@ -1001,8 +1107,8 @@ export default function App() {
                         <div style={{ fontSize: 12, fontWeight: 700, color: "var(--navy)", marginBottom: 2 }}>船仓使用率</div>
                         {forecastChart ? (
                           <>
-                            <ChartLegend unit="%" series={[{ name: forecastChart.scope, color: "#2E4C70", values: forecastChart.cabin.values }]} />
-                            <LineChart unit="%" labels={forecastChart.cabin.labels} series={[{ name: "使用率", color: "#2E4C70", values: forecastChart.cabin.values }]} />
+                            <ChartLegend unit="%" series={chartSeries(forecastChart.cabin, forecastChart.scope, "#2E4C70")} />
+                            <LineChart unit="%" labels={forecastChart.cabin.labels} series={chartSeries(forecastChart.cabin, "使用率", "#2E4C70")} />
                             <div className="chart-stat">MASE <b>{Number.isFinite(forecastChart.cabin_mase) ? Number(forecastChart.cabin_mase).toFixed(2) : "—"}</b></div>
                           </>
                         ) : (
@@ -1014,7 +1120,7 @@ export default function App() {
                         <div className="chart-cta">点击图表打开 MASE 解释 ↗</div>
                       </div>
                     </div>
-                    <div className="note" style={{ marginTop: 12 }}>每个点都标出数值。窗口从 90 天到 7 天靠近开航，已订舱位和收入随之上升，7 天接近当前已订。默认看全部航次平均，也可改选单个航次。船仓预测只给库存建议，不自动调价。</div>
+                    <div className="note" style={{ marginTop: 12 }}>每个点都标出数值。窗口从 90 天到 7 天靠近开航，已订舱位和收入随之上升，7 天接近当前已订。默认看全部航线平均，也可搜索并多选最多 10 条航线对照。船仓预测只给库存建议，不自动调价。</div>
                   </div>
                 </div>
               )}
