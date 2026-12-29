@@ -51,13 +51,35 @@ function money(n) {
   return Math.round(v).toLocaleString("zh-CN");
 }
 
-function cohortTone(rate) {
+function mixRgb(a, b, t) {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t),
+  ];
+}
+
+function cohortRgb(rate) {
   if (rate == null || !Number.isFinite(Number(rate))) return null;
-  const t = Math.max(0, Math.min(1, Number(rate)));
-  const r = Math.round(213 - t * 182);
-  const g = Math.round(228 - t * 175);
-  const b = Math.round(242 - t * 160);
-  return `rgb(${r},${g},${b})`;
+  const raw = Math.max(0, Math.min(1, Number(rate)));
+  // Stay rates on this chart sit near 50–93. Stretch that band so 93 is green and 53 is red.
+  const t = Math.max(0, Math.min(1, (raw - 0.5) / 0.45));
+  const red = [184, 58, 46];
+  const amber = [214, 154, 28];
+  const green = [34, 128, 72];
+  return t < 0.5 ? mixRgb(red, amber, t / 0.5) : mixRgb(amber, green, (t - 0.5) / 0.5);
+}
+
+function cohortTone(rate) {
+  const rgb = cohortRgb(rate);
+  return rgb ? `rgb(${rgb[0]},${rgb[1]},${rgb[2]})` : null;
+}
+
+function cohortInk(rate) {
+  const rgb = cohortRgb(rate);
+  if (!rgb) return undefined;
+  const lum = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+  return lum > 0.55 ? "#1F3552" : "#fff";
 }
 
 function CohortHeatmap({ cohort }) {
@@ -83,7 +105,7 @@ function CohortHeatmap({ cohort }) {
                 const bg = cohortTone(cell.rate);
                 return (
                   <td key={`${group.category_id}-${cell.month}`}>
-                    <div className={`cohort-cell${pctValue == null ? " empty" : ""}`} style={bg ? { background: bg, color: Number(cell.rate) >= 0.55 ? "#fff" : "#1F3552" } : undefined} title={cell.sample ? `样本 ${cell.sample}` : "未满该月龄"}>
+                    <div className={`cohort-cell${pctValue == null ? " empty" : ""}`} style={bg ? { background: bg, color: cohortInk(cell.rate) } : undefined} title={cell.sample ? `样本 ${cell.sample}` : "未满该月龄"}>
                       {pctValue == null ? "—" : pctValue}
                     </div>
                   </td>
@@ -93,7 +115,7 @@ function CohortHeatmap({ cohort }) {
           ))}
         </tbody>
       </table>
-      <div className="cohort-legend"><span>低</span><i /><span>高</span><span>数字为存续率百分数，不是编造迁移率。</span></div>
+      <div className="cohort-legend"><span>高</span><i /><span>低</span><span>数字为存续率百分数，不是编造迁移率。</span></div>
     </div>
   );
 }
