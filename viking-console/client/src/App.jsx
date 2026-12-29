@@ -51,35 +51,43 @@ function money(n) {
   return Math.round(v).toLocaleString("zh-CN");
 }
 
-function formatChartValue(value, unit) {
+function formatChartValue(value, unit, precise = false) {
   const n = Number(value) || 0;
-  if (unit === "%") return `${Math.round(n * (n <= 1 ? 100 : 1))}%`;
+  if (unit === "%") {
+    const pctValue = n * (n <= 1 ? 100 : 1);
+    return precise ? `${pctValue.toFixed(1)}%` : `${Math.round(pctValue)}%`;
+  }
   if (Math.abs(n) >= 1000) return Math.round(n).toLocaleString("zh-CN");
   return n.toFixed(n >= 10 ? 0 : 1);
 }
 
-function LineChart({ labels, series, unit = "" }) {
+function LineChart({ labels, series, unit = "", pointLabels = false, axisTitle = "", tall = false, precise = false }) {
   const width = 420;
-  const height = 210;
-  const pad = { l: 46, r: 16, t: 22, b: 28 };
+  const height = tall ? 268 : 210;
+  const pad = { l: 46, r: 18, t: tall ? 46 : 22, b: axisTitle ? 42 : 32 };
   const values = series.flatMap((s) => s.values.map((v) => Number(v) || 0));
   const max = Math.max(...values, 0.01);
   const min = Math.min(...values, 0);
   const span = max - min || 1;
   const x = (i) => pad.l + (i * (width - pad.l - pad.r)) / Math.max(labels.length - 1, 1);
   const y = (v) => pad.t + (1 - ((Number(v) || 0) - min) / span) * (height - pad.t - pad.b);
+  const axisY = height - pad.b;
+  const showLabels = pointLabels || series.length === 1;
+  const stacked = showLabels && series.length > 1;
   return (
-    <svg className="chart-svg" viewBox={`0 0 ${width} ${height}`}>
+    <svg className={`chart-svg${tall ? " chart-svg-tall" : ""}`} viewBox={`0 0 ${width} ${height}`}>
       {[0, 0.5, 1].map((t) => {
         const value = max - t * span;
         const yy = pad.t + t * (height - pad.t - pad.b);
         return (
           <g key={t}>
             <line x1={pad.l} x2={width - pad.r} y1={yy} y2={yy} stroke="#E6EDF3" />
-            <text x={pad.l - 6} y={yy + 3} textAnchor="end" fontSize="9" fill="#8A97A5">{formatChartValue(value, unit)}</text>
+            <text x={pad.l - 6} y={yy + 3} textAnchor="end" fontSize="9" fill="#8A97A5">{formatChartValue(value, unit, precise)}</text>
           </g>
         );
       })}
+      <line x1={pad.l} x2={pad.l} y1={pad.t} y2={axisY} stroke="#C5D0DA" strokeWidth="1.2" />
+      <line x1={pad.l} x2={width - pad.r} y1={axisY} y2={axisY} stroke="#8A97A5" strokeWidth="1.4" />
       {series.map((s) => (
         <g key={s.name}>
           <polyline
@@ -89,28 +97,52 @@ function LineChart({ labels, series, unit = "" }) {
             points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")}
           />
           {s.values.map((v, i) => (
-            <g key={`${s.name}-${i}`}>
-              <circle cx={x(i)} cy={y(v)} r="3" fill={s.color} />
-              {series.length === 1 && <text x={x(i)} y={y(v) - 7} textAnchor="middle" fontSize="9" fontWeight="700" fill={s.color}>{formatChartValue(v, unit)}</text>}
-            </g>
+            <circle key={`${s.name}-${i}`} cx={x(i)} cy={y(v)} r="3" fill={s.color} />
           ))}
         </g>
       ))}
+      {showLabels && labels.map((_, i) => {
+        const items = series.map((s) => ({
+          name: s.name,
+          color: s.color,
+          text: formatChartValue(s.values[i], unit, precise),
+          py: y(s.values[i]),
+        })).sort((a, b) => a.py - b.py);
+        if (!stacked) {
+          return items.map((item) => (
+            <text key={`${item.name}-${i}`} x={x(i)} y={item.py - 7} textAnchor="middle" fontSize="9" fontWeight="700" fill={item.color}>{item.text}</text>
+          ));
+        }
+        const placed = [];
+        let cursor = items[0].py - 8;
+        for (const item of items) {
+          const ly = Math.min(item.py - 8, cursor);
+          placed.push({ ...item, ly });
+          cursor = ly - 9;
+        }
+        return placed.map((item) => (
+          <text key={`${item.name}-${i}`} x={x(i)} y={item.ly} textAnchor="middle" fontSize="8" fontWeight="700" fill={item.color}>{item.text}</text>
+        ));
+      })}
       {labels.map((lab, i) => (
-        <text key={lab} x={x(i)} y={height - 8} textAnchor="middle" fontSize="10" fill="#7A8897">{lab}</text>
+        <g key={lab}>
+          <line x1={x(i)} x2={x(i)} y1={axisY} y2={axisY + 4} stroke="#8A97A5" strokeWidth="1.2" />
+          <text x={x(i)} y={axisY + 16} textAnchor="middle" fontSize="10" fill="#5C6B7A">{lab}</text>
+        </g>
       ))}
+      {axisTitle && <text x={(pad.l + width - pad.r) / 2} y={height - 6} textAnchor="middle" fontSize="9" fill="#7A8897">{axisTitle}</text>}
     </svg>
   );
 }
 
-function ChartLegend({ series, unit = "" }) {
+function ChartLegend({ series, unit = "", precise = false }) {
   return (
     <div className="chart-legend">
       {series.map((s) => (
         <span key={s.name}>
           <i style={{ background: s.color }}></i>
           {s.name}
-          <b>{s.values.map((v) => formatChartValue(v, unit)).join(" / ")}</b>
+          <b>{s.values.map((v) => formatChartValue(v, unit, precise)).join(" / ")}</b>
         </span>
       ))}
     </div>
@@ -458,7 +490,7 @@ export default function App() {
       skipTowerReload.current = false;
       return;
     }
-    track(api.tower({ voyagePage, focusPage }).then(setTower).catch(() => {}));
+    track(api.tower({ voyagePage, focusPage }).then((data) => setTower((prev) => ({ ...data, history: data.history || prev?.history }))).catch(() => {}));
   }, [voyagePage, focusPage, live]);
 
   useEffect(() => {
@@ -700,20 +732,42 @@ export default function App() {
                 <Kpi lab="NCR 风险名单" val={demo?.kpis.ncr ?? tower.kpis.ncr} unit="人" chg="需今日复核" warn />
                 <Kpi lab="接通 / 意向转化" val={pct(demo?.kpis.connect_rate ?? tower.kpis.connectRate)} unit="" chg="Demo 通话结果" />
               </div>
-              {demo && (
+              {(tower.history?.conversion?.series?.length || demo) && (
                 <div className="grid g2 mb16">
-                  <div className="card"><div className="card-h"><div className="card-t">7 / 30 / 60 / 90 天转化<small>Demo/Dim_Lead_ML</small></div></div>
+                  <div className="card"><div className="card-h"><div className="card-t">7 / 30 / 60 / 90 天转化<small>{tower.history ? `线索创建日切片 · 最新 ${tower.history.latest_data_date}` : "Demo/Dim_Lead_ML"}</small></div></div>
                     <div className="card-b">
-                      <ChartLegend unit="%" series={[{ name: "平均转化概率", color: "#2E4C70", values: demo.windows.map((w) => w.rate) }]} />
-                      <LineChart unit="%" labels={demo.windows.map((w) => `${w.window}天`)} series={[{ name: "转化", color: "#2E4C70", values: demo.windows.map((w) => w.rate) }]} />
-                      <div className="chart-stat">90 天平均 <b>{pct(demo.windows[3]?.rate)}</b> · 样本 <b>{num(demo.kpis.leads)}</b> 人</div>
+                      {tower.history?.conversion?.series?.length ? (
+                        <>
+                          <ChartLegend unit="%" precise series={tower.history.conversion.series.map((row) => ({ name: `${row.label} · ${row.as_of}`, color: row.color, values: row.values }))} />
+                          <LineChart unit="%" precise tall pointLabels axisTitle="展望窗口" labels={(tower.history.windows || [7, 30, 60, 90]).map((window) => `${window}天`)} series={tower.history.conversion.series.map((row) => ({ name: row.label, color: row.color, values: row.values }))} />
+                          <div className="chart-stat">截至日 {tower.history.conversion.series.map((row) => `${row.label} ${row.as_of}`).join(" · ")} · 30 天前线 90 天平均 <b>{formatChartValue(tower.history.conversion.series.find((row) => row.days_ago === 30)?.values?.[3], "%", true)}</b></div>
+                          <div className="tiny">{tower.history.conversion.note}</div>
+                        </>
+                      ) : (
+                        <>
+                          <ChartLegend unit="%" series={[{ name: "平均转化概率", color: "#2E4C70", values: demo.windows.map((w) => w.rate) }]} />
+                          <LineChart unit="%" labels={demo.windows.map((w) => `${w.window}天`)} series={[{ name: "转化", color: "#2E4C70", values: demo.windows.map((w) => w.rate) }]} />
+                          <div className="chart-stat">90 天平均 <b>{pct(demo.windows[3]?.rate)}</b> · 样本 <b>{num(demo.kpis.leads)}</b> 人</div>
+                        </>
+                      )}
                     </div>
                   </div>
-                  <div className="card"><div className="card-h"><div className="card-t">航次收入预测<small>Demo 行程结果表 · 人民币</small></div></div>
+                  <div className="card"><div className="card-h"><div className="card-t">航次收入预测<small>{tower.history ? `行程创建日切片 · 人民币 · 最新 ${tower.history.latest_data_date}` : "Demo 行程结果表 · 人民币"}</small></div></div>
                     <div className="card-b">
-                      <ChartLegend series={[{ name: "每客预测收入（人民币）", color: "#B8860B", values: demo.forecast.map((w) => w.ncr) }]} />
-                      <LineChart labels={demo.forecast.map((w) => `${w.window}天`)} series={[{ name: "收入", color: "#B8860B", values: demo.forecast.map((w) => w.ncr) }]} />
-                      <div className="chart-stat">舱位使用率 <b>{pct(demo.kpis.occupancy)}</b> · 待售 <b>{num(demo.kpis.available_cabins)}</b></div>
+                      {tower.history?.revenue?.series?.length ? (
+                        <>
+                          <ChartLegend series={tower.history.revenue.series.map((row) => ({ name: `${row.label} · ${row.as_of}`, color: row.color, values: row.values }))} />
+                          <LineChart tall pointLabels axisTitle="展望窗口" labels={(tower.history.windows || [7, 30, 60, 90]).map((window) => `${window}天`)} series={tower.history.revenue.series.map((row) => ({ name: row.label, color: row.color, values: row.values }))} />
+                          <div className="chart-stat">截至日 {tower.history.revenue.series.map((row) => `${row.label} ${row.as_of}`).join(" · ")} · 人民币每客预测</div>
+                          <div className="tiny">{tower.history.revenue.note}</div>
+                        </>
+                      ) : (
+                        <>
+                          <ChartLegend series={[{ name: "每客预测收入（人民币）", color: "#B8860B", values: demo.forecast.map((w) => w.ncr) }]} />
+                          <LineChart labels={demo.forecast.map((w) => `${w.window}天`)} series={[{ name: "收入", color: "#B8860B", values: demo.forecast.map((w) => w.ncr) }]} />
+                          <div className="chart-stat">舱位使用率 <b>{pct(demo.kpis.occupancy)}</b> · 待售 <b>{num(demo.kpis.available_cabins)}</b></div>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
