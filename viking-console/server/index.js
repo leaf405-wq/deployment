@@ -475,6 +475,123 @@ function mean(values) {
   return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
 }
 
+const OVERVIEW_LOOKBACKS = [180, 90, 60, 30];
+const OVERVIEW_WINDOWS = [7, 30, 60, 90];
+const OVERVIEW_SERIES_COLORS = {
+  180: "#8A97A5",
+  90: "#2E7D5B",
+  60: "#B8860B",
+  30: "#2E4C70",
+};
+
+let overviewHistoryCache = null;
+
+function isoDay(value) {
+  const text = String(value || "").trim();
+  if (!text || text === "null" || text === "None") return "";
+  if (/^\d{8}$/.test(text)) return `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6, 8)}`;
+  return text.slice(0, 10);
+}
+
+function shiftIsoDay(iso, days) {
+  const date = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return "";
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function latestOverviewDataDate() {
+  const candidates = [];
+  if (tableExists("Dim_Lead")) {
+    candidates.push(isoDay(get("SELECT MAX(LeadCreatedDate) AS d FROM Dim_Lead")?.d));
+    candidates.push(isoDay(get("SELECT MAX(CreatedDate) AS d FROM Dim_Lead")?.d));
+    candidates.push(isoDay(get("SELECT MAX(EtlDate) AS d FROM Dim_Lead")?.d));
+  }
+  if (tableExists("kaptiotravel__itinerary__c")) {
+    candidates.push(isoDay(get("SELECT MAX(substr(CreatedDate, 1, 10)) AS d FROM kaptiotravel__itinerary__c")?.d));
+    candidates.push(isoDay(get("SELECT MAX(EtlDate) AS d FROM kaptiotravel__itinerary__c")?.d));
+  }
+  return candidates.filter((day) => /^\d{4}-\d{2}-\d{2}$/.test(day)).sort().pop() || "";
+}
+
+function overviewHistory() {
+  if (overviewHistoryCache) return overviewHistoryCache;
+  const latest = latestOverviewDataDate();
+  if (!latest) return null;
+  const slices = OVERVIEW_LOOKBACKS.map((daysAgo) => ({
+    days_ago: daysAgo,
+    label: `${daysAgo}天前`,
+    as_of: shiftIsoDay(latest, -daysAgo),
+    color: OVERVIEW_SERIES_COLORS[daysAgo],
+  })).filter((slice) => slice.as_of);
+
+  const conversionSelect = slices.flatMap((slice, index) => ([
+    `SUM(CASE WHEN substr(COALESCE(NULLIF(l.LeadCreatedDate, ''), l.CreatedDate), 1, 10) <= '${slice.as_of}' THEN 1 ELSE 0 END) AS n${index}`,
+    ...OVERVIEW_WINDOWS.map((window) => (
+      `AVG(CASE WHEN substr(COALESCE(NULLIF(l.LeadCreatedDate, ''), l.CreatedDate), 1, 10) <= '${slice.as_of}' THEN CAST(m.conv_${window}d_prob AS REAL) END) AS c${window}_${index}`
+    )),
+  ])).join(",\n      ");
+  const conversionRow = tableExists("Dim_Lead") && tableExists("Dim_Lead_ML")
+    ? get(`
+      SELECT ${conversionSelect}
+      FROM Dim_Lead l
+      JOIN Dim_Lead_ML m ON m.LeadId = l.LeadId
+    `)
+    : null;
+
+  const revenueSelect = slices.flatMap((slice, index) => ([
+    `SUM(CASE WHEN substr(i.CreatedDate, 1, 10) <= '${slice.as_of}' THEN 1 ELSE 0 END) AS n${index}`,
+    ...OVERVIEW_WINDOWS.map((window) => (
+      `AVG(CASE WHEN substr(i.CreatedDate, 1, 10) <= '${slice.as_of}' THEN CAST(m.forecast_ncr_by_pax_${window}d AS REAL) END) AS ncr${window}_${index}`
+    )),
+  ])).join(",\n      ");
+  const revenueRow = tableExists("kaptiotravel__itinerary__c") && tableExists("kaptiotravel__itinerary__c_ML")
+    ? get(`
+      SELECT ${revenueSelect}
+      FROM kaptiotravel__itinerary__c i
+      JOIN kaptiotravel__itinerary__c_ML m ON m.Id = i.Id
+    `)
+    : null;
+
+  const scoredAt = tableExists("Dim_Lead_ML")
+    ? isoDay(get("SELECT MAX(ml_scored_at) AS d FROM Dim_Lead_ML")?.d)
+    : "";
+  const snapshotDate = tableExists("Dim_Lead_ML")
+    ? isoDay(get("SELECT MAX(ml_feature_snapshot_date) AS d FROM Dim_Lead_ML")?.d)
+    : "";
+
+  overviewHistoryCache = {
+    latest_data_date: latest,
+    windows: OVERVIEW_WINDOWS,
+    scored_at: scoredAt,
+    feature_snapshot_date: snapshotDate,
+    conversion: {
+      metric: "avg_conv_prob",
+      method: "leads_created_on_or_before_as_of",
+      date_field: "Dim_Lead.LeadCreatedDate",
+      note: `库内转化打分只有 ${scoredAt || "当前"} 一次快照。各条线按线索创建日截到对应截至日，再平均该批线索的 7/30/60/90 天转化概率。`,
+      series: slices.map((slice, index) => ({
+        ...slice,
+        sample: Number(conversionRow?.[`n${index}`] || 0),
+        values: OVERVIEW_WINDOWS.map((window) => Number(conversionRow?.[`c${window}_${index}`] || 0)),
+      })),
+    },
+    revenue: {
+      metric: "avg_forecast_ncr_cny",
+      currency: "CNY",
+      method: "itineraries_created_on_or_before_as_of",
+      date_field: "kaptiotravel__itinerary__c.CreatedDate",
+      note: `库内收入预测打分只有 ${scoredAt || "当前"} 一次快照。各条线按行程创建日截到对应截至日，再平均该批行程的 7/30/60/90 天每客预测收入（人民币）。`,
+      series: slices.map((slice, index) => ({
+        ...slice,
+        sample: Number(revenueRow?.[`n${index}`] || 0),
+        values: OVERVIEW_WINDOWS.map((window) => Number(revenueRow?.[`ncr${window}_${index}`] || 0)),
+      })),
+    },
+  };
+  return overviewHistoryCache;
+}
+
 function maseText(value) {
   return Number.isFinite(value) ? value.toFixed(2) : "—";
 }
@@ -791,6 +908,7 @@ app.get("/api/console/tower", wrap((req, res) => {
     focus,
     voyage_page: pageMeta(voyageTotal, voyagePage.page, voyagePage.size, voyages.length),
     focus_page: pageMeta(focusTotal, focusPage.page, focusPage.size, focus.length),
+    history: overviewHistory(),
   });
 }));
 
