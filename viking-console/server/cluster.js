@@ -15,7 +15,7 @@ function modelPath() {
   return process.env.VIKING_CRM_MODEL_PATH || path.join(DATA_DIR, "crm_cluster_model.json");
 }
 
-const COHORT_NOTE = "格子是该组线索在创建满 N 个月后的模型转化率/存续率，取 S3 Demo Dim_Lead_ML.tenure_mNN 均值。历史分组没有按月落库，所以按当前聚类回看，不是编造的组间迁移率。未满 N 个月的线索不进入该列。";
+const COHORT_NOTE = "格子是该组线索在创建满 N 个月后的转化率/存续率。第一个百分数是平均转化概率（S3 Demo Dim_Lead_ML.ml_propensity_prob），第二个百分数是平均存续率（tenure_mNN）。两项都按创建满 N 个月的线索计算。历史分组没有按月落库，所以按当前聚类回看，不是编造的组间迁移率。未满 N 个月的线索不进入该列。";
 const MIN_GROUPS = 8;
 const MAX_GROUPS = 15;
 const TARGET_CONFIDENCE = 0.99;
@@ -445,11 +445,12 @@ function buildCohort(groups) {
     const col = `tenure_m${String(n).padStart(2, "0")}`;
     return `
       AVG(CASE WHEN l.LeadCreatedDate <= date(?, '-${n} months') THEN CAST(m.${col} AS REAL) END) AS m${n},
+      AVG(CASE WHEN l.LeadCreatedDate <= date(?, '-${n} months') THEN CAST(m.ml_propensity_prob AS REAL) END) AS c${n},
       SUM(CASE WHEN l.LeadCreatedDate <= date(?, '-${n} months') THEN 1 ELSE 0 END) AS n${n}
     `;
   }).join(",\n");
   const params = [];
-  for (let n = 1; n <= 12; n += 1) params.push(asOf, asOf);
+  for (let n = 1; n <= 12; n += 1) params.push(asOf, asOf, asOf);
   const rows = all(`
     SELECT c.cluster_id AS category_id,
            ${monthSql}
@@ -466,7 +467,7 @@ function buildCohort(groups) {
   return {
     as_of: asOf,
     months: Array.from({ length: 12 }, (_, i) => `M${i + 1}`),
-    metric: "tenure_stay_rate",
+    metric: "conversion_and_stay_rate",
     note: COHORT_NOTE,
     groups: groups.map((group) => {
       const row = byId.get(group.category_id) || {};
@@ -475,16 +476,27 @@ function buildCohort(groups) {
         name: group.name,
         rates: Array.from({ length: 12 }, (_, i) => {
           const rate = row[`m${i + 1}`];
+          const conversion = row[`c${i + 1}`];
           const sample = Number(row[`n${i + 1}`] || 0);
           return {
             month: i + 1,
             rate: rate == null || sample === 0 ? null : Number(rate),
+            conversion: conversion == null || sample === 0 ? null : Number(conversion),
             sample,
           };
         }),
       };
     }),
   };
+}
+
+function cohortHasConversion(cohort) {
+  const groups = cohort?.groups;
+  if (!Array.isArray(groups) || !groups.length) return false;
+  return groups.every((group) => Array.isArray(group?.rates) && group.rates.length === 12 && group.rates.every((cell) => {
+    if (!cell || !cell.sample || cell.rate == null) return true;
+    return cell.conversion != null && Number.isFinite(Number(cell.conversion));
+  }));
 }
 
 export function confidenceDefinition() {
@@ -523,16 +535,24 @@ function applyCohortNote(model) {
   return model;
 }
 
+function ensureCohortConversion(model) {
+  if (!model?.groups?.length) return applyCohortNote(model);
+  if (cohortHasConversion(model.cohort)) return applyCohortNote(model);
+  model.cohort = buildCohort(model.groups);
+  persistModel(model);
+  return model;
+}
+
 function hydrateCache({ refresh = false } = {}) {
   const fingerprint = readCrmFingerprint();
   if (!refresh && cache && cache.fingerprint === fingerprint && assignReady()) {
     attachAssignDb();
-    return applyCohortNote(cache);
+    return ensureCohortConversion(cache);
   }
   if (!refresh) {
     const disk = loadDiskModel(fingerprint);
     if (disk) {
-      cache = applyCohortNote(disk);
+      cache = ensureCohortConversion(disk);
       return cache;
     }
   }
@@ -550,7 +570,7 @@ export function getClusterModel({ refresh = false, includeCohort = true, onClust
   const hydrated = hydrateCache({ refresh });
   if (hydrated) {
     if (typeof onClusterReady === "function") onClusterReady(serializableModel(hydrated));
-    if (includeCohort && !hydrated.cohort?.groups?.length) {
+    if (includeCohort && !cohortHasConversion(hydrated.cohort)) {
       hydrated.cohort = buildCohort(hydrated.groups);
       persistModel(hydrated);
     }
@@ -693,7 +713,7 @@ function startClusterWorker({ refresh = false } = {}) {
 export async function ensureClusterModel({ refresh = false, withCohort = false } = {}) {
   if (!refresh) {
     const hydrated = hydrateCache({ refresh: false });
-    if (hydrated && (!withCohort || hydrated.cohort?.groups?.length)) return hydrated;
+    if (hydrated && (!withCohort || cohortHasConversion(hydrated.cohort))) return hydrated;
   }
   const pending = startClusterWorker({ refresh });
   if (!withCohort) {

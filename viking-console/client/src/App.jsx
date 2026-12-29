@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, loadConsole, loadConsoleRest, pct } from "./api.js";
 
 const NAMES = {
@@ -82,6 +82,55 @@ function cohortInk(rate) {
   return lum > 0.55 ? "#1F3552" : "#fff";
 }
 
+function cohortPct(value) {
+  if (value == null || !Number.isFinite(Number(value))) return null;
+  return Math.round(Number(value) * 100);
+}
+
+function cohortHasConversion(cohort) {
+  const cell = cohort?.groups?.[0]?.rates?.[0];
+  return Boolean(cohort?.groups?.length && cell && (cell.rate == null || cell.conversion != null));
+}
+
+function CohortCell({ cell }) {
+  const ref = useRef(null);
+  const stayPct = cohortPct(cell.rate);
+  const convPct = cohortPct(cell.conversion);
+  const text = stayPct == null || convPct == null ? null : `${convPct}%/${stayPct}%`;
+  const bg = cohortTone(cell.rate);
+  const title = cell.sample
+    ? `样本 ${cell.sample} · 转化率 ${convPct ?? "—"}% · 存续率 ${stayPct ?? "—"}%`
+    : "未满该月龄";
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || text == null) return undefined;
+    const fit = () => {
+      let size = 12;
+      el.style.fontSize = `${size}px`;
+      while (size > 8 && el.scrollWidth > el.clientWidth + 0.5) {
+        size -= 0.5;
+        el.style.fontSize = `${size}px`;
+      }
+    };
+    fit();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
+    observer?.observe(el);
+    return () => observer?.disconnect();
+  }, [text]);
+
+  return (
+    <div
+      ref={ref}
+      className={`cohort-cell${text == null ? " empty" : ""}`}
+      style={bg ? { background: bg, color: cohortInk(cell.rate) } : undefined}
+      title={title}
+    >
+      {text == null ? "—" : text}
+    </div>
+  );
+}
+
 function CohortHeatmap({ cohort }) {
   const groups = cohort?.groups || [];
   if (!groups.length) {
@@ -100,22 +149,16 @@ function CohortHeatmap({ cohort }) {
           {groups.map((group) => (
             <tr key={group.category_id}>
               <td className="grp"><span className="num" style={{ fontFamily: "Consolas", color: "#B8860B", marginRight: 6 }}>{group.category_id}</span>{group.name}</td>
-              {(group.rates || []).map((cell) => {
-                const pctValue = cell.rate == null ? null : Math.round(Number(cell.rate) * 100);
-                const bg = cohortTone(cell.rate);
-                return (
-                  <td key={`${group.category_id}-${cell.month}`}>
-                    <div className={`cohort-cell${pctValue == null ? " empty" : ""}`} style={bg ? { background: bg, color: cohortInk(cell.rate) } : undefined} title={cell.sample ? `样本 ${cell.sample}` : "未满该月龄"}>
-                      {pctValue == null ? "—" : pctValue}
-                    </div>
-                  </td>
-                );
-              })}
+              {(group.rates || []).map((cell) => (
+                <td key={`${group.category_id}-${cell.month}`}>
+                  <CohortCell cell={cell} />
+                </td>
+              ))}
             </tr>
           ))}
         </tbody>
       </table>
-      <div className="cohort-legend"><span>高</span><i /><span>低</span><span>数字为转化率/存续率百分数，不是编造迁移率。</span></div>
+      <div className="cohort-legend"><span>高</span><i /><span>低</span><span>格子为转化率/存续率。第一个百分数是平均转化概率（ml_propensity_prob），第二个是平均存续率（tenure_mNN），都按创建满 N 个月的线索计算。</span></div>
     </div>
   );
 }
@@ -668,9 +711,9 @@ export default function App() {
         .then((data) => {
           setCrm((prev) => ({
             ...data,
-            cohort: data.cohort?.groups?.length ? data.cohort : prev?.cohort,
+            cohort: cohortHasConversion(data.cohort) ? data.cohort : prev?.cohort,
           }));
-          if (!data.cohort?.groups?.length) {
+          if (!cohortHasConversion(data.cohort)) {
             api.crmCohort().then((cohortData) => {
               setCrm((prev) => (prev ? {
                 ...prev,
@@ -764,8 +807,8 @@ export default function App() {
     setCrmBusy(true);
     try {
       const data = await api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort, page: crmPage, size: 20, refresh: true });
-      setCrm({ ...data, cohort: data.cohort?.groups?.length ? data.cohort : null });
-      if (!data.cohort?.groups?.length) {
+      setCrm({ ...data, cohort: cohortHasConversion(data.cohort) ? data.cohort : null });
+      if (!cohortHasConversion(data.cohort)) {
         const cohortData = await api.crmCohort();
         setCrm((prev) => (prev ? { ...prev, cohort: cohortData.cohort } : prev));
       }

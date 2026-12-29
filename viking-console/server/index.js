@@ -1525,7 +1525,7 @@ function queryCrmFromDemoCache(req, model) {
       stage: "Demo/Dim_Lead_ML.stage_pred",
       status: "Demo/Dim_Lead_ML.status_text",
       category: "live k-means on S3 Demo Dim_Lead_ML fields",
-      cohort: "Dim_Lead.LeadCreatedDate + Demo/Dim_Lead_ML.tenure_m01..tenure_m12",
+      cohort: "Dim_Lead.LeadCreatedDate + Demo/Dim_Lead_ML.ml_propensity_prob + tenure_m01..tenure_m12",
     },
   };
 }
