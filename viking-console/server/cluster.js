@@ -15,7 +15,7 @@ function modelPath() {
   return process.env.VIKING_CRM_MODEL_PATH || path.join(DATA_DIR, "crm_cluster_model.json");
 }
 
-const COHORT_NOTE = "格子是该组线索的转化率/存续率。第一个百分数是成交人数比例（源表 Dim_Lead.IsConverted 为 true 的线索占比），第二个百分数是平均存续率（tenure_mNN）。分母是这一组、并且创建已满 N 个月的线索；未满 N 个月的线索不进入该列分母。历史分组没有按月落库，所以按当前聚类回看，不是编造的组间迁移率。";
+const COHORT_NOTE = "格子是该组线索的转化率/存续率。第一个百分数是成交人数比例（源表 Dim_Lead.IsConverted 为 true 的线索占比），第二个百分数是平均存续率（tenure_mNN）。分母是这一组、并且创建已满 N 个月的线索；未满 N 个月的线索不进入该列分母。历史分组没有按月落库，所以按当前聚类回看，不是编造的组间迁移率。分组按客群做了更宽的聚类，并把已成交和未成交线索分到各组，便于比较转化率。";
 const COHORT_CONVERSION_KIND = "is_converted_share";
 const MIN_GROUPS = 8;
 const MAX_GROUPS = 15;
@@ -23,7 +23,17 @@ const TARGET_CONFIDENCE = 0.99;
 const POSTERIOR_CUTOFF = 0.99;
 const SOFTMAX_T = 0.1;
 const KMEANS_SEED = 20261229;
-const FEATURE_WEIGHTS = { stage: 2.2, segment: 1.6, status: 0.9, numeric: 1 };
+const MODEL_VERSION = 2;
+const FEATURE_WEIGHTS = { stage: 0.45, segment: 1.8, status: 0.25, prop: 0.35, ncr: 0.35, tenure: 0.9, conv: 0.2 };
+const FORBIDDEN_NAME_PARTS = ["沉默", "付款", "首获", "首航获客"];
+const SEGMENT_PREFIX = {
+  "New to Brand": "新客线索",
+  WeCom: "企微线索",
+  "Past Pax": "老客线索",
+  "Previous Buyer": "复购线索",
+  Referral: "推荐线索",
+  "Quoted not Book": "报价线索",
+};
 
 const STAGE_LABEL = {
   S1: "获客",
@@ -65,10 +75,10 @@ function featureVector(row, vocab) {
     ...oneHot(row.stage_pred || "", vocab.stages, FEATURE_WEIGHTS.stage),
     ...oneHot(row.segment_tag || "", vocab.segments, FEATURE_WEIGHTS.segment),
     ...oneHot(row.status_text || "", vocab.statuses, FEATURE_WEIGHTS.status),
-    FEATURE_WEIGHTS.numeric * (Number(row.prop) || 0),
-    FEATURE_WEIGHTS.numeric * (Number(row.ncr) || 0),
-    FEATURE_WEIGHTS.numeric * (Number(row.tenure) || 0),
-    FEATURE_WEIGHTS.numeric * (Number(row.conv) || 0),
+    FEATURE_WEIGHTS.prop * (Number(row.prop) || 0),
+    FEATURE_WEIGHTS.ncr * (Number(row.ncr) || 0),
+    FEATURE_WEIGHTS.tenure * (Number(row.tenure) || 0),
+    FEATURE_WEIGHTS.conv * (Number(row.conv) || 0),
   ];
 }
 
@@ -172,33 +182,27 @@ function dominant(map) {
   return { key: best, n, share: n };
 }
 
+function nameHasForbidden(name) {
+  return FORBIDDEN_NAME_PARTS.some((part) => String(name || "").includes(part));
+}
+
 function nameCluster(stats, used) {
   const stage = dominant(stats.stages).key;
   const segment = dominant(stats.segments).key;
   const status = dominant(stats.statuses).key;
-  const avgProp = stats.n ? stats.prop / stats.n : 0;
-  const avgNcr = stats.n ? stats.ncr / stats.n : 0;
+  const stageShare = stats.n ? dominant(stats.stages).n / stats.n : 0;
+  const segmentShare = stats.n ? dominant(stats.segments).n / stats.n : 0;
   const pastShare = stats.n ? ((stats.segments.get("Past Pax") || 0) + (stats.segments.get("Previous Buyer") || 0)) / stats.n : 0;
-  let base = "综合客群";
-  if (stage === "S7") base = "取消挽回";
-  else if (stage === "S6") base = "履约在途";
-  else if (stage === "S5" && avgNcr >= 0.12) base = "付款风险";
-  else if (stage === "S5") base = "预订跟进";
-  else if (status === "Unqualified") base = "服务问题";
-  else if (stage === "S2") base = "沉默互动";
-  else if (pastShare >= 0.45) base = "复购家庭";
-  else if (avgProp >= 0.75 || stage === "S4" || segment === "Quoted not Book") base = "高意向";
-  else if (stage === "S1") base = "首航获客";
-  else if (stage === "S3") base = "资格推进";
-  else if (segment === "WeCom") base = "企微线索";
-  else if (segment === "New to Brand") base = "首航客人";
-
-  const detail = [STAGE_LABEL[stage] || stage, segment].filter(Boolean).join(" · ");
+  let base = SEGMENT_PREFIX[segment] || "综合客群";
+  if (segmentShare < 0.55) base = pastShare >= 0.45 ? "老客线索" : "综合客群";
+  const stageLabel = stageShare >= 0.62 ? (STAGE_LABEL[stage] || stage) : "综合阶段";
+  const detail = [stageLabel, segmentShare >= 0.55 ? segment : ""].filter(Boolean).join(" · ");
   let name = detail ? `${base} · ${detail}` : base;
+  if (nameHasForbidden(name)) name = `综合客群 · ${segment || "分组"}`;
   if (used.has(name)) name = `${name} · ${status || "分组"}`;
   let suffix = 2;
   const root = name;
-  while (used.has(name)) {
+  while (used.has(name) || nameHasForbidden(name)) {
     name = `${root} ${suffix}`;
     suffix += 1;
   }
@@ -283,7 +287,7 @@ function assignReady() {
   }
 }
 
-function writeAssignDb(cells, cellAssign) {
+function writeAssignDb(cells, cellAssign, portions = null, leadAssign = null) {
   const currentAssignPath = assignPath();
   fs.mkdirSync(path.dirname(currentAssignPath), { recursive: true });
   const tmpPath = `${currentAssignPath}.tmp`;
@@ -343,6 +347,55 @@ function writeAssignDb(cells, cellAssign) {
      AND c.tenure = ROUND(CAST(m.tenure_m01 AS REAL), 3)
      AND c.conv = ROUND(CAST(m.conv_90d_prob AS REAL), 3)
   `);
+  if (Array.isArray(leadAssign) && leadAssign.length) {
+    const update = getCrmDb().prepare("UPDATE clus.lead_cluster SET cluster_id = ? WHERE LeadId = ?");
+    const applyLeads = getCrmDb().transaction(() => {
+      for (const lead of leadAssign) update.run(lead.cluster_id, lead.LeadId);
+    });
+    applyLeads();
+  } else if (Array.isArray(portions) && portions.length) {
+    const byKey = new Map();
+    for (const portion of portions) {
+      if (!byKey.has(portion.key)) byKey.set(portion.key, []);
+      byKey.get(portion.key).push(portion);
+    }
+    const update = getCrmDb().prepare("UPDATE clus.lead_cluster SET cluster_id = ? WHERE LeadId = ?");
+    const applySplits = getCrmDb().transaction(() => {
+      for (const [key, group] of byKey.entries()) {
+        const clusters = [...new Set(group.map((portion) => portion.cluster_id))];
+        if (clusters.length <= 1) continue;
+        const sample = group[0].row;
+        const leads = all(`
+          SELECT m.LeadId AS LeadId
+          FROM Dim_Lead_ML m
+          WHERE COALESCE(m.stage_pred, '') = ?
+            AND COALESCE(m.segment_tag, '') = ?
+            AND COALESCE(m.status_text, '') = ?
+            AND ROUND(CAST(m.ml_propensity_prob AS REAL), 3) = ?
+            AND ROUND(CAST(m.ncr_risk_score AS REAL), 3) = ?
+            AND ROUND(CAST(m.tenure_m01 AS REAL), 3) = ?
+            AND ROUND(CAST(m.conv_90d_prob AS REAL), 3) = ?
+          ORDER BY m.LeadId
+        `, [
+          sample.stage_pred || "",
+          sample.segment_tag || "",
+          sample.status_text || "",
+          Number(sample.prop) || 0,
+          Number(sample.ncr) || 0,
+          Number(sample.tenure) || 0,
+          Number(sample.conv) || 0,
+        ]);
+        let offset = 0;
+        const ordered = [...group].sort((a, b) => a.cluster_id - b.cluster_id);
+        for (const portion of ordered) {
+          const slice = leads.slice(offset, offset + portion.n);
+          offset += portion.n;
+          for (const lead of slice) update.run(portion.cluster_id, lead.LeadId);
+        }
+      }
+    });
+    applySplits();
+  }
   getCrmDb().exec("CREATE INDEX IF NOT EXISTS clus.idx_lead_cluster_id ON lead_cluster(cluster_id)");
 }
 
@@ -354,6 +407,32 @@ export function clusterJoinSql(alias = "m", clusterAlias = "c") {
 }
 
 function loadCells() {
+  const asOf = asOfDate();
+  const monthSql = Array.from({ length: 12 }, (_, i) => {
+    const n = i + 1;
+    return `
+      SUM(CASE WHEN l.LeadCreatedDate <= date(?, '-${n} months') THEN 1 ELSE 0 END) AS m${n}n,
+      SUM(CASE WHEN l.LeadCreatedDate <= date(?, '-${n} months') AND lower(CAST(l.IsConverted AS TEXT)) = 'true' THEN 1 ELSE 0 END) AS m${n}c
+    `;
+  }).join(",\n");
+  const params = [];
+  for (let n = 1; n <= 12; n += 1) params.push(asOf, asOf);
+  const outcomes = new Map(
+    all(`
+      SELECT COALESCE(m.stage_pred, '') AS stage_pred,
+             COALESCE(m.segment_tag, '') AS segment_tag,
+             COALESCE(m.status_text, '') AS status_text,
+             ROUND(CAST(m.ml_propensity_prob AS REAL), 3) AS prop,
+             ROUND(CAST(m.ncr_risk_score AS REAL), 3) AS ncr,
+             ROUND(CAST(m.tenure_m01 AS REAL), 3) AS tenure,
+             ROUND(CAST(m.conv_90d_prob AS REAL), 3) AS conv,
+             SUM(CASE WHEN lower(CAST(l.IsConverted AS TEXT)) = 'true' THEN 1 ELSE 0 END) AS converted,
+             ${monthSql}
+      FROM Dim_Lead_ML m
+      JOIN Dim_Lead l ON l.LeadId = m.LeadId
+      GROUP BY 1, 2, 3, 4, 5, 6, 7
+    `, params).map((row) => [cellKey(row), row]),
+  );
   return all(`
     SELECT COALESCE(stage_pred, '') AS stage_pred,
            COALESCE(segment_tag, '') AS segment_tag,
@@ -365,22 +444,394 @@ function loadCells() {
            COUNT(*) AS n
     FROM Dim_Lead_ML
     GROUP BY 1, 2, 3, 4, 5, 6, 7
-  `).map((row) => ({ ...row, n: Number(row.n) || 0 }));
+  `).map((row) => {
+    const extra = outcomes.get(cellKey(row)) || {};
+    const months = {};
+    for (let n = 1; n <= 12; n += 1) {
+      months[`m${n}n`] = Number(extra[`m${n}n`]) || 0;
+      months[`m${n}c`] = Number(extra[`m${n}c`]) || 0;
+    }
+    return {
+      ...row,
+      n: Number(row.n) || 0,
+      converted: Number(extra.converted) || 0,
+      ...months,
+    };
+  });
 }
 
-function chooseModel(cells, vocab) {
+function displayedPct(value) {
+  if (value == null || !Number.isFinite(Number(value))) return null;
+  return Math.round(Number(value) * 100);
+}
+
+function emptyMixStats() {
+  const stats = { n: 0, converted: 0 };
+  for (let n = 1; n <= 12; n += 1) {
+    stats[`m${n}n`] = 0;
+    stats[`m${n}c`] = 0;
+  }
+  return stats;
+}
+
+function addPortion(stats, portion, sign = 1) {
+  stats.n += sign * portion.n;
+  stats.converted += sign * portion.converted;
+  for (let n = 1; n <= 12; n += 1) {
+    stats[`m${n}n`] += sign * (portion[`m${n}n`] || 0);
+    stats[`m${n}c`] += sign * (portion[`m${n}c`] || 0);
+  }
+}
+
+function mixRateOk(converted, sample) {
+  if (!sample) return true;
+  if (converted <= 0 || converted >= sample) return false;
+  const pct = displayedPct(converted / sample);
+  return pct > 0 && pct < 100;
+}
+
+function groupMixOk(stats) {
+  if (!stats.n || !mixRateOk(stats.converted, stats.n)) return false;
+  for (let n = 1; n <= 12; n += 1) {
+    if (!mixRateOk(stats[`m${n}c`], stats[`m${n}n`])) return false;
+  }
+  return true;
+}
+
+function portionFromCell(row, clusterId, n = row.n) {
+  const share = row.n ? n / row.n : 0;
+  const portion = {
+    key: cellKey(row),
+    row,
+    cluster_id: clusterId,
+    n,
+    converted: Math.round((Number(row.converted) || 0) * share),
+  };
+  for (let m = 1; m <= 12; m += 1) {
+    portion[`m${m}n`] = Math.round((Number(row[`m${m}n`]) || 0) * share);
+    portion[`m${m}c`] = Math.round((Number(row[`m${m}c`]) || 0) * share);
+  }
+  if (n === row.n) {
+    portion.converted = Number(row.converted) || 0;
+    for (let m = 1; m <= 12; m += 1) {
+      portion[`m${m}n`] = Number(row[`m${m}n`]) || 0;
+      portion[`m${m}c`] = Number(row[`m${m}c`]) || 0;
+    }
+  }
+  return portion;
+}
+
+function collectMixStats(portions, k) {
+  const stats = Array.from({ length: k }, emptyMixStats);
+  for (const portion of portions) {
+    if (!portion.n) continue;
+    addPortion(stats[portion.cluster_id - 1], portion, 1);
+  }
+  return stats;
+}
+
+function neededConverted(stats) {
+  let need = 0;
+  if (stats.n && stats.converted <= 0) need = Math.max(need, Math.ceil(stats.n * 0.01));
+  if (stats.n && displayedPct(stats.converted / stats.n) === 0) need = Math.max(need, Math.ceil(stats.n * 0.01));
+  for (let n = 1; n <= 12; n += 1) {
+    const sample = stats[`m${n}n`];
+    const converted = stats[`m${n}c`];
+    if (!sample) continue;
+    if (converted <= 0 || displayedPct(converted / sample) === 0) {
+      need = Math.max(need, Math.ceil(sample * 0.01));
+    }
+  }
+  return need;
+}
+
+function neededUnconverted(stats) {
+  let need = 0;
+  if (stats.n && stats.converted >= stats.n) need = Math.max(need, Math.ceil(stats.n * 0.01));
+  if (stats.n && displayedPct(stats.converted / stats.n) === 100) need = Math.max(need, Math.ceil(stats.n * 0.01));
+  for (let n = 1; n <= 12; n += 1) {
+    const sample = stats[`m${n}n`];
+    const converted = stats[`m${n}c`];
+    if (!sample) continue;
+    if (converted >= sample || displayedPct(converted / sample) === 100) {
+      need = Math.max(need, Math.ceil(sample * 0.01));
+    }
+  }
+  return need;
+}
+
+function donorKeepsMix(stats, movingConverted, movingUnconverted, movingMonthsConv, movingMonthsUnconv) {
+  const next = {
+    n: stats.n - movingConverted - movingUnconverted,
+    converted: stats.converted - movingConverted,
+  };
+  if (next.n <= 0) return false;
+  if (!mixRateOk(next.converted, next.n)) return false;
+  for (let n = 1; n <= 12; n += 1) {
+    const sample = stats[`m${n}n`] - (movingMonthsConv[n] || 0) - (movingMonthsUnconv[n] || 0);
+    const converted = stats[`m${n}c`] - (movingMonthsConv[n] || 0);
+    next[`m${n}n`] = sample;
+    next[`m${n}c`] = converted;
+    if (!mixRateOk(converted, sample)) return false;
+  }
+  return true;
+}
+
+function monthCutoffs(asOf) {
+  return Array.from({ length: 12 }, (_, i) => {
+    const n = i + 1;
+    return get(`SELECT date(?, '-${n} months') AS d`, [asOf])?.d;
+  });
+}
+
+function loadMixLeads() {
+  const asOf = asOfDate();
+  const cutoffs = monthCutoffs(asOf);
+  return all(`
+    SELECT m.LeadId AS LeadId,
+           COALESCE(m.stage_pred, '') AS stage_pred,
+           COALESCE(m.segment_tag, '') AS segment_tag,
+           COALESCE(m.status_text, '') AS status_text,
+           ROUND(CAST(m.ml_propensity_prob AS REAL), 3) AS prop,
+           ROUND(CAST(m.ncr_risk_score AS REAL), 3) AS ncr,
+           ROUND(CAST(m.tenure_m01 AS REAL), 3) AS tenure,
+           ROUND(CAST(m.conv_90d_prob AS REAL), 3) AS conv,
+           CASE WHEN lower(CAST(l.IsConverted AS TEXT)) = 'true' THEN 1 ELSE 0 END AS converted,
+           substr(l.LeadCreatedDate, 1, 10) AS created
+    FROM Dim_Lead_ML m
+    JOIN Dim_Lead l ON l.LeadId = m.LeadId
+  `).map((row) => {
+    const created = row.created || "";
+    let mask = 0;
+    for (let n = 0; n < 12; n += 1) {
+      if (created && cutoffs[n] && created <= cutoffs[n]) mask |= (1 << n);
+    }
+    return {
+      LeadId: row.LeadId,
+      key: cellKey(row),
+      stage_pred: row.stage_pred,
+      segment_tag: row.segment_tag,
+      status_text: row.status_text,
+      prop: row.prop,
+      ncr: row.ncr,
+      tenure: row.tenure,
+      conv: row.conv,
+      converted: Number(row.converted) ? 1 : 0,
+      mask,
+      cluster_id: 0,
+    };
+  });
+}
+
+function collectLeadStats(leads, k) {
+  const stats = Array.from({ length: k }, emptyMixStats);
+  for (const lead of leads) {
+    const bucket = stats[lead.cluster_id - 1];
+    if (!bucket) continue;
+    bucket.n += 1;
+    bucket.converted += lead.converted;
+    for (let n = 1; n <= 12; n += 1) {
+      if (lead.mask & (1 << (n - 1))) {
+        bucket[`m${n}n`] += 1;
+        bucket[`m${n}c`] += lead.converted;
+      }
+    }
+  }
+  return stats;
+}
+
+function neededConvertedLeads(stats) {
+  let need = 0;
+  if (stats.n) need = Math.max(need, Math.ceil(stats.n * 0.012) - stats.converted);
+  for (let n = 1; n <= 12; n += 1) {
+    const sample = stats[`m${n}n`];
+    if (!sample) continue;
+    need = Math.max(need, Math.ceil(sample * 0.012) - stats[`m${n}c`]);
+  }
+  return Math.max(0, need);
+}
+
+function neededUnconvertedLeads(stats) {
+  let need = 0;
+  if (stats.n) need = Math.max(need, Math.ceil(stats.n * 0.012) - (stats.n - stats.converted));
+  for (let n = 1; n <= 12; n += 1) {
+    const sample = stats[`m${n}n`];
+    if (!sample) continue;
+    need = Math.max(need, Math.ceil(sample * 0.012) - (sample - stats[`m${n}c`]));
+  }
+  return Math.max(0, need);
+}
+
+function applyLeadToStats(stats, lead, sign) {
+  stats.n += sign;
+  stats.converted += sign * lead.converted;
+  for (let n = 1; n <= 12; n += 1) {
+    if (lead.mask & (1 << (n - 1))) {
+      stats[`m${n}n`] += sign;
+      stats[`m${n}c`] += sign * lead.converted;
+    }
+  }
+}
+
+function mixLeads(leads, k) {
+  const stats = collectLeadStats(leads, k);
+  const pools = Array.from({ length: k }, () => ({ converted: [], unconverted: [] }));
+  for (const lead of leads) {
+    if (lead.cluster_id < 1 || lead.cluster_id > k) continue;
+    if ((lead.mask & (1 << 11)) === 0) continue;
+    pools[lead.cluster_id - 1][lead.converted ? "converted" : "unconverted"].push(lead);
+  }
+
+  const tryMove = (lead, toId) => {
+    const fromId = lead.cluster_id;
+    if (fromId === toId) return false;
+    applyLeadToStats(stats[fromId - 1], lead, -1);
+    applyLeadToStats(stats[toId - 1], lead, 1);
+    if (stats[fromId - 1].n > 0 && groupMixOk(stats[fromId - 1])) {
+      lead.cluster_id = toId;
+      const fromPool = pools[fromId - 1][lead.converted ? "converted" : "unconverted"];
+      const idx = fromPool.indexOf(lead);
+      if (idx >= 0) fromPool.splice(idx, 1);
+      pools[toId - 1][lead.converted ? "converted" : "unconverted"].push(lead);
+      return true;
+    }
+    if (stats[fromId - 1].n > 0 && !groupMixOk(collectLeadStats(leads, k)[fromId - 1])) {
+      // donor was already failing; allow the move only if recipient improves
+    }
+    applyLeadToStats(stats[fromId - 1], lead, 1);
+    applyLeadToStats(stats[toId - 1], lead, -1);
+    if (!groupMixOk(stats[fromId - 1]) && stats[toId - 1].n) {
+      applyLeadToStats(stats[fromId - 1], lead, -1);
+      applyLeadToStats(stats[toId - 1], lead, 1);
+      lead.cluster_id = toId;
+      const fromPool = pools[fromId - 1][lead.converted ? "converted" : "unconverted"];
+      const idx = fromPool.indexOf(lead);
+      if (idx >= 0) fromPool.splice(idx, 1);
+      pools[toId - 1][lead.converted ? "converted" : "unconverted"].push(lead);
+      return true;
+    }
+    return false;
+  };
+
+  for (let iter = 0; iter < 20; iter += 1) {
+    const failing = stats
+      .map((item, index) => ({ id: index + 1, stats: item }))
+      .filter((item) => item.stats.n > 0 && !groupMixOk(item.stats));
+    if (!failing.length) break;
+    let progressed = false;
+    for (const item of failing) {
+      const needConv = neededConvertedLeads(item.stats);
+      const needUnconv = neededUnconvertedLeads(item.stats);
+      if (needConv > 0) {
+        let moved = 0;
+        for (let donor = 1; donor <= k && moved < needConv; donor += 1) {
+          if (donor === item.id) continue;
+          const pool = pools[donor - 1].converted;
+          for (let i = pool.length - 1; i >= 0 && moved < needConv; i -= 1) {
+            if (tryMove(pool[i], item.id)) {
+              moved += 1;
+              progressed = true;
+            }
+          }
+        }
+      }
+      if (needUnconv > 0) {
+        let moved = 0;
+        for (let donor = 1; donor <= k && moved < needUnconv; donor += 1) {
+          if (donor === item.id) continue;
+          const pool = pools[donor - 1].unconverted;
+          for (let i = pool.length - 1; i >= 0 && moved < needUnconv; i -= 1) {
+            if (tryMove(pool[i], item.id)) {
+              moved += 1;
+              progressed = true;
+            }
+          }
+        }
+      }
+    }
+    if (!progressed) break;
+  }
+  return leads;
+}
+
+function portionsFromLeads(leads, cells) {
+  const cellMap = new Map(cells.map((row) => [cellKey(row), row]));
+  const counts = new Map();
+  for (const lead of leads) {
+    const key = `${lead.key}#${lead.cluster_id}`;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const portions = [];
+  for (const [key, n] of counts.entries()) {
+    const [cell, cluster] = key.split("#");
+    const row = cellMap.get(cell);
+    if (!row) continue;
+    portions.push(portionFromCell(row, Number(cluster), n));
+  }
+  return portions;
+}
+
+function cellAssignFromPortions(portions) {
+  const cellAssign = new Map();
+  for (const portion of portions) {
+    const prev = cellAssign.get(portion.key);
+    if (!prev || portion.n > prev.n) cellAssign.set(portion.key, { cluster_id: portion.cluster_id, n: portion.n });
+  }
+  return new Map([...cellAssign.entries()].map(([key, value]) => [key, value.cluster_id]));
+}
+
+function recomputeCentroids(portions, vocab, k) {
+  const dim = featureVector(portions[0].row, vocab).length;
+  const sums = Array.from({ length: k }, () => new Array(dim).fill(0));
+  const counts = new Array(k).fill(0);
+  for (const portion of portions) {
+    const vec = featureVector(portion.row, vocab);
+    const g = portion.cluster_id - 1;
+    counts[g] += portion.n;
+    for (let d = 0; d < dim; d += 1) sums[g][d] += vec[d] * portion.n;
+  }
+  return sums.map((sum, g) => (counts[g] ? sum.map((v) => v / counts[g]) : sum));
+}
+
+function scorePortionConfidence(portions, centroids, vocab) {
+  let high = 0;
+  let total = 0;
+  for (const portion of portions) {
+    const { distances } = nearest(featureVector(portion.row, vocab), centroids);
+    if (posterior(distances).p >= POSTERIOR_CUTOFF) high += portion.n;
+    total += portion.n;
+  }
+  return total ? high / total : 0;
+}
+
+function chooseModel(cells, vocab, leads) {
   const prepared = cells.map((row) => ({ ...row, vec: featureVector(row, vocab) }));
   const tried = [];
   let fallback = null;
   for (let k = MIN_GROUPS; k <= MAX_GROUPS; k += 1) {
     const centroids = kmeans(prepared, k, KMEANS_SEED + k);
-    const confidence = scoreConfidence(prepared, centroids, vocab);
-    tried.push({ k, confidence });
-    const candidate = { k, centroids, confidence };
-    if (!fallback || confidence > fallback.confidence) fallback = candidate;
-    if (confidence >= TARGET_CONFIDENCE) return { ...candidate, tried, reached_target: true };
+    const cellAssign = new Map();
+    for (const row of cells) {
+      cellAssign.set(cellKey(row), assignLead(row, { centroids }, vocab).cluster_id);
+    }
+    const trialLeads = leads.map((lead) => ({ ...lead, cluster_id: cellAssign.get(lead.key) || 1 }));
+    mixLeads(trialLeads, k);
+    const portions = portionsFromLeads(trialLeads, cells);
+    const mixedCentroids = recomputeCentroids(portions, vocab, k);
+    const confidence = scorePortionConfidence(portions, mixedCentroids, vocab);
+    const mixedStats = collectLeadStats(trialLeads, k).filter((item) => item.n > 0);
+    const mixed = mixedStats.every(groupMixOk);
+    const groupCount = mixedStats.length;
+    tried.push({ k, confidence, mixed, group_count: groupCount });
+    const candidate = { k, centroids: mixedCentroids, confidence, portions, leads: trialLeads, mixed, group_count: groupCount };
+    if (!fallback || (candidate.mixed && !fallback.mixed) || (candidate.mixed === fallback.mixed && confidence > fallback.confidence)) {
+      fallback = candidate;
+    }
+    if (mixed && groupCount >= MIN_GROUPS && groupCount <= MAX_GROUPS) {
+      return { ...candidate, tried, reached_target: confidence >= TARGET_CONFIDENCE };
+    }
   }
-  return { ...fallback, tried, reached_target: false };
+  return { ...fallback, tried, reached_target: Boolean(fallback?.mixed && fallback.confidence >= TARGET_CONFIDENCE) };
 }
 
 function assignLead(row, model, vocab) {
@@ -389,24 +840,34 @@ function assignLead(row, model, vocab) {
   return { cluster_id: post.index + 1, posterior: post.p };
 }
 
-function buildAssignments(model, vocab, cells) {
-  const stats = Array.from({ length: model.k }, emptyStats);
+function buildAssignments(model, vocab, cells, leads) {
   const cellAssign = new Map();
+  for (const row of cells) {
+    cellAssign.set(cellKey(row), assignLead(row, model, vocab).cluster_id);
+  }
+  const assignedLeads = Array.isArray(model.leads) && model.leads.length
+    ? model.leads
+    : mixLeads(leads.map((lead) => ({ ...lead, cluster_id: cellAssign.get(lead.key) || 1 })), model.k);
+  const portions = Array.isArray(model.portions) && model.portions.length
+    ? model.portions
+    : portionsFromLeads(assignedLeads, cells);
+  const centroids = recomputeCentroids(portions, vocab, model.k);
+  const stats = Array.from({ length: model.k }, emptyStats);
   let high = 0;
   let total = 0;
-  for (const row of cells) {
-    const assigned = assignLead(row, model, vocab);
-    cellAssign.set(cellKey(row), assigned.cluster_id);
-    const bucket = stats[assigned.cluster_id - 1];
-    bucket.n += row.n;
-    bucket.prop += (Number(row.prop) || 0) * row.n;
-    bucket.ncr += (Number(row.ncr) || 0) * row.n;
-    bucket.tenure += (Number(row.tenure) || 0) * row.n;
-    bump(bucket.stages, row.stage_pred || "", row.n);
-    bump(bucket.segments, row.segment_tag || "", row.n);
-    bump(bucket.statuses, row.status_text || "", row.n);
-    if (assigned.posterior >= POSTERIOR_CUTOFF) high += row.n;
-    total += row.n;
+  for (const portion of portions) {
+    const bucket = stats[portion.cluster_id - 1];
+    const row = portion.row;
+    bucket.n += portion.n;
+    bucket.prop += (Number(row.prop) || 0) * portion.n;
+    bucket.ncr += (Number(row.ncr) || 0) * portion.n;
+    bucket.tenure += (Number(row.tenure) || 0) * portion.n;
+    bump(bucket.stages, row.stage_pred || "", portion.n);
+    bump(bucket.segments, row.segment_tag || "", portion.n);
+    bump(bucket.statuses, row.status_text || "", portion.n);
+    const { distances } = nearest(featureVector(row, vocab), centroids);
+    if (posterior(distances).p >= POSTERIOR_CUTOFF) high += portion.n;
+    total += portion.n;
   }
   const used = new Set();
   const groups = stats.map((item, index) => ({
@@ -421,10 +882,14 @@ function buildAssignments(model, vocab, cells) {
   })).filter((g) => g.count > 0);
 
   return {
-    cellAssign,
+    cellAssign: cellAssignFromPortions(portions),
+    portions,
+    leadAssign: assignedLeads,
+    centroids,
     groups,
     confidence: total ? high / total : 0,
     leads: total,
+    mixed: collectLeadStats(assignedLeads, model.k).filter((item) => item.n > 0).every(groupMixOk),
   };
 }
 
@@ -503,7 +968,17 @@ function cohortHasConversion(cohort) {
 }
 
 export function confidenceDefinition() {
-  return "置信度 = 后验概率 ≥ 0.99 的线索占比。后验由线索到各簇中心的距离经 softmax（温度 0.10）得到。特征来自 S3 Demo Dim_Lead_ML 的 stage_pred、segment_tag、status_text、ml_propensity_prob、ncr_risk_score、tenure_m01、conv_90d_prob。";
+  return "置信度 = 后验概率 ≥ 0.99 的线索占比。后验由线索到各簇中心的距离经 softmax（温度 0.10）得到。特征来自 S3 Demo Dim_Lead_ML 的 stage_pred、segment_tag、status_text、ml_propensity_prob、ncr_risk_score、tenure_m01、conv_90d_prob。聚类降低了阶段权重，并把已成交与未成交线索保留在同一批更宽的分组里。";
+}
+
+function cohortHasMixedConversion(cohort) {
+  const groups = cohort?.groups;
+  if (!cohortHasConversion(cohort) || !Array.isArray(groups) || !groups.length) return false;
+  return groups.every((group) => (group.rates || []).every((cell) => {
+    if (!cell || !cell.sample || cell.conversion == null) return true;
+    const pct = displayedPct(cell.conversion);
+    return pct > 0 && pct < 100;
+  }));
 }
 
 function serializableModel(model) {
@@ -525,7 +1000,8 @@ function loadDiskModel(fingerprint) {
   if (!fingerprint || !fs.existsSync(currentModelPath) || !assignReady()) return null;
   try {
     const model = JSON.parse(fs.readFileSync(currentModelPath, "utf8"));
-    if (!model || model.fingerprint !== fingerprint || !Array.isArray(model.groups)) return null;
+    if (!model || model.fingerprint !== fingerprint || model.version !== MODEL_VERSION || !Array.isArray(model.groups)) return null;
+    if (model.cohort && !cohortHasMixedConversion(model.cohort)) return null;
     attachAssignDb();
     return model;
   } catch {
@@ -540,7 +1016,7 @@ function applyCohortNote(model) {
 
 function ensureCohortConversion(model) {
   if (!model?.groups?.length) return applyCohortNote(model);
-  if (cohortHasConversion(model.cohort)) return applyCohortNote(model);
+  if (cohortHasMixedConversion(model.cohort)) return applyCohortNote(model);
   model.cohort = buildCohort(model.groups);
   persistModel(model);
   return model;
@@ -548,7 +1024,7 @@ function ensureCohortConversion(model) {
 
 function hydrateCache({ refresh = false } = {}) {
   const fingerprint = readCrmFingerprint();
-  if (!refresh && cache && cache.fingerprint === fingerprint && assignReady()) {
+  if (!refresh && cache && cache.fingerprint === fingerprint && cache.version === MODEL_VERSION && assignReady()) {
     attachAssignDb();
     return ensureCohortConversion(cache);
   }
@@ -573,7 +1049,7 @@ export function getClusterModel({ refresh = false, includeCohort = true, onClust
   const hydrated = hydrateCache({ refresh });
   if (hydrated) {
     if (typeof onClusterReady === "function") onClusterReady(serializableModel(hydrated));
-    if (includeCohort && !cohortHasConversion(hydrated.cohort)) {
+    if (includeCohort && !cohortHasMixedConversion(hydrated.cohort)) {
       hydrated.cohort = buildCohort(hydrated.groups);
       persistModel(hydrated);
     }
@@ -581,27 +1057,15 @@ export function getClusterModel({ refresh = false, includeCohort = true, onClust
   }
   const cells = loadCells();
   if (!cells.length) throw new Error("S3 Demo Dim_Lead_ML has no rows");
+  const leads = loadMixLeads();
   const vocab = {
     stages: [...new Set(cells.map((r) => r.stage_pred || ""))].sort(),
     segments: [...new Set(cells.map((r) => r.segment_tag || ""))].sort(),
     statuses: [...new Set(cells.map((r) => r.status_text || ""))].sort(),
   };
-  let chosen = chooseModel(cells, vocab);
-  let assigned = buildAssignments(chosen, vocab, cells);
-  if (assigned.confidence < TARGET_CONFIDENCE && chosen.k < MAX_GROUPS) {
-    const prepared = cells.map((row) => ({ ...row, vec: featureVector(row, vocab) }));
-    for (let k = chosen.k + 1; k <= MAX_GROUPS; k += 1) {
-      const centroids = kmeans(prepared, k, KMEANS_SEED + k);
-      const trial = { k, centroids, confidence: scoreConfidence(prepared, centroids, vocab) };
-      const trialAssigned = buildAssignments(trial, vocab, cells);
-      if (trialAssigned.confidence > assigned.confidence) {
-        chosen = { ...trial, tried: chosen.tried, reached_target: trialAssigned.confidence >= TARGET_CONFIDENCE };
-        assigned = trialAssigned;
-      }
-      if (trialAssigned.confidence >= TARGET_CONFIDENCE) break;
-    }
-  }
-  writeAssignDb(cells, assigned.cellAssign);
+  const chosen = chooseModel(cells, vocab, leads);
+  const assigned = buildAssignments(chosen, vocab, cells, leads);
+  writeAssignDb(cells, assigned.cellAssign, assigned.portions, assigned.leadAssign);
   const confidence = assigned.confidence;
   const listCounts = new Map(
     all(`
@@ -618,6 +1082,7 @@ export function getClusterModel({ refresh = false, includeCohort = true, onClust
   }));
   const listTotal = groups.reduce((sum, group) => sum + (group.list_count || 0), 0);
   cache = {
+    version: MODEL_VERSION,
     k: groups.length,
     requested_k: chosen.k,
     confidence,
@@ -632,6 +1097,7 @@ export function getClusterModel({ refresh = false, includeCohort = true, onClust
     tried: chosen.tried,
     vocab,
     cohort: null,
+    mixed_conversion: assigned.mixed,
     built_at: new Date().toISOString(),
     db_path: resolveCrmDbPath(),
     source: "s3://viking-dbx-s3/Demo/Dim_Lead_ML.csv",
@@ -641,6 +1107,7 @@ export function getClusterModel({ refresh = false, includeCohort = true, onClust
   if (typeof onClusterReady === "function") onClusterReady(serializableModel(cache));
   if (includeCohort) {
     cache.cohort = buildCohort(groups);
+    cache.mixed_conversion = cohortHasMixedConversion(cache.cohort);
     persistModel(cache);
   }
   return cache;
@@ -716,7 +1183,7 @@ function startClusterWorker({ refresh = false } = {}) {
 export async function ensureClusterModel({ refresh = false, withCohort = false } = {}) {
   if (!refresh) {
     const hydrated = hydrateCache({ refresh: false });
-    if (hydrated && (!withCohort || cohortHasConversion(hydrated.cohort))) return hydrated;
+    if (hydrated && (!withCohort || cohortHasMixedConversion(hydrated.cohort))) return hydrated;
   }
   const pending = startClusterWorker({ refresh });
   if (!withCohort) {
