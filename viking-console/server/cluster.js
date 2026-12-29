@@ -15,6 +15,7 @@ function modelPath() {
   return process.env.VIKING_CRM_MODEL_PATH || path.join(DATA_DIR, "crm_cluster_model.json");
 }
 
+const COHORT_NOTE = "格子是该组线索在创建满 N 个月后的模型转化率/存续率，取 S3 Demo Dim_Lead_ML.tenure_mNN 均值。历史分组没有按月落库，所以按当前聚类回看，不是编造的组间迁移率。未满 N 个月的线索不进入该列。";
 const MIN_GROUPS = 8;
 const MAX_GROUPS = 15;
 const TARGET_CONFIDENCE = 0.99;
@@ -466,7 +467,7 @@ function buildCohort(groups) {
     as_of: asOf,
     months: Array.from({ length: 12 }, (_, i) => `M${i + 1}`),
     metric: "tenure_stay_rate",
-    note: "格子是该组线索在创建满 N 个月后的模型存续率，取 S3 Demo Dim_Lead_ML.tenure_mNN 均值。历史分组没有按月落库，所以按当前聚类回看，不是编造的组间迁移率。未满 N 个月的线索不进入该列。",
+    note: COHORT_NOTE,
     groups: groups.map((group) => {
       const row = byId.get(group.category_id) || {};
       return {
@@ -517,16 +518,21 @@ function loadDiskModel(fingerprint) {
   }
 }
 
+function applyCohortNote(model) {
+  if (model?.cohort) model.cohort.note = COHORT_NOTE;
+  return model;
+}
+
 function hydrateCache({ refresh = false } = {}) {
   const fingerprint = readCrmFingerprint();
   if (!refresh && cache && cache.fingerprint === fingerprint && assignReady()) {
     attachAssignDb();
-    return cache;
+    return applyCohortNote(cache);
   }
   if (!refresh) {
     const disk = loadDiskModel(fingerprint);
     if (disk) {
-      cache = disk;
+      cache = applyCohortNote(disk);
       return cache;
     }
   }

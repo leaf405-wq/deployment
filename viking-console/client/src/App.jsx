@@ -115,7 +115,7 @@ function CohortHeatmap({ cohort }) {
           ))}
         </tbody>
       </table>
-      <div className="cohort-legend"><span>高</span><i /><span>低</span><span>数字为存续率百分数，不是编造迁移率。</span></div>
+      <div className="cohort-legend"><span>高</span><i /><span>低</span><span>数字为转化率/存续率百分数，不是编造迁移率。</span></div>
     </div>
   );
 }
