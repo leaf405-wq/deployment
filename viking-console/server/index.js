@@ -479,16 +479,89 @@ function maseText(value) {
   return Number.isFinite(value) ? value.toFixed(2) : "—";
 }
 
-function forecastExplain(kind, voyageId) {
+const MAX_FORECAST_ROUTES = 10;
+
+function parseRouteList(value) {
+  const parts = [];
+  const push = (item) => {
+    String(item || "")
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .forEach((part) => parts.push(part.slice(0, 80)));
+  };
+  if (Array.isArray(value)) value.forEach(push);
+  else if (value != null && value !== "") push(value);
+  return [...new Set(parts)];
+}
+
+function likeContains(value) {
+  return `%${String(value || "").replace(/[\\%_]/g, "\\$&")}%`;
+}
+
+function searchRoutes(query) {
+  const q = String(query || "").trim().slice(0, 80);
+  const rows = q
+    ? all(`
+        SELECT route_name, COUNT(*) AS voyage_count
+        FROM voyage_board
+        WHERE COALESCE(voyage_id, '') <> ''
+          AND COALESCE(route_name, '') <> ''
+          AND route_name LIKE ? ESCAPE '\\'
+        GROUP BY route_name
+        ORDER BY route_name
+        LIMIT 100
+      `, [likeContains(q)])
+    : all(`
+        SELECT route_name, COUNT(*) AS voyage_count
+        FROM voyage_board
+        WHERE COALESCE(voyage_id, '') <> ''
+          AND COALESCE(route_name, '') <> ''
+        GROUP BY route_name
+        ORDER BY route_name
+        LIMIT 100
+      `);
+  return rows.map((row) => ({
+    route_name: row.route_name,
+    voyage_count: Number(row.voyage_count) || 0,
+  }));
+}
+
+function resolveForecastScope(voyageId, routes) {
   const rows = voyageMetricRows();
   if (!rows.length) return null;
+  const selectedRoutes = Array.isArray(routes) ? routes.filter(Boolean) : [];
+  if (selectedRoutes.length) {
+    const known = new Set(rows.map((row) => row.route_name).filter(Boolean));
+    if (selectedRoutes.some((name) => !known.has(name))) return { error: "route not found" };
+    const routeSet = new Set(selectedRoutes);
+    const scopeRows = rows.filter((row) => routeSet.has(row.route_name));
+    const scopeLabel = selectedRoutes.length === 1
+      ? `航线 ${selectedRoutes[0]} · ${scopeRows.length} 个航次平均`
+      : `已选 ${selectedRoutes.length} 条航线 · ${scopeRows.length} 个航次`;
+    return { rows, scopeRows, selected: null, selectedRoutes, scopeLabel };
+  }
   const selected = voyageId ? rows.find((row) => row.voyage_id === voyageId) : null;
-  if (voyageId && !selected) return null;
+  if (voyageId && !selected) return { error: "voyage not found" };
+  return {
+    rows,
+    scopeRows: selected ? [selected] : rows,
+    selected,
+    selectedRoutes: [],
+    scopeLabel: selected ? `${selected.voyage_id} · ${selected.route_name || "—"}` : `全部 ${rows.length} 个航次平均`,
+  };
+}
+
+function forecastExplain(kind, voyageId, routes = []) {
+  const scope = resolveForecastScope(voyageId, routes);
+  if (!scope || scope.error) return null;
+  const { rows, scopeRows, selected, selectedRoutes, scopeLabel } = scope;
   const scored = rows.filter((row) => row.has_prior);
   const revenueScale = mean(scored.map((row) => Math.abs(row.actual_ncr - row.revenue_naive)));
   const cabinScale = mean(scored.map((row) => Math.abs(row.occupancy - row.cabin_naive)));
-  const scopeRows = selected ? [selected] : rows;
-  const scopeLabel = selected ? `${selected.voyage_id} · ${selected.route_name || "—"}` : `全部 ${rows.length} 个航次平均`;
+  const routeScopeNote = selectedRoutes.length
+    ? `MASE 范围是已选航线：${selectedRoutes.join("、")}。`
+    : "";
   const windows = [
     ["90天", "ncr90"],
     ["60天", "ncr60"],
@@ -535,8 +608,10 @@ function forecastExplain(kind, voyageId) {
       points: [
         selected
           ? `航次 ${selected.voyage_id} 总舱位 ${Math.round(selected.sold + selected.available).toLocaleString("zh-CN")}，当前已订 ${Math.round(selected.sold).toLocaleString("zh-CN")}。90 / 60 / 30 / 7 天已订为 ${Math.round(selected.cabin90).toLocaleString("zh-CN")} / ${Math.round(selected.cabin60).toLocaleString("zh-CN")} / ${Math.round(selected.cabin30).toLocaleString("zh-CN")} / ${Math.round(selected.cabin7).toLocaleString("zh-CN")}。`
-          : `全部 ${rows.length} 个航次平均总舱位 ${Math.round(capacity).toLocaleString("zh-CN")}，当前已订 ${Math.round(sold).toLocaleString("zh-CN")}。90 / 60 / 30 / 7 天平均已订为 ${windowStats.map((item) => Math.round(item.booked).toLocaleString("zh-CN")).join(" / ")}。`,
-        `各窗口 MASE：${windowStats.map((item) => `${item.label} ${maseText(item.mase)}`).join("，")}。对照值是当前使用率，窗口值是该时点已订舱位折成的使用率。分母是按开航顺序，上一航次使用率的平均绝对变化 ${(cabinScale * 100).toFixed(1)} pt。`,
+          : selectedRoutes.length
+            ? `${scopeLabel}平均总舱位 ${Math.round(capacity).toLocaleString("zh-CN")}，当前已订 ${Math.round(sold).toLocaleString("zh-CN")}。90 / 60 / 30 / 7 天平均已订为 ${windowStats.map((item) => Math.round(item.booked).toLocaleString("zh-CN")).join(" / ")}。${routeScopeNote}`
+            : `全部 ${rows.length} 个航次平均总舱位 ${Math.round(capacity).toLocaleString("zh-CN")}，当前已订 ${Math.round(sold).toLocaleString("zh-CN")}。90 / 60 / 30 / 7 天平均已订为 ${windowStats.map((item) => Math.round(item.booked).toLocaleString("zh-CN")).join(" / ")}。`,
+        `各窗口 MASE：${windowStats.map((item) => `${item.label} ${maseText(item.mase)}`).join("，")}。对照值是当前使用率，窗口值是该时点已订舱位折成的使用率。分母是按开航顺序，上一航次使用率的平均绝对变化 ${(cabinScale * 100).toFixed(1)} pt。${routeScopeNote ? ` ${routeScopeNote}` : ""}`,
         "预订节奏按当前已订舱位回看：7 天约为已订的 99%，30 天约 90%，60 天约 78%，90 天约 60%。总舱位约 500 时，对应 7 天约 495、30 天约 450、60 天不到 400、90 天约 300。结果只供库存复核，不自动调价。",
       ],
       windows: windowStats,
@@ -575,8 +650,10 @@ function forecastExplain(kind, voyageId) {
     points: [
       selected
         ? `航次 ${selected.voyage_id} 已订每客金额 ${Math.round(selected.actual_ncr).toLocaleString("zh-CN")} 人民币。90 / 60 / 30 / 7 天预测为 ${Math.round(selected.ncr90).toLocaleString("zh-CN")} / ${Math.round(selected.ncr60).toLocaleString("zh-CN")} / ${Math.round(selected.ncr30).toLocaleString("zh-CN")} / ${Math.round(selected.ncr7).toLocaleString("zh-CN")}。`
-        : `全部 ${rows.length} 个航次平均已订每客金额 ${Math.round(actual).toLocaleString("zh-CN")} 人民币。90 / 60 / 30 / 7 天平均预测为 ${windowStats.map((item) => Math.round(item.forecast).toLocaleString("zh-CN")).join(" / ")}。`,
-        `各窗口 MASE：${windowStats.map((item) => `${item.label} ${maseText(item.mase)}`).join("，")}。对照值是已订每客金额，窗口值随已订舱位靠近开航而上升，7 天接近当前已订金额。分母是按开航顺序，上一航次已订每客金额的平均绝对变化 ${Math.round(revenueScale).toLocaleString("zh-CN")}。`,
+        : selectedRoutes.length
+          ? `${scopeLabel}平均已订每客金额 ${Math.round(actual).toLocaleString("zh-CN")} 人民币。90 / 60 / 30 / 7 天平均预测为 ${windowStats.map((item) => Math.round(item.forecast).toLocaleString("zh-CN")).join(" / ")}。${routeScopeNote}`
+          : `全部 ${rows.length} 个航次平均已订每客金额 ${Math.round(actual).toLocaleString("zh-CN")} 人民币。90 / 60 / 30 / 7 天平均预测为 ${windowStats.map((item) => Math.round(item.forecast).toLocaleString("zh-CN")).join(" / ")}。`,
+        `各窗口 MASE：${windowStats.map((item) => `${item.label} ${maseText(item.mase)}`).join("，")}。对照值是已订每客金额，窗口值随已订舱位靠近开航而上升，7 天接近当前已订金额。分母是按开航顺序，上一航次已订每客金额的平均绝对变化 ${Math.round(revenueScale).toLocaleString("zh-CN")}。${routeScopeNote ? ` ${routeScopeNote}` : ""}`,
       "MASE 小于 1 表示该窗口预测好于直接沿用上一航次金额，大于 1 表示误差大于这个朴素基准。结果只供收益复核，不自动改价。",
     ],
     windows: windowStats,
@@ -584,23 +661,57 @@ function forecastExplain(kind, voyageId) {
   };
 }
 
-function forecastChart(voyageId) {
-  const revenue = forecastExplain("revenue", voyageId);
-  const cabin = forecastExplain("cabin", voyageId);
-  if (!revenue || !cabin) return null;
+function routeWindowSeries(kind, routes) {
   const rows = voyageMetricRows();
+  return routes.map((route) => {
+    const scopeRows = rows.filter((row) => row.route_name === route);
+    if (kind === "cabin") {
+      return {
+        name: route,
+        values: [
+          mean(scopeRows.map((row) => row.occ90)),
+          mean(scopeRows.map((row) => row.occ60)),
+          mean(scopeRows.map((row) => row.occ30)),
+          mean(scopeRows.map((row) => row.occ7)),
+          mean(scopeRows.map((row) => row.occupancy)),
+        ],
+      };
+    }
+    return {
+      name: route,
+      values: [
+        mean(scopeRows.map((row) => row.ncr90)),
+        mean(scopeRows.map((row) => row.ncr60)),
+        mean(scopeRows.map((row) => row.ncr30)),
+        mean(scopeRows.map((row) => row.ncr7)),
+        mean(scopeRows.map((row) => row.actual_ncr)),
+      ],
+    };
+  });
+}
+
+function forecastChart(voyageId, routes = []) {
+  const revenue = forecastExplain("revenue", voyageId, routes);
+  const cabin = forecastExplain("cabin", voyageId, routes);
+  if (!revenue || !cabin) return null;
+  const selectedRoutes = Array.isArray(routes) ? routes : [];
+  const compare = selectedRoutes.length > 0;
+  const revenueSeries = compare
+    ? routeWindowSeries("revenue", selectedRoutes)
+    : [{ name: revenue.scope, values: revenue.chart.values }];
+  const cabinSeries = compare
+    ? routeWindowSeries("cabin", selectedRoutes)
+    : [{ name: cabin.scope, values: cabin.chart.values }];
   return {
     voyage_id: voyageId || "",
+    routes: selectedRoutes,
+    compare,
     scope: revenue.scope,
-    revenue: revenue.chart,
-    cabin: cabin.chart,
+    revenue: { ...revenue.chart, series: revenueSeries },
+    cabin: { ...cabin.chart, series: cabinSeries },
     revenue_mase: revenue.windows?.[3]?.mase,
     cabin_mase: cabin.windows?.[3]?.mase ?? cabin.mase,
-    options: rows.map((row) => ({
-      voyage_id: row.voyage_id,
-      sailing_date: row.sailing_date,
-      route_name: row.route_name,
-    })),
+    route_options: searchRoutes(""),
   };
 }
 
@@ -852,9 +963,29 @@ app.get("/api/console/ml/explain/:name", wrap((req, res) => {
   res.json(detail);
 }));
 
+app.get("/api/console/ml/routes", wrap((req, res) => {
+  res.json({ routes: searchRoutes(req.query.q), max_select: MAX_FORECAST_ROUTES });
+}));
+
+function readForecastRoutes(req, res) {
+  const routes = parseRouteList(req.query.routes ?? req.query.route);
+  if (routes.length > MAX_FORECAST_ROUTES) {
+    res.status(400).json({ error: "at most 10 routes", max_select: MAX_FORECAST_ROUTES });
+    return null;
+  }
+  return routes;
+}
+
 app.get("/api/console/ml/forecast", wrap((req, res) => {
   const voyageId = String(req.query.voyage_id || "").slice(0, 80);
-  const chart = forecastChart(voyageId);
+  const routes = readForecastRoutes(req, res);
+  if (!routes) return;
+  const scope = resolveForecastScope(voyageId, routes);
+  if (!scope || scope.error) {
+    res.status(404).json({ error: scope?.error || "voyage not found" });
+    return;
+  }
+  const chart = forecastChart(voyageId, routes);
   if (!chart) {
     res.status(404).json({ error: "voyage not found" });
     return;
@@ -865,7 +996,14 @@ app.get("/api/console/ml/forecast", wrap((req, res) => {
 app.get("/api/console/ml/forecast-explain", wrap((req, res) => {
   const kind = String(req.query.kind || "revenue") === "cabin" ? "cabin" : "revenue";
   const voyageId = String(req.query.voyage_id || "").slice(0, 80);
-  const detail = forecastExplain(kind, voyageId);
+  const routes = readForecastRoutes(req, res);
+  if (!routes) return;
+  const scope = resolveForecastScope(voyageId, routes);
+  if (!scope || scope.error) {
+    res.status(404).json({ error: scope?.error || "voyage not found" });
+    return;
+  }
+  const detail = forecastExplain(kind, voyageId, routes);
   if (!detail) {
     res.status(404).json({ error: "voyage not found" });
     return;
