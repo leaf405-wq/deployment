@@ -12,6 +12,7 @@ data/crm_leads.parquet.stamp
 data/crm_s3_demo.db.stamp
 data/crm_cluster_model.json
 data/crm_cluster_assign.db
+data/tower_overview_cache.json
 data/*.db-wal
 data/*.db-shm
 data/*.db-journal

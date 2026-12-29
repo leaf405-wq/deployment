@@ -98,8 +98,8 @@ function fromSnapshot(demo) {
 
 export async function loadConsole() {
   try {
-    const [health, tower] = await Promise.all([api.health(), api.tower()]);
-    return { health, tower, live: true };
+    const health = await api.health();
+    return { health, tower: null, live: true };
   } catch {
     const demo = await snapshot();
     return { ...fromSnapshot(demo), health: { ok: true }, live: false };

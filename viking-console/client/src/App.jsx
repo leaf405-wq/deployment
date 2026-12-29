@@ -577,7 +577,6 @@ export default function App() {
   const [demo, setDemo] = useState(null);
   const [demoBusy, setDemoBusy] = useState(false);
   const [live, setLive] = useState(false);
-  const skipTowerReload = useRef(true);
   const crmReadyRef = useRef(false);
   const [voyagePage, setVoyagePage] = useState(1);
   const [focusPage, setFocusPage] = useState(1);
@@ -601,7 +600,7 @@ export default function App() {
   useEffect(() => {
     track(loadConsole()
       .then((data) => {
-        setHealth(data.health); setTower(data.tower); setLive(data.live);
+        setHealth(data.health); if (data.tower) setTower(data.tower); setLive(data.live);
         if (!data.live) {
           setViking(data.viking); setCrm(data.crm); setAgent(data.agent); setModels(data.models); setNcr(data.ncr); setSec(data.sec); setTables(data.tables); setDemo(data.demo);
           if (data.forecastChart) setForecastChart(data.forecastChart);
@@ -698,12 +697,10 @@ export default function App() {
 
   useEffect(() => {
     if (!live) return;
-    if (skipTowerReload.current) {
-      skipTowerReload.current = false;
-      return;
-    }
-    track(api.tower({ voyagePage, focusPage }).then((data) => setTower((prev) => ({ ...data, history: data.history || prev?.history }))).catch(() => {}));
-  }, [voyagePage, focusPage, live]);
+    if (view === "crm") return;
+    const request = api.tower({ voyagePage, focusPage }).then((data) => setTower((prev) => ({ ...data, history: data.history || prev?.history }))).catch(() => {});
+    if (view === "tower" || !tower) track(request);
+  }, [voyagePage, focusPage, live, view]);
 
   useEffect(() => {
     if (!live) return;
@@ -907,9 +904,10 @@ export default function App() {
   const dataSlice = slicePage(dataRows, dataPage, 12);
 
   if (error) return <div className="err">无法连接业务库 API：{error}</div>;
-  if (!tower) return <LoadingMark />;
+  if (!live && !tower) return <LoadingMark />;
   const viewLoading = live && (
-    (view === "VikingID" && !viking)
+    (view === "tower" && !tower)
+    || (view === "VikingID" && !viking)
     || (view === "agent" && !agent)
     || ((view === "ml" || view === "ml2") && !models)
     || (view === "ncr" && !ncr)
@@ -946,7 +944,7 @@ export default function App() {
           </div>
         </div>
         <div className="content">
-          {view === "tower" && (
+          {view === "tower" && tower && (
             <section className="view on">
               <div className="page-head"><div><div className="page-title">Control Tower · 经营总览</div><div className="page-sub">全链路漏斗、渠道转化与今日运营重点 · 数据截至 T+1 06:30{demo ? ` · ${demo.source}` : ""}</div></div>
                 <div className="head-actions"><button className="btn" onClick={() => go("agent")}>进入坐席任务台</button></div></div>
