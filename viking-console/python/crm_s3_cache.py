@@ -105,6 +105,8 @@ def build_db(lead_csv: Path, passenger_csv: Path, dim_lead_csv: Path):
     sql.execute("CREATE INDEX IF NOT EXISTS idx_crm_lead_ml_id ON Dim_Lead_ML(LeadId)")
     sql.execute("CREATE INDEX IF NOT EXISTS idx_crm_pax_lead ON dim_passenger_ML(LeadId)")
     sql.execute("CREATE INDEX IF NOT EXISTS idx_crm_lead_id ON Dim_Lead(LeadId)")
+    sql.execute("CREATE INDEX IF NOT EXISTS idx_crm_lead_ml_stage_id ON Dim_Lead_ML(stage_pred, LeadId)")
+    sql.execute("CREATE INDEX IF NOT EXISTS idx_crm_lead_created ON Dim_Lead(LeadCreatedDate)")
     sql.commit()
     sql.close()
     if not leads:

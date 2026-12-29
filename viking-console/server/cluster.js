@@ -1,10 +1,19 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { Worker } from "node:worker_threads";
 import Database from "better-sqlite3";
 import { all, get, getCrmDb, resolveCrmDbPath, tableExists } from "./crmdb.js";
 
-const ASSIGN_PATH = path.join(os.tmpdir(), "vikingid-cohort-assign.db");
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DATA_DIR = path.resolve(__dirname, "../data");
+function assignPath() {
+  return process.env.VIKING_CRM_ASSIGN_PATH || path.join(DATA_DIR, "crm_cluster_assign.db");
+}
+
+function modelPath() {
+  return process.env.VIKING_CRM_MODEL_PATH || path.join(DATA_DIR, "crm_cluster_model.json");
+}
 
 const MIN_GROUPS = 8;
 const MAX_GROUPS = 15;
@@ -235,6 +244,23 @@ function cellKey(row) {
   ].join("|");
 }
 
+export function readCrmFingerprint() {
+  const stampPath = `${resolveCrmDbPath()}.stamp`;
+  try {
+    return fs.readFileSync(stampPath, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+export function detachAssignDb() {
+  try {
+    getCrmDb().exec("DETACH DATABASE clus");
+  } catch {
+    // not attached yet
+  }
+}
+
 function attachAssignDb() {
   const db = getCrmDb();
   try {
@@ -242,12 +268,25 @@ function attachAssignDb() {
   } catch {
     // not attached yet
   }
-  db.exec(`ATTACH DATABASE '${ASSIGN_PATH.replace(/'/g, "''")}' AS clus`);
+  db.exec(`ATTACH DATABASE '${assignPath().replace(/'/g, "''")}' AS clus`);
+}
+
+function assignReady() {
+  if (!fs.existsSync(assignPath())) return false;
+  try {
+    attachAssignDb();
+    return Boolean(get("SELECT name FROM clus.sqlite_master WHERE type = 'table' AND name = 'lead_cluster'"));
+  } catch {
+    return false;
+  }
 }
 
 function writeAssignDb(cells, cellAssign) {
-  if (fs.existsSync(ASSIGN_PATH)) fs.unlinkSync(ASSIGN_PATH);
-  const out = new Database(ASSIGN_PATH);
+  const currentAssignPath = assignPath();
+  fs.mkdirSync(path.dirname(currentAssignPath), { recursive: true });
+  const tmpPath = `${currentAssignPath}.tmp`;
+  if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+  const out = new Database(tmpPath);
   out.exec(`
     CREATE TABLE cell_cluster (
       stage_pred TEXT NOT NULL,
@@ -259,6 +298,10 @@ function writeAssignDb(cells, cellAssign) {
       conv REAL NOT NULL,
       cluster_id INTEGER NOT NULL,
       PRIMARY KEY (stage_pred, segment_tag, status_text, prop, ncr, tenure, conv)
+    );
+    CREATE TABLE lead_cluster (
+      LeadId TEXT PRIMARY KEY,
+      cluster_id INTEGER NOT NULL
     );
   `);
   const insert = out.prepare(`
@@ -282,19 +325,29 @@ function writeAssignDb(cells, cellAssign) {
   writeAll();
   out.exec("CREATE INDEX idx_cell_cluster_id ON cell_cluster(cluster_id)");
   out.close();
+  detachAssignDb();
+  fs.renameSync(tmpPath, currentAssignPath);
   attachAssignDb();
+  getCrmDb().exec(`
+    INSERT INTO clus.lead_cluster (LeadId, cluster_id)
+    SELECT m.LeadId, c.cluster_id
+    FROM Dim_Lead_ML m
+    JOIN clus.cell_cluster c
+      ON c.stage_pred = COALESCE(m.stage_pred, '')
+     AND c.segment_tag = COALESCE(m.segment_tag, '')
+     AND c.status_text = COALESCE(m.status_text, '')
+     AND c.prop = ROUND(CAST(m.ml_propensity_prob AS REAL), 3)
+     AND c.ncr = ROUND(CAST(m.ncr_risk_score AS REAL), 3)
+     AND c.tenure = ROUND(CAST(m.tenure_m01 AS REAL), 3)
+     AND c.conv = ROUND(CAST(m.conv_90d_prob AS REAL), 3)
+  `);
+  getCrmDb().exec("CREATE INDEX IF NOT EXISTS clus.idx_lead_cluster_id ON lead_cluster(cluster_id)");
 }
 
 export function clusterJoinSql(alias = "m", clusterAlias = "c") {
   return `
-    JOIN clus.cell_cluster ${clusterAlias}
-      ON ${clusterAlias}.stage_pred = COALESCE(${alias}.stage_pred, '')
-     AND ${clusterAlias}.segment_tag = COALESCE(${alias}.segment_tag, '')
-     AND ${clusterAlias}.status_text = COALESCE(${alias}.status_text, '')
-     AND ${clusterAlias}.prop = ROUND(CAST(${alias}.ml_propensity_prob AS REAL), 3)
-     AND ${clusterAlias}.ncr = ROUND(CAST(${alias}.ncr_risk_score AS REAL), 3)
-     AND ${clusterAlias}.tenure = ROUND(CAST(${alias}.tenure_m01 AS REAL), 3)
-     AND ${clusterAlias}.conv = ROUND(CAST(${alias}.conv_90d_prob AS REAL), 3)
+    JOIN clus.lead_cluster ${clusterAlias}
+      ON ${clusterAlias}.LeadId = ${alias}.LeadId
   `;
 }
 
@@ -437,17 +490,65 @@ export function confidenceDefinition() {
   return "置信度 = 后验概率 ≥ 0.99 的线索占比。后验由线索到各簇中心的距离经 softmax（温度 0.10）得到。特征来自 S3 Demo Dim_Lead_ML 的 stage_pred、segment_tag、status_text、ml_propensity_prob、ncr_risk_score、tenure_m01、conv_90d_prob。";
 }
 
+function serializableModel(model) {
+  if (!model) return null;
+  const { vocab, ...rest } = model;
+  return rest;
+}
+
+function persistModel(model) {
+  const currentModelPath = modelPath();
+  fs.mkdirSync(path.dirname(currentModelPath), { recursive: true });
+  const tmpPath = `${currentModelPath}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(serializableModel(model)));
+  fs.renameSync(tmpPath, currentModelPath);
+}
+
+function loadDiskModel(fingerprint) {
+  const currentModelPath = modelPath();
+  if (!fingerprint || !fs.existsSync(currentModelPath) || !assignReady()) return null;
+  try {
+    const model = JSON.parse(fs.readFileSync(currentModelPath, "utf8"));
+    if (!model || model.fingerprint !== fingerprint || !Array.isArray(model.groups)) return null;
+    attachAssignDb();
+    return model;
+  } catch {
+    return null;
+  }
+}
+
+function hydrateCache({ refresh = false } = {}) {
+  const fingerprint = readCrmFingerprint();
+  if (!refresh && cache && cache.fingerprint === fingerprint && assignReady()) {
+    attachAssignDb();
+    return cache;
+  }
+  if (!refresh) {
+    const disk = loadDiskModel(fingerprint);
+    if (disk) {
+      cache = disk;
+      return cache;
+    }
+  }
+  return null;
+}
+
 export function resetClusterCache() {
   cache = null;
 }
 
-export function getClusterModel({ refresh = false } = {}) {
+export function getClusterModel({ refresh = false, includeCohort = true, onClusterReady = null } = {}) {
   if (!tableExists("Dim_Lead_ML") || !tableExists("Dim_Lead")) {
     throw new Error("S3 Demo Dim_Lead_ML is unavailable");
   }
-  if (cache && !refresh) {
-    attachAssignDb();
-    return cache;
+  const hydrated = hydrateCache({ refresh });
+  if (hydrated) {
+    if (typeof onClusterReady === "function") onClusterReady(serializableModel(hydrated));
+    if (includeCohort && !hydrated.cohort?.groups?.length) {
+      hydrated.cohort = buildCohort(hydrated.groups);
+      persistModel(hydrated);
+    }
+    return hydrated;
   }
   const cells = loadCells();
   if (!cells.length) throw new Error("S3 Demo Dim_Lead_ML has no rows");
@@ -486,6 +587,7 @@ export function getClusterModel({ refresh = false } = {}) {
     ...group,
     list_count: listCounts.get(group.category_id) || 0,
   }));
+  const listTotal = groups.reduce((sum, group) => sum + (group.list_count || 0), 0);
   cache = {
     k: groups.length,
     requested_k: chosen.k,
@@ -496,15 +598,113 @@ export function getClusterModel({ refresh = false } = {}) {
     reached_target: confidence >= TARGET_CONFIDENCE,
     max_groups: MAX_GROUPS,
     leads: assigned.leads,
+    list_total: listTotal,
     groups,
     tried: chosen.tried,
     vocab,
-    cohort: buildCohort(groups),
+    cohort: null,
     built_at: new Date().toISOString(),
     db_path: resolveCrmDbPath(),
     source: "s3://viking-dbx-s3/Demo/Dim_Lead_ML.csv",
+    fingerprint: readCrmFingerprint(),
   };
+  persistModel(cache);
+  if (typeof onClusterReady === "function") onClusterReady(serializableModel(cache));
+  if (includeCohort) {
+    cache.cohort = buildCohort(groups);
+    persistModel(cache);
+  }
   return cache;
+}
+
+let buildPending = null;
+let clusterWaiters = [];
+
+function notifyClusterReady() {
+  const waiters = clusterWaiters;
+  clusterWaiters = [];
+  waiters.forEach((waiter) => waiter.resolve(cache));
+}
+
+function startClusterWorker({ refresh = false } = {}) {
+  if (buildPending) return buildPending;
+  detachAssignDb();
+  cache = refresh ? null : cache;
+  buildPending = new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./cluster-worker.js", import.meta.url), {
+      workerData: {
+        refresh: Boolean(refresh),
+        crmDbPath: resolveCrmDbPath(),
+        assignPath: assignPath(),
+        modelPath: modelPath(),
+      },
+    });
+    worker.on("message", (msg) => {
+      if (msg?.type === "cluster" && msg.model) {
+        cache = msg.model;
+        try {
+          attachAssignDb();
+        } catch {
+          // assign db is attached on the next query if needed
+        }
+        notifyClusterReady();
+        return;
+      }
+      if (msg?.type === "done" && msg.model) {
+        cache = msg.model;
+        try {
+          attachAssignDb();
+        } catch {
+          // assign db is attached on the next query if needed
+        }
+        notifyClusterReady();
+        resolve(cache);
+        return;
+      }
+      if (msg?.type === "error") {
+        const err = new Error(msg.error || "cluster worker failed");
+        clusterWaiters.splice(0).forEach((waiter) => waiter.reject(err));
+        reject(err);
+      }
+    });
+    worker.on("error", (err) => {
+      clusterWaiters.splice(0).forEach((waiter) => waiter.reject(err));
+      reject(err);
+    });
+    worker.on("exit", (code) => {
+      if (code !== 0 && buildPending) {
+        const err = new Error(`cluster worker exited ${code}`);
+        clusterWaiters.splice(0).forEach((waiter) => waiter.reject(err));
+        reject(err);
+      }
+    });
+  }).finally(() => {
+    buildPending = null;
+  });
+  return buildPending;
+}
+
+export async function ensureClusterModel({ refresh = false, withCohort = false } = {}) {
+  if (!refresh) {
+    const hydrated = hydrateCache({ refresh: false });
+    if (hydrated && (!withCohort || hydrated.cohort?.groups?.length)) return hydrated;
+  }
+  const pending = startClusterWorker({ refresh });
+  if (!withCohort) {
+    if (cache?.groups?.length && cache.fingerprint === readCrmFingerprint()) {
+      attachAssignDb();
+      return cache;
+    }
+    await new Promise((resolve, reject) => {
+      clusterWaiters.push({ resolve, reject });
+    });
+    if (!cache) await pending;
+    attachAssignDb();
+    return cache;
+  }
+  const model = await pending;
+  attachAssignDb();
+  return model;
 }
 
 export function clusterLabel(categoryId, model = cache) {

@@ -24,6 +24,16 @@ export function closeCrmDb() {
   db = null;
 }
 
+function ensureCrmIndexes(handle) {
+  handle.exec(`
+    CREATE INDEX IF NOT EXISTS idx_crm_lead_ml_id ON Dim_Lead_ML(LeadId);
+    CREATE INDEX IF NOT EXISTS idx_crm_pax_lead ON dim_passenger_ML(LeadId);
+    CREATE INDEX IF NOT EXISTS idx_crm_lead_id ON Dim_Lead(LeadId);
+    CREATE INDEX IF NOT EXISTS idx_crm_lead_ml_stage_id ON Dim_Lead_ML(stage_pred, LeadId);
+    CREATE INDEX IF NOT EXISTS idx_crm_lead_created ON Dim_Lead(LeadCreatedDate);
+  `);
+}
+
 export function getCrmDb() {
   if (db) return db;
   const dbPath = resolveCrmDbPath();
@@ -31,6 +41,11 @@ export function getCrmDb() {
     throw new Error(`S3 Demo CRM cache not found: ${dbPath}`);
   }
   db = new Database(dbPath);
+  try {
+    ensureCrmIndexes(db);
+  } catch {
+    // Cache tables may still be rebuilding.
+  }
   return db;
 }
 

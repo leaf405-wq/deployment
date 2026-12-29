@@ -5,8 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getIdentity } from "../cursor/identity.js";
 import { all, get, resolveDbPath, run, tableExists } from "./db.js";
-import { clusterJoinSql, clusterLabel, getClusterModel, resetClusterCache } from "./cluster.js";
-import { all as crmAll, closeCrmDb, get as crmGet, tableExists as crmTableExists } from "./crmdb.js";
+import { clusterJoinSql, clusterLabel, ensureClusterModel, readCrmFingerprint, resetClusterCache } from "./cluster.js";
+import { all as crmAll, closeCrmDb, get as crmGet, resolveCrmDbPath, tableExists as crmTableExists } from "./crmdb.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -1475,7 +1475,10 @@ app.get("/api/console/vikingid", wrap((_req, res) => {
 
 const CRM_SOURCE = "s3://viking-dbx-s3/Demo/Dim_Lead_ML.csv";
 const CRM_SOURCE_LABEL = "S3 Demo";
+const CRM_FINGERPRINT_TTL_MS = 5 * 60 * 1000;
 let crmCachePending = null;
+let crmCacheReady = null;
+let lastCrmFingerprintCheck = 0;
 
 function runCrmS3Cache(refresh) {
   if (crmCachePending) return crmCachePending;
@@ -1508,13 +1511,53 @@ function runCrmS3Cache(refresh) {
   return crmCachePending;
 }
 
-async function ensureCrmS3Cache(refresh) {
-  const loaded = await runCrmS3Cache(refresh);
+function localCrmCacheHit() {
+  const dbPath = resolveCrmDbPath();
+  const stampPath = `${dbPath}.stamp`;
+  if (!fs.existsSync(dbPath) || !fs.existsSync(stampPath)) return null;
+  return {
+    ok: true,
+    source: CRM_SOURCE,
+    source_label: CRM_SOURCE_LABEL,
+    cache: "hit",
+    db_path: dbPath,
+    fingerprint: readCrmFingerprint(),
+  };
+}
+
+function applyCrmCacheResult(loaded, refresh) {
+  crmCacheReady = loaded;
+  lastCrmFingerprintCheck = Date.now();
   if (refresh || loaded.cache === "miss") {
     closeCrmDb();
     resetClusterCache();
   }
   return loaded;
+}
+
+function revalidateCrmCacheSoon() {
+  if (Date.now() - lastCrmFingerprintCheck < CRM_FINGERPRINT_TTL_MS) return;
+  lastCrmFingerprintCheck = Date.now();
+  runCrmS3Cache(false)
+    .then((loaded) => {
+      applyCrmCacheResult(loaded, false);
+    })
+    .catch((err) => console.error(err));
+}
+
+async function ensureCrmS3Cache(refresh) {
+  if (refresh) {
+    const loaded = await runCrmS3Cache(true);
+    return applyCrmCacheResult(loaded, true);
+  }
+  const local = localCrmCacheHit();
+  if (local) {
+    crmCacheReady = local;
+    revalidateCrmCacheSoon();
+    return local;
+  }
+  const loaded = await runCrmS3Cache(false);
+  return applyCrmCacheResult(loaded, false);
 }
 
 function crmAlert(row) {
@@ -1541,12 +1584,9 @@ function crmStatus(row) {
   return row.status_text || "—";
 }
 
-function queryCrmFromDemoCache(req) {
+function queryCrmFromDemoCache(req, model) {
   const stage = String(req.query.stage || "").trim();
   const category = String(req.query.category || "").trim();
-  const refresh = String(req.query.refresh || "") === "1";
-  if (refresh) resetClusterCache();
-  const model = getClusterModel({ refresh });
   const paging = pageArgs(req, 20);
   const clauses = ["COALESCE(m.mobile_phone, '') <> ''"];
   const params = [];
@@ -1565,7 +1605,16 @@ function queryCrmFromDemoCache(req) {
     params.push(like, like, like);
   }
   const where = clauses.join(" AND ");
-  const total = crmGet(`SELECT COUNT(*) AS n FROM Dim_Lead_ML m ${clusterJoinSql("m", "c")} WHERE ${where}`, params).n;
+  const unfiltered = !stage && !category && !q;
+  const categoryOnly = !stage && category && !q;
+  const cachedCategory = categoryOnly
+    ? (model.groups || []).find((group) => Number(group.category_id) === Number(category))
+    : null;
+  const total = unfiltered && Number.isFinite(Number(model.list_total))
+    ? Number(model.list_total)
+    : cachedCategory && Number.isFinite(Number(cachedCategory.list_count))
+      ? Number(cachedCategory.list_count)
+      : crmGet(`SELECT COUNT(*) AS n FROM Dim_Lead_ML m ${clusterJoinSql("m", "c")} WHERE ${where}`, params).n;
   const meta = pageMeta(total, paging.page, paging.size, 0);
   const order = String(req.query.sort || "") === "alert"
     ? "CAST(COALESCE(m.ncr_risk_score, 0) AS REAL) DESC, CAST(COALESCE(m.ml_propensity_prob, 0) AS REAL) DESC, m.LeadId"
@@ -1632,7 +1681,7 @@ function queryCrmFromDemoCache(req) {
     confidence_definition: model.confidence_definition,
     reached_target: model.reached_target,
     max_groups: model.max_groups,
-    cohort: model.cohort,
+    cohort: model.cohort || null,
     fields: {
       viking_id: "Demo/Dim_Lead_ML.white_id / LeadId",
       phone: "Demo/Dim_Lead_ML.mobile_phone",
@@ -1665,8 +1714,7 @@ app.get("/api/console/crm/cohort", async (req, res) => {
       res.status(500).json({ error: "S3 Demo Dim_Lead_ML is unavailable" });
       return;
     }
-    if (refresh) resetClusterCache();
-    const model = getClusterModel({ refresh });
+    const model = await ensureClusterModel({ refresh, withCohort: true });
     res.json({
       live_ml: true,
       source: CRM_SOURCE,
@@ -1706,7 +1754,8 @@ app.get("/api/console/crm", async (req, res) => {
     }
     const refresh = String(req.query.refresh || "") === "1";
     await ensureCrmS3Cache(refresh);
-    res.json(queryCrmFromDemoCache(req));
+    const model = await ensureClusterModel({ refresh, withCohort: false });
+    res.json(queryCrmFromDemoCache(req, model));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: err.message || "S3 Demo CRM extract failed" });

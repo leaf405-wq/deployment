@@ -578,6 +578,7 @@ export default function App() {
   const [demoBusy, setDemoBusy] = useState(false);
   const [live, setLive] = useState(false);
   const skipTowerReload = useRef(true);
+  const crmReadyRef = useRef(false);
   const [voyagePage, setVoyagePage] = useState(1);
   const [focusPage, setFocusPage] = useState(1);
   const [crmPage, setCrmPage] = useState(1);
@@ -606,14 +607,25 @@ export default function App() {
           if (data.forecastChart) setForecastChart(data.forecastChart);
           return;
         }
-        loadConsoleRest()
-          .then((rest) => {
-            if (rest.viking) setViking(rest.viking);
-            if (rest.agent) setAgent(rest.agent);
-            if (rest.tables) setTables(rest.tables);
-            if (rest.demo) setDemo(rest.demo);
-          })
-          .catch(() => {});
+        const startRest = () => {
+          loadConsoleRest()
+            .then((rest) => {
+              if (rest.viking) setViking(rest.viking);
+              if (rest.agent) setAgent(rest.agent);
+              if (rest.tables) setTables(rest.tables);
+              if (rest.demo) setDemo(rest.demo);
+            })
+            .catch(() => {});
+        };
+        if ((location.hash.slice(1) || "tower") === "crm") {
+          const waitForCrm = () => {
+            if (crmReadyRef.current) startRest();
+            else setTimeout(waitForCrm, 40);
+          };
+          waitForCrm();
+        } else {
+          startRest();
+        }
       })
       .catch((err) => setError(err.message || "load failed")));
   }, []);
@@ -651,13 +663,38 @@ export default function App() {
 
   useEffect(() => {
     const handle = setTimeout(() => {
-      if (!live) return;
+      if (!live && (location.hash.slice(1) || "tower") !== "crm") return;
       setCrmBusy(true);
-      const request = api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort, page: crmPage, size: 20 }).then(setCrm).catch(() => {}).finally(() => setCrmBusy(false));
-      track(request);
-    }, 250);
+      api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort, page: crmPage, size: 20 })
+        .then((data) => {
+          setCrm((prev) => ({
+            ...data,
+            cohort: data.cohort?.groups?.length ? data.cohort : prev?.cohort,
+          }));
+          if (!data.cohort?.groups?.length) {
+            api.crmCohort().then((cohortData) => {
+              setCrm((prev) => (prev ? {
+                ...prev,
+                cohort: cohortData.cohort,
+                confidence: cohortData.confidence ?? prev.confidence,
+                confidence_pct: cohortData.confidence_pct ?? prev.confidence_pct,
+                confidence_definition: cohortData.confidence_definition ?? prev.confidence_definition,
+                reached_target: cohortData.reached_target ?? prev.reached_target,
+                group_count: cohortData.group_count ?? prev.group_count,
+              } : prev));
+            }).catch(() => {});
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          crmReadyRef.current = true;
+          setCrmBusy(false);
+        });
+    }, 0);
     return () => clearTimeout(handle);
   }, [search, stageFilter, categoryFilter, crmSort, crmPage, live]);
+
+
 
   useEffect(() => {
     if (!live) return;
@@ -670,9 +707,10 @@ export default function App() {
 
   useEffect(() => {
     if (!live) return;
+    if (view !== "ml" && view !== "ml2") return;
     const request = api.models({ page: modelPage }).then(setModels).catch(() => {});
     if (models) track(request);
-  }, [modelPage, live]);
+  }, [modelPage, live, view]);
 
   useEffect(() => {
     if (!live || view !== "ml") return undefined;
@@ -702,7 +740,7 @@ export default function App() {
   }, [ncrStage, ncrCategory, live, view]);
 
   useEffect(() => {
-    if (!live) return;
+    if (!live || view !== "sec") return;
     let cancelled = false;
     setPickedEvent(null);
     const request = api.security({ page: eventPage, size: 5, from: secFrom, to: secTo }).then((data) => {
@@ -712,7 +750,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [eventPage, secFrom, secTo, live]);
+  }, [eventPage, secFrom, secTo, live, view]);
 
   useEffect(() => {
     function onKey(e) {
@@ -728,7 +766,12 @@ export default function App() {
   async function refreshCrm() {
     setCrmBusy(true);
     try {
-      setCrm(await track(api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort, page: crmPage, size: 20, refresh: true })));
+      const data = await api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort, page: crmPage, size: 20, refresh: true });
+      setCrm({ ...data, cohort: data.cohort?.groups?.length ? data.cohort : null });
+      if (!data.cohort?.groups?.length) {
+        const cohortData = await api.crmCohort();
+        setCrm((prev) => (prev ? { ...prev, cohort: cohortData.cohort } : prev));
+      }
     } finally {
       setCrmBusy(false);
     }
@@ -872,7 +915,6 @@ export default function App() {
     || (view === "ncr" && !ncr)
     || (view === "sec" && !sec)
     || (view === "data" && !tables)
-    || (view === "crm" && !crm)
   );
 
   return (
@@ -1064,7 +1106,9 @@ export default function App() {
               <div className="card mb16"><div className="card-h"><div className="card-t">Cohort 分类表现 · M1–M12<small>Y 轴为当前聚类分组</small></div></div>
                 <div className="card-b">
                   {crm?.cohort?.note && <div className="note" style={{ marginBottom: 12 }}>{crm.cohort.note} 截止日期 {crm.cohort.as_of || "—"}。</div>}
-                  <CohortHeatmap cohort={live ? crm?.cohort : null} />
+                  {live && !(crm?.cohort?.groups || []).length
+                    ? <div className="note">Cohort 热力正在填入。</div>
+                    : <CohortHeatmap cohort={live ? crm?.cohort : null} />}
                 </div>
               </div>
               <div className="grid g23 crm-split">
