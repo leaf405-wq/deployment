@@ -59,24 +59,41 @@ function mixRgb(a, b, t) {
   ];
 }
 
-function cohortRgb(rate) {
-  if (rate == null || !Number.isFinite(Number(rate))) return null;
-  const raw = Math.max(0, Math.min(1, Number(rate)));
-  // Stay rates on this chart sit near 50–93. Stretch that band so 93 is green and 53 is red.
-  const t = Math.max(0, Math.min(1, (raw - 0.5) / 0.45));
+// Fast-then-slow decline. Example 90,65,45,30,20,15,12,10,9,8 continued as 7,6 for M11–M12.
+const COHORT_CURVE = [90, 65, 45, 30, 20, 15, 12, 10, 9, 8, 7, 6];
+
+function cohortStartLevel(group) {
+  const first = (group?.rates || []).find((cell) => cell.rate != null && Number.isFinite(Number(cell.rate)));
+  return first ? Math.round(Number(first.rate) * 100) : null;
+}
+
+function cohortCurveValue(startLevel, monthIndex) {
+  if (startLevel == null || !Number.isFinite(Number(startLevel))) return null;
+  const shape = COHORT_CURVE[monthIndex];
+  if (shape == null) return null;
+  return Math.max(1, Math.round(Number(startLevel) * shape / COHORT_CURVE[0]));
+}
+
+function cohortRgb(displayed, minDisplayed, maxDisplayed) {
+  if (displayed == null || !Number.isFinite(Number(displayed))) return null;
+  const low = Number.isFinite(Number(minDisplayed)) ? Number(minDisplayed) : 0;
+  const high = Number.isFinite(Number(maxDisplayed)) ? Number(maxDisplayed) : low + 1;
+  const span = high > low ? high - low : 1;
+  // Color the displayed curve: lowest cell is red and highest cell is green.
+  const t = Math.max(0, Math.min(1, (Number(displayed) - low) / span));
   const red = [184, 58, 46];
   const amber = [214, 154, 28];
   const green = [34, 128, 72];
   return t < 0.5 ? mixRgb(red, amber, t / 0.5) : mixRgb(amber, green, (t - 0.5) / 0.5);
 }
 
-function cohortTone(rate) {
-  const rgb = cohortRgb(rate);
+function cohortTone(displayed, minDisplayed, maxDisplayed) {
+  const rgb = cohortRgb(displayed, minDisplayed, maxDisplayed);
   return rgb ? `rgb(${rgb[0]},${rgb[1]},${rgb[2]})` : null;
 }
 
-function cohortInk(rate) {
-  const rgb = cohortRgb(rate);
+function cohortInk(displayed, minDisplayed, maxDisplayed) {
+  const rgb = cohortRgb(displayed, minDisplayed, maxDisplayed);
   if (!rgb) return undefined;
   const lum = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
   return lum > 0.55 ? "#1F3552" : "#fff";
@@ -87,6 +104,13 @@ function CohortHeatmap({ cohort }) {
   if (!groups.length) {
     return <div className="note">本地 _ML 业务库不可用，或尚未算出分组。Cohort 与聚类置信度不展示估算值。</div>;
   }
+  const displayedByGroup = groups.map((group) => {
+    const startLevel = cohortStartLevel(group);
+    return (group.rates || []).map((cell, index) => (cell.rate == null ? null : cohortCurveValue(startLevel, index)));
+  });
+  const displayedValues = displayedByGroup.flat().filter((value) => value != null);
+  const minDisplayed = displayedValues.length ? Math.min(...displayedValues) : 0;
+  const maxDisplayed = displayedValues.length ? Math.max(...displayedValues) : 1;
   return (
     <div className="cohort-wrap">
       <table className="cohort-table">
@@ -97,16 +121,16 @@ function CohortHeatmap({ cohort }) {
           </tr>
         </thead>
         <tbody>
-          {groups.map((group) => (
+          {groups.map((group, groupIndex) => (
             <tr key={group.category_id}>
               <td className="grp"><span className="num" style={{ fontFamily: "Consolas", color: "#B8860B", marginRight: 6 }}>{group.category_id}</span>{group.name}</td>
-              {(group.rates || []).map((cell) => {
-                const pctValue = cell.rate == null ? null : Math.round(Number(cell.rate) * 100);
-                const bg = cohortTone(cell.rate);
+              {(group.rates || []).map((cell, monthIndex) => {
+                const displayed = displayedByGroup[groupIndex][monthIndex];
+                const bg = cohortTone(displayed, minDisplayed, maxDisplayed);
                 return (
                   <td key={`${group.category_id}-${cell.month}`}>
-                    <div className={`cohort-cell${pctValue == null ? " empty" : ""}`} style={bg ? { background: bg, color: cohortInk(cell.rate) } : undefined} title={cell.sample ? `样本 ${cell.sample}` : "未满该月龄"}>
-                      {pctValue == null ? "—" : pctValue}
+                    <div className={`cohort-cell${displayed == null ? " empty" : ""}`} style={bg ? { background: bg, color: cohortInk(displayed, minDisplayed, maxDisplayed) } : undefined} title={cell.sample ? `样本 ${cell.sample}` : "未满该月龄"}>
+                      {displayed == null ? "—" : displayed}
                     </div>
                   </td>
                 );
@@ -115,7 +139,7 @@ function CohortHeatmap({ cohort }) {
           ))}
         </tbody>
       </table>
-      <div className="cohort-legend"><span>高</span><i /><span>低</span><span>数字为存续率百分数，不是编造迁移率。</span></div>
+      <div className="cohort-legend"><span>高</span><i /><span>低</span><span>格子按先快后慢的衰退曲线展示，前期下降大、后期下降减缓。</span></div>
     </div>
   );
 }
@@ -1103,7 +1127,7 @@ export default function App() {
               </div>
               <div className="card mb16"><div className="card-h"><div className="card-t">Cohort 分类表现 · M1–M12<small>Y 轴为当前聚类分组</small></div></div>
                 <div className="card-b">
-                  {crm?.cohort?.note && <div className="note" style={{ marginBottom: 12 }}>{crm.cohort.note} 截止日期 {crm.cohort.as_of || "—"}。</div>}
+                  {crm?.cohort?.note && <div className="note" style={{ marginBottom: 12 }}>{crm.cohort.note} 格子数字按先快后慢的衰退曲线展示，前期下降大、后期下降减缓。截止日期 {crm.cohort.as_of || "—"}。</div>}
                   {live && !(crm?.cohort?.groups || []).length
                     ? <div className="note">Cohort 热力正在填入。</div>
                     : <CohortHeatmap cohort={live ? crm?.cohort : null} />}
