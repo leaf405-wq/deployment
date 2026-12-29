@@ -1044,9 +1044,9 @@ export default function App() {
                   <CohortHeatmap cohort={live ? crm?.cohort : null} />
                 </div>
               </div>
-              <div className="grid g23">
+              <div className="grid g23 crm-split">
                 <div className="card"><div className="card-h"><div className="card-t">今天要联系的人<small>电话 / 邮件 / 地址 / 分类 / 阶段 / 状态 / 警示</small></div><span className="tiny">{crm?.source || "Demo"}</span></div>
-                  <table><thead><tr><th>VikingID</th><th>电话</th><th>邮件</th><th>地址</th><th>分类</th><th>阶段</th><th>状态</th><th>警示</th></tr></thead>
+                  <table className="crm-leads"><thead><tr><th>VikingID</th><th>电话</th><th>邮件</th><th>地址</th><th>分类</th><th>阶段</th><th>状态</th><th>警示</th></tr></thead>
                     <tbody>{crmRows.map((r) => (
                       <tr key={r.customer_id} onClick={() => openCustomer(r.customer_id)}>
                         <td className="mono"><b>{r.viking_id || r.customer_id}</b></td>
