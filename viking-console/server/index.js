@@ -4,8 +4,8 @@ import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getIdentity } from "../cursor/identity.js";
-import { all, get, resolveDbPath, run, tableExists } from "./db.js";
-import { clusterJoinSql, clusterLabel, ensureClusterModel, readCrmFingerprint, resetClusterCache } from "./cluster.js";
+import { all, get, getDb, resolveDbPath, run, tableExists } from "./db.js";
+import { clusterAssignPath, clusterJoinSql, clusterLabel, ensureClusterModel, readClusterCategories, readCrmFingerprint, resetClusterCache } from "./cluster.js";
 import { getTowerPayload, warmTowerCache } from "./tower-cache.js";
 import { all as crmAll, closeCrmDb, crmLeadHasConverted, get as crmGet, resolveCrmDbPath, tableExists as crmTableExists } from "./crmdb.js";
 
@@ -1695,31 +1695,33 @@ app.get("/api/console/agent", wrap((_req, res) => {
   res.json({ pending, high, ncr, connected, rows });
 }));
 
-const NCR_CATEGORY_SQL = `CASE
-  WHEN m.stage_pred = 'S7' THEN '8'
-  WHEN m.stage_pred = 'S6' THEN '3'
-  WHEN m.stage_pred = 'S5' AND CAST(m.ncr_risk_score AS REAL) >= 0.12 THEN '4'
-  WHEN m.status_text = 'Unqualified' THEN '5'
-  WHEN m.stage_pred = 'S2' THEN '7'
-  WHEN m.segment_tag IN ('Past Pax', 'Previous Buyer') THEN '1'
-  WHEN CAST(m.ml_propensity_prob AS REAL) >= 0.75 OR m.segment_tag = 'Quoted not Book' OR m.stage_pred = 'S4' THEN '6'
-  ELSE '2'
-END`;
+let ncrClusterAttached = false;
+
+function ensureNcrClusterAttach() {
+  if (ncrClusterAttached) return;
+  const assign = clusterAssignPath();
+  if (!fs.existsSync(assign)) throw new Error("CRM cluster assignment is unavailable");
+  getDb().exec(`ATTACH DATABASE '${assign.replace(/'/g, "''")}' AS clus`);
+  ncrClusterAttached = true;
+}
 
 function ncrScope(req) {
   const stage = String(req.query.stage || "");
   const category = String(req.query.category || "");
   const clauses = [];
   const params = [];
+  let join = "";
   if (/^S[1-7]$/.test(stage)) {
     clauses.push("m.stage_pred = ?");
     params.push(stage);
   }
-  if (/^[1-8]$/.test(category)) {
-    clauses.push(`${NCR_CATEGORY_SQL} = ?`);
-    params.push(category);
+  if (/^([1-9]|1[0-5])$/.test(category)) {
+    ensureNcrClusterAttach();
+    join = "JOIN clus.lead_cluster ncr_cluster ON ncr_cluster.LeadId = m.LeadId";
+    clauses.push("ncr_cluster.cluster_id = ?");
+    params.push(Number(category));
   }
-  return { stage, category, where: clauses.length ? ` AND ${clauses.join(" AND ")}` : "", params };
+  return { stage, category, join, where: clauses.length ? ` AND ${clauses.join(" AND ")}` : "", params };
 }
 
 const ncrCache = new Map();
@@ -1780,6 +1782,7 @@ function buildNcrPayload(scope) {
            AVG(CASE WHEN m.segment_tag IN ('Past Pax', 'Previous Buyer') THEN CAST(m.tenure_m03 AS REAL) END) AS retain_90,
            AVG(CASE WHEN m.segment_tag IN ('Past Pax', 'Previous Buyer') THEN CAST(m.tenure_m06 AS REAL) END) AS retain_180
     FROM Dim_Lead_ML m
+    ${scope.join || ""}
     WHERE 1 = 1${scope.where}
   `, scope.params) || {};
   const sample = Number(totals.leads || 0);
@@ -1815,6 +1818,7 @@ function buildNcrPayload(scope) {
            AVG(CASE WHEN m.segment_tag IN ('Past Pax', 'Previous Buyer') THEN CAST(m.tenure_m06 AS REAL) END) AS retain_180
     FROM Dim_Lead l
     JOIN Dim_Lead_ML m ON m.LeadId = l.LeadId
+    ${scope.join || ""}
     WHERE l.LeadCreatedDate IS NOT NULL
       AND l.LeadCreatedDate NOT IN ('', 'null')
       AND l.LeadCreatedDate >= ?
@@ -1864,9 +1868,10 @@ function buildNcrPayload(scope) {
 
 app.get("/api/console/ncr", wrap((req, res) => {
   const scope = ncrScope(req);
-  const key = `${scope.stage}|${scope.category}`;
+  const clusters = readClusterCategories();
+  const key = `${scope.stage}|${scope.category}|${clusters.built_at}`;
   if (!ncrCache.has(key)) ncrCache.set(key, buildNcrPayload(scope));
-  res.json(ncrCache.get(key));
+  res.json({ ...ncrCache.get(key), categories: clusters.categories });
 }));
 
 function eventDateBound(value) {
@@ -1966,7 +1971,7 @@ app.get("*", (req, res, next) => {
 });
 
 try {
-  ncrCache.set("|", buildNcrPayload({ stage: "", category: "", where: "", params: [] }));
+  ncrCache.set(`||${readClusterCategories().built_at}`, buildNcrPayload({ stage: "", category: "", join: "", where: "", params: [] }));
 } catch (err) {
   console.error(err);
 }

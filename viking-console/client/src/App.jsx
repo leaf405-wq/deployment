@@ -1534,7 +1534,7 @@ export default function App() {
 
           {view === "ncr" && ncr && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">NCR 结果闭合</div><div className="page-sub">新客转化、老客留存与 NCR · 高风险 {num(ncr.risk)} 人 · S1–S7 与 8 个动态分群{ncr.current_month ? ` · 当前月 ${ncr.current_month}` : ""}</div></div></div>
+              <div className="page-head"><div><div className="page-title">NCR 结果闭合</div><div className="page-sub">新客转化、老客留存与 NCR · 高风险 {num(ncr.risk)} 人 · S1–S7 与 {(ncr.categories || []).length || 8} 个动态细分{ncr.current_month ? ` · 当前月 ${ncr.current_month}` : ""}</div></div></div>
               <PageMeta shown={(ncr.conversion_compare || ncr.newWindows || ncr.windows || []).length + (ncr.retention_compare || ncr.retention || []).length} page={1} pages={1} total={ncr.leads} unit="人" />
               <div className="card mb16"><div className="card-b" style={{ padding: "12px 16px" }}>
                 <div className="chips">
@@ -1544,9 +1544,9 @@ export default function App() {
                   ))}
                 </div>
                 <div className="chips" style={{ margin: 0 }}>
-                  <span className={`chip${!ncrCategory ? " on" : ""}`} onClick={() => setNcrCategory("")}>全部分群</span>
-                  {[["1", "复购家庭"], ["2", "首航客人"], ["3", "履约在途"], ["4", "付款风险"], ["5", "服务问题"], ["6", "高意向"], ["7", "沉默 ≥30 天"], ["8", "取消挽回"]].map(([id, label]) => (
-                    <span key={id} className={`chip${ncrCategory === id ? " on" : ""}`} onClick={() => setNcrCategory(id)}><span className="num">{id}</span>{label}</span>
+                  <span className={`chip${!ncrCategory ? " on" : ""}`} onClick={() => setNcrCategory("")}>全部细分</span>
+                  {(ncr.categories || []).map((c) => (
+                    <span key={c.category_id} className={`chip${ncrCategory === String(c.category_id) ? " on" : ""}`} onClick={() => setNcrCategory(String(c.category_id))}><span className="num">{c.category_id}</span>{(c.category || "").replace(/^\d+\s/, "")}</span>
                   ))}
                 </div>
               </div></div>
@@ -1572,24 +1572,28 @@ export default function App() {
               <div className="grid g2 mb16">
                 <div className="card"><div className="card-h"><div className="card-t">转化窗口曲线</div><span className="tiny">新客 · 当前月为绿色</span></div>
                   <div className="card-b">
-                    <ChartLegend unit="%" series={ncrMonthSeries(ncr.conversion_compare, ncr.months)} />
-                    <LineChart wide fitAxis unit="%" labels={(ncr.conversion_compare || []).map((w) => `${w.window}天`)} series={ncrMonthSeries(ncr.conversion_compare, ncr.months)} />
+                    {(ncr.conversion_compare || []).some((row) => Number(row.current?.sample || row.sample || 0) > 0 || [row.previous, row.prior, row.year_ago].some((month) => Number(month?.sample || 0) > 0)) ? (
+                      <>
+                        <ChartLegend unit="%" series={ncrMonthSeries(ncr.conversion_compare, ncr.months)} />
+                        <LineChart wide fitAxis unit="%" labels={(ncr.conversion_compare || []).map((w) => `${w.window}天`)} series={ncrMonthSeries(ncr.conversion_compare, ncr.months)} />
+                      </>
+                    ) : <div className="note">当前阶段或细分下没有新客样本，转化曲线不画。</div>}
                   </div>
                 </div>
                 <div className="card"><div className="card-h"><div className="card-t">老客留存曲线</div><span className="tiny">老客 · 当前月为绿色</span></div>
                   <div className="card-b">
-                    {(ncr.retention_compare || []).some((row) => Number(row.current?.sample || row.sample || 0) > 0) ? (
+                    {(ncr.retention_compare || []).some((row) => Number(row.current?.sample || row.sample || 0) > 0 || [row.previous, row.prior, row.year_ago].some((month) => Number(month?.sample || 0) > 0)) ? (
                       <>
                         <ChartLegend unit="%" series={ncrMonthSeries(ncr.retention_compare, ncr.months)} />
                         <LineChart wide fitAxis unit="%" labels={(ncr.retention_compare || []).map((w) => `${w.window}天`)} series={ncrMonthSeries(ncr.retention_compare, ncr.months)} />
                       </>
-                    ) : <div className="note">当前阶段或分群下没有老客样本，留存曲线不画。</div>}
+                    ) : <div className="note">当前阶段或细分下没有老客样本，留存曲线不画。</div>}
                   </div>
                 </div>
               </div>
               <div className="card mb16"><div className="card-h"><div className="card-t">S1 进入事件 · 历史分析<small>按线索创建月份，作为进入 S1 获客的历史事件</small></div><span className="tiny">近 12 个月</span></div>
                 <div className="card-b">
-                  <div className="note" style={{ marginBottom: 10 }}>{ncr.history_note || "选择阶段或分群后，比较各月进入 S1 的转化和留存是上升还是下降。"}</div>
+                  <div className="note" style={{ marginBottom: 10 }}>{ncr.history_note || "选择阶段或细分后，比较各月进入 S1 的转化和留存是上升还是下降。"}</div>
                   {(ncr.history || []).length > 0 && (
                     <>
                       <ChartLegend unit="%" precise series={[
