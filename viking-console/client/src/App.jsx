@@ -139,13 +139,13 @@ function cohortRgb(rate) {
   if (rate == null || !Number.isFinite(Number(rate))) return null;
   const raw = Math.max(0, Math.min(1, Number(rate)));
   // Color follows conversion, green at the high end and red at the low end.
-  // 60% is green, 10% is the pale critical band, and values under 10% lean red.
+  // 25% and above is green, 5% is the pale critical band, and values under 5% lean red.
   const red = [184, 58, 46];
   const pale = [214, 196, 150];
   const green = [34, 128, 72];
-  if (raw <= 0.1) return mixRgb(red, pale, raw / 0.1);
-  if (raw >= 0.6) return green;
-  return mixRgb(pale, green, (raw - 0.1) / 0.5);
+  if (raw <= 0.05) return mixRgb(red, pale, raw / 0.05);
+  if (raw >= 0.25) return green;
+  return mixRgb(pale, green, (raw - 0.05) / 0.2);
 }
 
 function cohortTone(rate) {
@@ -236,7 +236,7 @@ function CohortHeatmap({ cohort }) {
           ))}
         </tbody>
       </table>
-      <div className="cohort-legend"><span>高</span><i /><span>低</span><span>格子为转化率/存续率。颜色按转化率：60% 偏绿，10% 临界为淡绿红，低于 10% 偏红。第一个百分数是成交人数比例（IsConverted），第二个是平均存续率（tenure_mNN）。未满 N 个月的线索不计入该列分母。</span></div>
+      <div className="cohort-legend"><span>高</span><i /><span>低</span><span>格子为转化率/存续率。颜色按转化率：25% 及以上为绿，5% 临界为淡绿红，低于 5% 偏红。第一个百分数是成交人数比例（IsConverted），第二个是平均存续率（tenure_mNN）。未满 N 个月的线索不计入该列分母。</span></div>
     </div>
   );
 }
