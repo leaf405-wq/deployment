@@ -255,8 +255,8 @@ function formatChartValue(value, unit, precise = false) {
 
 function LineChart({ labels, series, unit = "", pointLabels = false, axisTitle = "", tall = false, history = false, wide = false, fitAxis = false, precise = false }) {
   const roomy = history || wide;
-  const width = roomy ? 1200 : 420;
-  const height = roomy ? 380 : tall ? 268 : 210;
+  const width = history ? 1200 : wide ? 608 : 420;
+  const height = history ? 380 : wide ? 402 : tall ? 268 : 210;
   const pad = { l: roomy ? 62 : 46, r: roomy ? 28 : 18, t: roomy ? 42 : tall ? 46 : 22, b: axisTitle ? 42 : roomy ? 38 : 32 };
   const values = series.flatMap((s) => s.values.map((v) => (v == null || v === "" ? null : Number(v))).filter((v) => Number.isFinite(v)));
   const dataMax = values.length ? Math.max(...values) : 0.01;
@@ -1569,7 +1569,7 @@ export default function App() {
                   </tbody></table>
                 </div>
               </div>
-              <div className="ncr-curve-stack mb16">
+              <div className="grid g2 mb16">
                 <div className="card"><div className="card-h"><div className="card-t">转化窗口曲线</div><span className="tiny">新客 · 当前月为绿色</span></div>
                   <div className="card-b">
                     <ChartLegend unit="%" series={ncrMonthSeries(ncr.conversion_compare, ncr.months)} />
