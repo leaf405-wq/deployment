@@ -253,32 +253,34 @@ function formatChartValue(value, unit, precise = false) {
   return n.toFixed(n >= 10 ? 0 : 1);
 }
 
-function LineChart({ labels, series, unit = "", pointLabels = false, axisTitle = "", tall = false, history = false, precise = false }) {
-  const width = 420;
-  const height = history ? 420 : tall ? 268 : 210;
-  const pad = { l: 46, r: 18, t: history ? 36 : tall ? 46 : 22, b: axisTitle ? 42 : 32 };
+function LineChart({ labels, series, unit = "", pointLabels = false, axisTitle = "", tall = false, history = false, wide = false, fitAxis = false, precise = false }) {
+  const roomy = history || wide;
+  const width = roomy ? 1200 : 420;
+  const height = roomy ? 380 : tall ? 268 : 210;
+  const pad = { l: roomy ? 62 : 46, r: roomy ? 28 : 18, t: roomy ? 42 : tall ? 46 : 22, b: axisTitle ? 42 : roomy ? 38 : 32 };
   const values = series.flatMap((s) => s.values.map((v) => (v == null || v === "" ? null : Number(v))).filter((v) => Number.isFinite(v)));
-  const dataMax = Math.max(...values, 0.01);
+  const dataMax = values.length ? Math.max(...values) : 0.01;
   const dataMin = values.length ? Math.min(...values) : 0;
-  const fit = history && values.length > 0;
-  const padSpan = Math.max((dataMax - dataMin) * 0.18, 0.02);
-  const max = fit ? dataMax + padSpan : dataMax;
-  const min = fit ? Math.max(0, dataMin - padSpan) : Math.min(...values, 0);
+  const fit = (fitAxis || history) && values.length > 0;
+  const max = fit ? dataMax * 1.1 : Math.max(dataMax, 0.01);
+  const min = fit ? Math.max(0, dataMin * 0.9) : Math.min(dataMin, 0);
   const span = max - min || 1;
+  const axisFont = roomy ? 12 : 9;
+  const pointFont = roomy ? 12 : 9;
   const x = (i) => pad.l + (i * (width - pad.l - pad.r)) / Math.max(labels.length - 1, 1);
   const y = (v) => pad.t + (1 - ((Number(v) || 0) - min) / span) * (height - pad.t - pad.b);
   const axisY = height - pad.b;
   const showLabels = pointLabels || series.length === 1;
   const stacked = showLabels && series.length > 1;
   return (
-    <svg className={`chart-svg${history ? " chart-svg-history" : tall ? " chart-svg-tall" : ""}`} viewBox={`0 0 ${width} ${height}`}>
+    <svg className={`chart-svg${history ? " chart-svg-history" : wide ? " chart-svg-wide" : tall ? " chart-svg-tall" : ""}`} viewBox={`0 0 ${width} ${height}`} data-ymin={min} data-ymax={max}>
       {[0, 0.5, 1].map((t) => {
         const value = max - t * span;
         const yy = pad.t + t * (height - pad.t - pad.b);
         return (
           <g key={t}>
             <line x1={pad.l} x2={width - pad.r} y1={yy} y2={yy} stroke="#E6EDF3" />
-            <text x={pad.l - 6} y={yy + 3} textAnchor="end" fontSize="9" fill="#8A97A5">{formatChartValue(value, unit, precise)}</text>
+            <text x={pad.l - 6} y={yy + 4} textAnchor="end" fontSize={axisFont} fill="#8A97A5">{formatChartValue(value, unit, precise)}</text>
           </g>
         );
       })}
@@ -296,8 +298,8 @@ function LineChart({ labels, series, unit = "", pointLabels = false, axisTitle =
             v == null || v === "" ? null : (
             <g key={`${s.name}-${i}`}>
               <circle cx={x(i)} cy={y(v)} r="3" fill={s.color} />
-              {!showLabels && series.length <= 3 && series.length > 1 && <text x={x(i)} y={y(v) - 7 - (series.indexOf(s) * 9)} textAnchor="middle" fontSize="9" fontWeight="700" fill={s.color}>{formatChartValue(v, unit, precise)}</text>}
-              {!showLabels && series.length > 3 && i === s.values.length - 1 && <text x={x(i) - 4} y={y(v) - 7} textAnchor="end" fontSize="8" fontWeight="700" fill={s.color}>{formatChartValue(v, unit, precise)}</text>}
+              {!showLabels && series.length <= 3 && series.length > 1 && <text x={x(i)} y={y(v) - 7 - (series.indexOf(s) * (roomy ? 13 : 9))} textAnchor="middle" fontSize={pointFont} fontWeight="700" fill={s.color}>{formatChartValue(v, unit, precise)}</text>}
+              {!showLabels && series.length > 3 && i === s.values.length - 1 && <text x={x(i) - 4} y={y(v) - 8} textAnchor="end" fontSize={roomy ? 12 : 8} fontWeight="700" fill={s.color}>{formatChartValue(v, unit, precise)}</text>}
             </g>
             )
           ))}
@@ -313,7 +315,7 @@ function LineChart({ labels, series, unit = "", pointLabels = false, axisTitle =
         if (!items.length) return null;
         if (!stacked) {
           return items.map((item) => (
-            <text key={`${item.name}-${i}`} x={x(i)} y={item.py - 7} textAnchor="middle" fontSize="9" fontWeight="700" fill={item.color}>{item.text}</text>
+            <text key={`${item.name}-${i}`} x={x(i)} y={item.py - 8} textAnchor="middle" fontSize={pointFont} fontWeight="700" fill={item.color}>{item.text}</text>
           ));
         }
         const placed = [];
@@ -321,16 +323,16 @@ function LineChart({ labels, series, unit = "", pointLabels = false, axisTitle =
         for (const item of items) {
           const ly = Math.min(item.py - 8, cursor);
           placed.push({ ...item, ly });
-          cursor = ly - 9;
+          cursor = ly - (roomy ? 13 : 9);
         }
         return placed.map((item) => (
-          <text key={`${item.name}-${i}`} x={x(i)} y={item.ly} textAnchor="middle" fontSize="8" fontWeight="700" fill={item.color}>{item.text}</text>
+          <text key={`${item.name}-${i}`} x={x(i)} y={item.ly} textAnchor="middle" fontSize={roomy ? 12 : 8} fontWeight="700" fill={item.color}>{item.text}</text>
         ));
       })}
       {labels.map((lab, i) => (
         <g key={lab}>
           <line x1={x(i)} x2={x(i)} y1={axisY} y2={axisY + 4} stroke="#8A97A5" strokeWidth="1.2" />
-          <text x={x(i)} y={axisY + 16} textAnchor="middle" fontSize="10" fill="#5C6B7A">{lab}</text>
+          <text x={x(i)} y={axisY + 18} textAnchor="middle" fontSize={roomy ? 12 : 10} fill="#5C6B7A">{lab}</text>
         </g>
       ))}
       {axisTitle && <text x={(pad.l + width - pad.r) / 2} y={height - 6} textAnchor="middle" fontSize="9" fill="#7A8897">{axisTitle}</text>}
@@ -1567,11 +1569,11 @@ export default function App() {
                   </tbody></table>
                 </div>
               </div>
-              <div className="grid g2 mb16">
+              <div className="ncr-curve-stack mb16">
                 <div className="card"><div className="card-h"><div className="card-t">转化窗口曲线</div><span className="tiny">新客 · 当前月为绿色</span></div>
                   <div className="card-b">
                     <ChartLegend unit="%" series={ncrMonthSeries(ncr.conversion_compare, ncr.months)} />
-                    <LineChart unit="%" labels={(ncr.conversion_compare || []).map((w) => `${w.window}天`)} series={ncrMonthSeries(ncr.conversion_compare, ncr.months)} />
+                    <LineChart wide fitAxis unit="%" labels={(ncr.conversion_compare || []).map((w) => `${w.window}天`)} series={ncrMonthSeries(ncr.conversion_compare, ncr.months)} />
                   </div>
                 </div>
                 <div className="card"><div className="card-h"><div className="card-t">老客留存曲线</div><span className="tiny">老客 · 当前月为绿色</span></div>
@@ -1579,7 +1581,7 @@ export default function App() {
                     {(ncr.retention_compare || []).some((row) => Number(row.current?.sample || row.sample || 0) > 0) ? (
                       <>
                         <ChartLegend unit="%" series={ncrMonthSeries(ncr.retention_compare, ncr.months)} />
-                        <LineChart unit="%" labels={(ncr.retention_compare || []).map((w) => `${w.window}天`)} series={ncrMonthSeries(ncr.retention_compare, ncr.months)} />
+                        <LineChart wide fitAxis unit="%" labels={(ncr.retention_compare || []).map((w) => `${w.window}天`)} series={ncrMonthSeries(ncr.retention_compare, ncr.months)} />
                       </>
                     ) : <div className="note">当前阶段或分群下没有老客样本，留存曲线不画。</div>}
                   </div>
@@ -1593,13 +1595,13 @@ export default function App() {
                       <ChartLegend unit="%" precise series={[
                         { name: "90 天转化", color: "#2E4C70", values: ncr.history.map((row) => row.conv_90d) },
                       ]} />
-                      <LineChart history precise unit="%" labels={ncr.history.map((row) => row.month.slice(2))} series={[
+                      <LineChart history fitAxis precise unit="%" labels={ncr.history.map((row) => row.month.slice(2))} series={[
                         { name: "转化", color: "#2E4C70", values: ncr.history.map((row) => row.conv_90d) },
                       ]} />
                       <ChartLegend unit="%" precise series={[
                         { name: "90 天留存", color: "#2E7D5B", values: ncr.history.map((row) => row.retain_90d) },
                       ]} />
-                      <LineChart history precise unit="%" labels={ncr.history.map((row) => row.month.slice(2))} series={[
+                      <LineChart history fitAxis precise unit="%" labels={ncr.history.map((row) => row.month.slice(2))} series={[
                         { name: "留存", color: "#2E7D5B", values: ncr.history.map((row) => row.retain_90d) },
                       ]} />
                       <div className="tiny" style={{ marginTop: 8 }}>各月进入人数 {ncr.history.map((row) => `${row.month.slice(2)} ${num(row.entered)}`).join(" · ")}</div>
