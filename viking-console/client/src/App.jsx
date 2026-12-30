@@ -1653,7 +1653,7 @@ export default function App() {
           <div className="drawer-b">
             <div className="dblock"><h4>身份与标签</h4>
               <div className="kv"><span>阶段</span><span>{customer.stage_pred}</span></div>
-              <div className="kv"><span>转化概率</span><span>{pct(customer.ml_propensity_prob)}</span></div>
+              <div className="kv"><span>意向得分</span><span>{pct(customer.ml_propensity_prob)}</span></div>
               <div className="kv"><span>跟进建议</span><span>{customer.ml_go_nogo}</span></div>
               <div className="kv"><span>评分版本</span><span>{customer.ml_model_name} v{customer.ml_model_version}</span></div>
               <div className="kv"><span>电话</span><span>{customer.phone_mask || "—"}</span></div>
