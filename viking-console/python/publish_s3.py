@@ -3,6 +3,7 @@
 
 import json
 import os
+import sys
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
@@ -15,35 +16,43 @@ DB_PATH = Path(os.environ.get("VIKING_DB_PATH", str(DEFAULT_DB)))
 CST = timezone(timedelta(hours=8))
 
 
-def export_ml():
+def export_tables(tables, include_ml=True):
     ML_DIR.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect()
     con.execute("INSTALL sqlite")
     con.execute("LOAD sqlite")
     con.execute(f"ATTACH '{DB_PATH}' AS s (TYPE SQLITE)")
     files = []
-    for _key, table in SOURCE_OBJECTS:
-        ml = f"{table}_ML"
-        dest = ML_DIR / f"{ml}.csv"
-        print(f"export {ml}", flush=True)
-        con.execute(
-            f"""
-            COPY (SELECT * FROM s."{ml}")
-            TO '{dest}' (HEADER, DELIMITER ',', QUOTE '"')
-            """
-        )
-        n = con.execute(f'SELECT COUNT(*) FROM s."{ml}"').fetchone()[0]
-        files.append({"table": ml, "file": dest.name, "rows": n, "bytes": dest.stat().st_size})
-    # console aggregates
-    for extra in ("voyage_board", "score_registry", "score_validation", "identity_board"):
+    if include_ml:
+        for _key, table in SOURCE_OBJECTS:
+            ml = f"{table}_ML"
+            dest = ML_DIR / f"{ml}.csv"
+            print(f"export {ml}", flush=True)
+            con.execute(
+                f"""
+                COPY (SELECT * FROM s."{ml}")
+                TO '{dest}' (HEADER, DELIMITER ',', QUOTE '"')
+                """
+            )
+            n = con.execute(f'SELECT COUNT(*) FROM s."{ml}"').fetchone()[0]
+            files.append({"table": ml, "file": dest.name, "rows": n, "bytes": dest.stat().st_size})
+    for extra in tables:
         dest = ML_DIR / f"{extra}.csv"
+        print(f"export {extra}", flush=True)
         con.execute(f"COPY (SELECT * FROM s.\"{extra}\") TO '{dest}' (HEADER, DELIMITER ',')")
         files.append({"table": extra, "file": dest.name, "rows": con.execute(f'SELECT COUNT(*) FROM s."{extra}"').fetchone()[0], "bytes": dest.stat().st_size})
     con.close()
     return files
 
 
-def upload(files, source_before):
+def export_ml():
+    return export_tables(
+        ("voyage_board", "score_registry", "score_registry_history", "score_validation", "identity_board"),
+        include_ml=True,
+    )
+
+
+def upload(files, source_before, merge_manifest=False):
     s3 = client()
     uploaded = []
     for item in files:
@@ -56,13 +65,23 @@ def upload(files, source_before):
         print(f"upload {key}", flush=True)
         s3.upload_file(str(local), BUCKET, key)
         uploaded.append({**item, "s3_key": key})
+    previous_results = []
+    if merge_manifest:
+        manifest_path = ML_DIR / "manifest.json"
+        try:
+            s3.download_file(BUCKET, f"{DEMO_PREFIX}manifest.json", str(manifest_path))
+            previous = json.loads(manifest_path.read_text())
+            replaced = {item["table"] for item in uploaded}
+            previous_results = [row for row in previous.get("results", []) if row.get("table") not in replaced]
+        except Exception:
+            previous_results = []
     manifest = {
         "bucket": BUCKET,
         "prefix": DEMO_PREFIX,
         "published_at": datetime.now(CST).isoformat(),
         "source_objects_unchanged": True,
         "source_etags": source_before,
-        "results": uploaded,
+        "results": previous_results + uploaded,
     }
     manifest_path = ML_DIR / "manifest.json"
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
@@ -76,11 +95,21 @@ def upload(files, source_before):
 
 
 def main():
-    etag_path = Path("/home/ubuntu/viking-s3-cache/source_etags.json")
-    source_before = json.loads(etag_path.read_text()) if etag_path.exists() else head_sources()
-    files = export_ml()
-    manifest = upload(files, source_before)
-    print(json.dumps({"uploaded": len(manifest["results"]), "prefix": DEMO_PREFIX}, ensure_ascii=False))
+    source_before = head_sources()
+    registry_only = "--registry-only" in sys.argv
+    if registry_only:
+        files = export_tables(("score_registry", "score_registry_history"), include_ml=False)
+        manifest = upload(files, source_before, merge_manifest=True)
+    else:
+        files = export_ml()
+        manifest = upload(files, source_before)
+    source_after = head_sources()
+    print(json.dumps({
+        "uploaded": len(files),
+        "prefix": DEMO_PREFIX,
+        "registry_only": registry_only,
+        "source_etags_unchanged": source_after == source_before,
+    }, ensure_ascii=False))
 
 
 if __name__ == "__main__":

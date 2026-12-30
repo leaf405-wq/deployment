@@ -131,13 +131,19 @@ export const api = {
   models: (filters = {}) => {
     const params = new URLSearchParams();
     if (filters.page) params.set("page", filters.page);
+    if (filters.window) params.set("window", filters.window);
     const query = params.toString();
     return req(`/api/console/ml/models${query ? `?${query}` : ""}`);
   },
   whatif: (body) => req("/api/console/whatif", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   ask: (q) => req(`/api/console/genie/ask?q=${encodeURIComponent(q)}`),
   feedback: (body) => req("/api/console/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-  explain: (name) => req(`/api/console/ml/explain/${encodeURIComponent(name)}`),
+  explain: (name, windowDays) => {
+    const params = new URLSearchParams();
+    if (windowDays) params.set("window", windowDays);
+    const query = params.toString();
+    return req(`/api/console/ml/explain/${encodeURIComponent(name)}${query ? `?${query}` : ""}`);
+  },
   forecastRoutes: (q = "") => req(`/api/console/ml/routes${q ? `?q=${encodeURIComponent(q)}` : ""}`),
   forecastChart: (routes = []) => {
     const params = new URLSearchParams();

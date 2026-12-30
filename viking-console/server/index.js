@@ -198,8 +198,44 @@ function latestCorrection(targetType, targetId) {
   );
 }
 
-function explainFor(name) {
-  const model = get("SELECT * FROM score_registry WHERE score_name = ?", [name]);
+function registryColumns() {
+  try {
+    return new Set(all("PRAGMA table_info(score_registry)").map((row) => row.name));
+  } catch {
+    return new Set();
+  }
+}
+
+function parseScoreWindow(value) {
+  const days = Number(value || 30);
+  return [7, 30, 60, 90].includes(days) ? days : 30;
+}
+
+function formatScoreDelta(current, previous) {
+  if (previous == null || previous === "" || Number.isNaN(Number(previous))) return "（—）";
+  const points = Math.round((Number(current) - Number(previous)) * 1000) / 10;
+  const sign = points > 0 ? "+" : "";
+  return `（${sign}${points.toFixed(1)}%）`;
+}
+
+function readScoreModels(windowDays = 30) {
+  const columns = registryColumns();
+  const rows = columns.has("window_days")
+    ? all("SELECT * FROM score_registry WHERE CAST(window_days AS INTEGER) = ? ORDER BY rowid", [windowDays])
+    : all("SELECT * FROM score_registry");
+  return rows.map((row) => ({
+    ...row,
+    window_days: row.window_days == null ? windowDays : Number(row.window_days),
+    previous_value: row.previous_value == null || row.previous_value === "" ? null : Number(row.previous_value),
+    delta_text: formatScoreDelta(row.metric_value, row.previous_value),
+  }));
+}
+
+function explainFor(name, windowDays = 30) {
+  const columns = registryColumns();
+  const model = columns.has("window_days")
+    ? get("SELECT * FROM score_registry WHERE score_name = ? AND CAST(window_days AS INTEGER) = ?", [name, windowDays])
+    : get("SELECT * FROM score_registry WHERE score_name = ?", [name]);
   if (!model) return null;
   if (name === "线索转化") {
     const lead = get(`
@@ -911,7 +947,7 @@ app.get("/api/console/customer/:customer_id", wrap((req, res) => {
 }));
 
 app.get("/api/console/ml/explain/:name", wrap((req, res) => {
-  const detail = explainFor(decodeURIComponent(req.params.name));
+  const detail = explainFor(decodeURIComponent(req.params.name), parseScoreWindow(req.query.window));
   if (!detail) {
     res.status(404).json({ error: "model not found" });
     return;
@@ -977,7 +1013,8 @@ app.get("/api/console/voyage/:voyage_id", wrap((req, res) => {
 }));
 
 app.get("/api/console/ml/models", wrap((req, res) => {
-  const models = all("SELECT * FROM score_registry");
+  const windowDays = parseScoreWindow(req.query.window);
+  const models = readScoreModels(windowDays);
   const validation = all("SELECT * FROM score_validation");
   const voyagePage = pageArgs(req, 12);
   const voyageTotal = get("SELECT COUNT(*) AS n FROM voyage_board").n;
