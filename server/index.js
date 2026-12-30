@@ -1722,40 +1722,123 @@ function ncrScope(req) {
   return { stage, category, where: clauses.length ? ` AND ${clauses.join(" AND ")}` : "", params };
 }
 
-app.get("/api/console/ncr", wrap((req, res) => {
-  const scope = ncrScope(req);
-  const sample = get(`SELECT COUNT(*) AS n FROM Dim_Lead_ML m WHERE 1 = 1${scope.where}`, scope.params).n;
-  const risk = get(`SELECT COUNT(*) AS n FROM Dim_Lead_ML m WHERE CAST(m.ncr_risk_score AS REAL) >= 0.6${scope.where}`, scope.params).n;
-  const newer = get(`SELECT COUNT(*) AS n FROM Dim_Lead_ML m WHERE m.segment_tag = 'New to Brand'${scope.where}`, scope.params).n;
-  const older = get(`SELECT COUNT(*) AS n FROM Dim_Lead_ML m WHERE m.segment_tag IN ('Past Pax', 'Previous Buyer')${scope.where}`, scope.params).n;
-  const newWindows = [7, 30, 60, 90].map((d) => {
-    const row = get(`SELECT AVG(CAST(m.conv_${d}d_prob AS REAL)) AS rate FROM Dim_Lead_ML m WHERE m.segment_tag = 'New to Brand'${scope.where}`, scope.params);
-    return { window: d, rate: row.rate || 0, sample: newer };
+const ncrCache = new Map();
+
+function shiftMonth(ym, delta) {
+  const [year, month] = String(ym || "").split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1 + delta, 1));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+function ncrCurrentMonth() {
+  return get(`
+    SELECT MAX(substr(LeadCreatedDate, 1, 7)) AS month
+    FROM Dim_Lead
+    WHERE LeadCreatedDate IS NOT NULL AND LeadCreatedDate NOT IN ('', 'null')
+  `)?.month || "";
+}
+
+function ncrMonthSlice(row, sampleKey, rateKey) {
+  const sample = Number(row?.[sampleKey] || 0);
+  if (!sample) return { rate: null, sample: 0 };
+  const rate = row?.[rateKey];
+  return { rate: rate == null ? null : Number(rate), sample };
+}
+
+function ncrCompareRows(windows, byMonth, months, sampleKey, ratePrefix) {
+  return windows.map((window) => {
+    const current = ncrMonthSlice(byMonth.get(months.current), sampleKey, `${ratePrefix}${window}`);
+    const previous = ncrMonthSlice(byMonth.get(months.previous), sampleKey, `${ratePrefix}${window}`);
+    const prior = ncrMonthSlice(byMonth.get(months.prior), sampleKey, `${ratePrefix}${window}`);
+    const yearAgo = ncrMonthSlice(byMonth.get(months.year_ago), sampleKey, `${ratePrefix}${window}`);
+    const mom = current.rate == null || previous.rate == null ? null : current.rate - previous.rate;
+    return {
+      window,
+      sample: current.sample,
+      rate: current.rate,
+      mom_delta: mom,
+      current,
+      previous,
+      prior,
+      year_ago: yearAgo,
+    };
   });
-  const retention = [1, 2, 3, 6].map((month) => {
-    const col = `tenure_m${String(month).padStart(2, "0")}`;
-    const row = get(`SELECT AVG(CAST(m.${col} AS REAL)) AS rate FROM Dim_Lead_ML m WHERE m.segment_tag IN ('Past Pax', 'Previous Buyer')${scope.where}`, scope.params);
-    return { window: month * 30, rate: row.rate || 0, sample: older };
-  });
-  const history = all(`
-    SELECT substr(l.LeadCreatedDate, 1, 7) AS month,
-           COUNT(*) AS entered,
-           AVG(CAST(m.conv_90d_prob AS REAL)) AS conv_90d,
-           AVG(CAST(m.tenure_m03 AS REAL)) AS retain_90d
+}
+
+function buildNcrPayload(scope) {
+  const totals = get(`
+    SELECT COUNT(*) AS leads,
+           SUM(CASE WHEN CAST(m.ncr_risk_score AS REAL) >= 0.6 THEN 1 ELSE 0 END) AS risk,
+           SUM(CASE WHEN m.segment_tag = 'New to Brand' THEN 1 ELSE 0 END) AS newer,
+           SUM(CASE WHEN m.segment_tag IN ('Past Pax', 'Previous Buyer') THEN 1 ELSE 0 END) AS older,
+           AVG(CASE WHEN m.segment_tag = 'New to Brand' THEN CAST(m.conv_7d_prob AS REAL) END) AS conv_7,
+           AVG(CASE WHEN m.segment_tag = 'New to Brand' THEN CAST(m.conv_30d_prob AS REAL) END) AS conv_30,
+           AVG(CASE WHEN m.segment_tag = 'New to Brand' THEN CAST(m.conv_60d_prob AS REAL) END) AS conv_60,
+           AVG(CASE WHEN m.segment_tag = 'New to Brand' THEN CAST(m.conv_90d_prob AS REAL) END) AS conv_90,
+           AVG(CASE WHEN m.segment_tag IN ('Past Pax', 'Previous Buyer') THEN CAST(m.tenure_m01 AS REAL) END) AS retain_30,
+           AVG(CASE WHEN m.segment_tag IN ('Past Pax', 'Previous Buyer') THEN CAST(m.tenure_m02 AS REAL) END) AS retain_60,
+           AVG(CASE WHEN m.segment_tag IN ('Past Pax', 'Previous Buyer') THEN CAST(m.tenure_m03 AS REAL) END) AS retain_90,
+           AVG(CASE WHEN m.segment_tag IN ('Past Pax', 'Previous Buyer') THEN CAST(m.tenure_m06 AS REAL) END) AS retain_180
     FROM Dim_Lead_ML m
-    JOIN Dim_Lead l ON l.LeadId = m.LeadId
+    WHERE 1 = 1${scope.where}
+  `, scope.params) || {};
+  const sample = Number(totals.leads || 0);
+  const risk = Number(totals.risk || 0);
+  const newer = Number(totals.newer || 0);
+  const older = Number(totals.older || 0);
+  const newWindows = [7, 30, 60, 90].map((d) => ({ window: d, rate: totals[`conv_${d}`] || 0, sample: newer }));
+  const retention = [30, 60, 90, 180].map((d) => ({ window: d, rate: totals[`retain_${d}`] || 0, sample: older }));
+
+  const currentMonth = ncrCurrentMonth();
+  const months = {
+    current: currentMonth,
+    previous: currentMonth ? shiftMonth(currentMonth, -1) : "",
+    prior: currentMonth ? shiftMonth(currentMonth, -2) : "",
+    year_ago: currentMonth ? shiftMonth(currentMonth, -12) : "",
+  };
+  const historyCut = get("SELECT date('now', '-12 months') AS d")?.d || "";
+  const rangeStart = [months.year_ago ? `${months.year_ago}-01` : "", historyCut].filter(Boolean).sort()[0] || historyCut;
+  const monthRows = rangeStart ? all(`
+    SELECT substr(l.LeadCreatedDate, 1, 7) AS month,
+           SUM(CASE WHEN l.LeadCreatedDate >= ? THEN 1 ELSE 0 END) AS entered,
+           AVG(CASE WHEN l.LeadCreatedDate >= ? THEN CAST(m.conv_90d_prob AS REAL) END) AS conv_90d,
+           AVG(CASE WHEN l.LeadCreatedDate >= ? THEN CAST(m.tenure_m03 AS REAL) END) AS retain_90d,
+           SUM(CASE WHEN m.segment_tag = 'New to Brand' THEN 1 ELSE 0 END) AS newer,
+           SUM(CASE WHEN m.segment_tag IN ('Past Pax', 'Previous Buyer') THEN 1 ELSE 0 END) AS older,
+           AVG(CASE WHEN m.segment_tag = 'New to Brand' THEN CAST(m.conv_7d_prob AS REAL) END) AS conv_7,
+           AVG(CASE WHEN m.segment_tag = 'New to Brand' THEN CAST(m.conv_30d_prob AS REAL) END) AS conv_30,
+           AVG(CASE WHEN m.segment_tag = 'New to Brand' THEN CAST(m.conv_60d_prob AS REAL) END) AS conv_60,
+           AVG(CASE WHEN m.segment_tag = 'New to Brand' THEN CAST(m.conv_90d_prob AS REAL) END) AS conv_90,
+           AVG(CASE WHEN m.segment_tag IN ('Past Pax', 'Previous Buyer') THEN CAST(m.tenure_m01 AS REAL) END) AS retain_30,
+           AVG(CASE WHEN m.segment_tag IN ('Past Pax', 'Previous Buyer') THEN CAST(m.tenure_m02 AS REAL) END) AS retain_60,
+           AVG(CASE WHEN m.segment_tag IN ('Past Pax', 'Previous Buyer') THEN CAST(m.tenure_m03 AS REAL) END) AS retain_90,
+           AVG(CASE WHEN m.segment_tag IN ('Past Pax', 'Previous Buyer') THEN CAST(m.tenure_m06 AS REAL) END) AS retain_180
+    FROM Dim_Lead l
+    JOIN Dim_Lead_ML m ON m.LeadId = l.LeadId
     WHERE l.LeadCreatedDate IS NOT NULL
       AND l.LeadCreatedDate NOT IN ('', 'null')
-      AND l.LeadCreatedDate >= date('now', '-12 months')
+      AND l.LeadCreatedDate >= ?
       ${scope.where}
     GROUP BY 1
     ORDER BY 1
-  `, scope.params);
+  `, [historyCut, historyCut, historyCut, rangeStart, ...scope.params]) : [];
+
+  const history = monthRows
+    .filter((row) => Number(row.entered || 0) > 0)
+    .map((row) => ({
+      month: row.month,
+      entered: Number(row.entered || 0),
+      conv_90d: row.conv_90d,
+      retain_90d: row.retain_90d,
+    }));
+  const byMonth = new Map(monthRows.map((row) => [row.month, row]));
+  const conversionCompare = ncrCompareRows([7, 30, 60, 90], byMonth, months, "newer", "conv_");
+  const retentionCompare = ncrCompareRows([30, 60, 90, 180], byMonth, months, "older", "retain_");
   const latest = history[history.length - 1];
   const previous = history[history.length - 2];
   const delta = latest && previous ? Number(latest.conv_90d || 0) - Number(previous.conv_90d || 0) : 0;
   const retainDelta = latest && previous ? Number(latest.retain_90d || 0) - Number(previous.retain_90d || 0) : 0;
-  res.json({
+  return {
     windows: newWindows,
     leads: sample,
     risk,
@@ -1767,9 +1850,23 @@ app.get("/api/console/ncr", wrap((req, res) => {
     history_note: latest && previous
       ? `${latest.month} 相对 ${previous.month}：90 天转化${delta >= 0 ? "上升" : "下降"} ${Math.abs(delta * 100).toFixed(1)} 个百分点，90 天留存${retainDelta >= 0 ? "上升" : "下降"} ${Math.abs(retainDelta * 100).toFixed(1)} 个百分点。`
       : "S1 进入事件不足两个月，暂不能比较升降。",
+    current_month: months.current,
+    months,
+    month_note: months.current
+      ? `当前月 ${months.current} 取线索最晚创建月。上月 ${months.previous}，上上月 ${months.prior}，去年该月 ${months.year_ago}。转化按新客 New to Brand 的窗口概率平均，留存按老客 Past Pax / Previous Buyer 的 tenure 平均。`
+      : "还没有可用的线索创建月份。",
+    conversion_compare: conversionCompare,
+    retention_compare: retentionCompare,
     stage: scope.stage,
     category: scope.category,
-  });
+  };
+}
+
+app.get("/api/console/ncr", wrap((req, res) => {
+  const scope = ncrScope(req);
+  const key = `${scope.stage}|${scope.category}`;
+  if (!ncrCache.has(key)) ncrCache.set(key, buildNcrPayload(scope));
+  res.json(ncrCache.get(key));
 }));
 
 function eventDateBound(value) {
@@ -1867,6 +1964,12 @@ app.get("*", (req, res, next) => {
     if (err) res.status(404).json({ error: "frontend not built" });
   });
 });
+
+try {
+  ncrCache.set("|", buildNcrPayload({ stage: "", category: "", where: "", params: [] }));
+} catch (err) {
+  console.error(err);
+}
 
 app.listen(PORT, HOST, () => {
   console.log(`viking api http://${HOST}:${PORT}`);

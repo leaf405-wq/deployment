@@ -242,7 +242,9 @@ function CohortHeatmap({ cohort }) {
 }
 
 function formatChartValue(value, unit, precise = false) {
-  const n = Number(value) || 0;
+  if (value == null || value === "") return "—";
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "—";
   if (unit === "%") {
     const pctValue = n * (n <= 1 ? 100 : 1);
     return precise ? `${pctValue.toFixed(1)}%` : `${Math.round(pctValue)}%`;
@@ -251,13 +253,17 @@ function formatChartValue(value, unit, precise = false) {
   return n.toFixed(n >= 10 ? 0 : 1);
 }
 
-function LineChart({ labels, series, unit = "", pointLabels = false, axisTitle = "", tall = false, precise = false }) {
+function LineChart({ labels, series, unit = "", pointLabels = false, axisTitle = "", tall = false, history = false, precise = false }) {
   const width = 420;
-  const height = tall ? 268 : 210;
-  const pad = { l: 46, r: 18, t: tall ? 46 : 22, b: axisTitle ? 42 : 32 };
-  const values = series.flatMap((s) => s.values.map((v) => Number(v) || 0));
-  const max = Math.max(...values, 0.01);
-  const min = Math.min(...values, 0);
+  const height = history ? 420 : tall ? 268 : 210;
+  const pad = { l: 46, r: 18, t: history ? 36 : tall ? 46 : 22, b: axisTitle ? 42 : 32 };
+  const values = series.flatMap((s) => s.values.map((v) => (v == null || v === "" ? null : Number(v))).filter((v) => Number.isFinite(v)));
+  const dataMax = Math.max(...values, 0.01);
+  const dataMin = values.length ? Math.min(...values) : 0;
+  const fit = history && values.length > 0;
+  const padSpan = Math.max((dataMax - dataMin) * 0.18, 0.02);
+  const max = fit ? dataMax + padSpan : dataMax;
+  const min = fit ? Math.max(0, dataMin - padSpan) : Math.min(...values, 0);
   const span = max - min || 1;
   const x = (i) => pad.l + (i * (width - pad.l - pad.r)) / Math.max(labels.length - 1, 1);
   const y = (v) => pad.t + (1 - ((Number(v) || 0) - min) / span) * (height - pad.t - pad.b);
@@ -265,7 +271,7 @@ function LineChart({ labels, series, unit = "", pointLabels = false, axisTitle =
   const showLabels = pointLabels || series.length === 1;
   const stacked = showLabels && series.length > 1;
   return (
-    <svg className={`chart-svg${tall ? " chart-svg-tall" : ""}`} viewBox={`0 0 ${width} ${height}`}>
+    <svg className={`chart-svg${history ? " chart-svg-history" : tall ? " chart-svg-tall" : ""}`} viewBox={`0 0 ${width} ${height}`}>
       {[0, 0.5, 1].map((t) => {
         const value = max - t * span;
         const yy = pad.t + t * (height - pad.t - pad.b);
@@ -284,24 +290,27 @@ function LineChart({ labels, series, unit = "", pointLabels = false, axisTitle =
             fill="none"
             stroke={s.color}
             strokeWidth="2.2"
-            points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(" ")}
+            points={s.values.map((v, i) => (v == null || v === "" ? null : `${x(i)},${y(v)}`)).filter(Boolean).join(" ")}
           />
           {s.values.map((v, i) => (
+            v == null || v === "" ? null : (
             <g key={`${s.name}-${i}`}>
               <circle cx={x(i)} cy={y(v)} r="3" fill={s.color} />
               {!showLabels && series.length <= 3 && series.length > 1 && <text x={x(i)} y={y(v) - 7 - (series.indexOf(s) * 9)} textAnchor="middle" fontSize="9" fontWeight="700" fill={s.color}>{formatChartValue(v, unit, precise)}</text>}
               {!showLabels && series.length > 3 && i === s.values.length - 1 && <text x={x(i) - 4} y={y(v) - 7} textAnchor="end" fontSize="8" fontWeight="700" fill={s.color}>{formatChartValue(v, unit, precise)}</text>}
             </g>
+            )
           ))}
         </g>
       ))}
       {showLabels && labels.map((_, i) => {
-        const items = series.map((s) => ({
+        const items = series.filter((s) => s.values[i] != null && s.values[i] !== "").map((s) => ({
           name: s.name,
           color: s.color,
           text: formatChartValue(s.values[i], unit, precise),
           py: y(s.values[i]),
         })).sort((a, b) => a.py - b.py);
+        if (!items.length) return null;
         if (!stacked) {
           return items.map((item) => (
             <text key={`${item.name}-${i}`} x={x(i)} y={item.py - 7} textAnchor="middle" fontSize="9" fontWeight="700" fill={item.color}>{item.text}</text>
@@ -429,6 +438,32 @@ function RouteMultiSelect({ selected, onChange, live }) {
       </div>
     </div>
   );
+}
+
+const NCR_MONTH_SERIES = [
+  { key: "current", name: "当前月", color: "#2E7D5B" },
+  { key: "previous", name: "上月", color: "#2E4C70" },
+  { key: "prior", name: "上上月", color: "#B8860B" },
+  { key: "year_ago", name: "去年该月", color: "#C0392B" },
+];
+
+function ncrRateText(rate) {
+  return rate == null ? "—" : pct(rate);
+}
+
+function ncrMomMark(delta) {
+  if (delta == null || !Number.isFinite(Number(delta))) return null;
+  const points = Math.round(Number(delta) * 1000) / 10;
+  const sign = points > 0 ? "+" : "";
+  return { text: `（${sign}${points.toFixed(1)}%）`, cls: points > 0 ? "up" : points < 0 ? "down" : "" };
+}
+
+function ncrMonthSeries(rows, months) {
+  return NCR_MONTH_SERIES.map((item) => ({
+    name: months?.[item.key] ? `${item.name} ${months[item.key]}` : item.name,
+    color: item.color,
+    values: (rows || []).map((row) => row?.[item.key]?.rate ?? null),
+  }));
 }
 
 function ChartLegend({ series, unit = "", precise = false }) {
@@ -699,6 +734,8 @@ export default function App() {
   const [demoBusy, setDemoBusy] = useState(false);
   const [live, setLive] = useState(false);
   const crmReadyRef = useRef(false);
+  const ncrReadyRef = useRef(false);
+  const restStartedRef = useRef(false);
   const [voyagePage, setVoyagePage] = useState(1);
   const [focusPage, setFocusPage] = useState(1);
   const [crmPage, setCrmPage] = useState(1);
@@ -729,6 +766,8 @@ export default function App() {
           return;
         }
         const startRest = () => {
+          if (restStartedRef.current) return;
+          restStartedRef.current = true;
           loadConsoleRest()
             .then((rest) => {
               if (rest.viking) setViking(rest.viking);
@@ -738,13 +777,14 @@ export default function App() {
             })
             .catch(() => {});
         };
-        if ((location.hash.slice(1) || "tower") === "crm") {
+        const startHash = location.hash.slice(1) || "tower";
+        if (startHash === "crm") {
           const waitForCrm = () => {
             if (crmReadyRef.current) startRest();
             else setTimeout(waitForCrm, 40);
           };
           waitForCrm();
-        } else {
+        } else if (startHash !== "ncr") {
           startRest();
         }
       })
@@ -784,6 +824,7 @@ export default function App() {
 
   useEffect(() => {
     const handle = setTimeout(() => {
+      if (view !== "crm") return;
       if (!live && (location.hash.slice(1) || "tower") !== "crm") return;
       setCrmBusy(true);
       api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort, page: crmPage, size: 20 })
@@ -813,13 +854,26 @@ export default function App() {
         });
     }, 0);
     return () => clearTimeout(handle);
-  }, [search, stageFilter, categoryFilter, crmSort, crmPage, live]);
+  }, [search, stageFilter, categoryFilter, crmSort, crmPage, live, view]);
 
 
 
   useEffect(() => {
+    if (!live || view === "ncr" || view === "crm" || restStartedRef.current) return;
+    restStartedRef.current = true;
+    loadConsoleRest()
+      .then((rest) => {
+        if (rest.viking) setViking(rest.viking);
+        if (rest.agent) setAgent(rest.agent);
+        if (rest.tables) setTables(rest.tables);
+        if (rest.demo) setDemo(rest.demo);
+      })
+      .catch(() => {});
+  }, [live, view]);
+
+  useEffect(() => {
     if (!live) return;
-    if (view === "crm") return;
+    if (view === "crm" || view === "ncr") return;
     const request = api.tower({ voyagePage, focusPage }).then((data) => setTower((prev) => ({ ...data, history: data.history || prev?.history }))).catch(() => {});
     if (view === "tower" || !tower) track(request);
   }, [voyagePage, focusPage, live, view]);
@@ -851,7 +905,9 @@ export default function App() {
     let cancelled = false;
     const request = api.ncr({ stage: ncrStage, category: ncrCategory }).then((data) => {
       if (!cancelled) setNcr(data);
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => {
+      ncrReadyRef.current = true;
+    });
     if (ncr) track(request);
     return () => {
       cancelled = true;
@@ -1476,8 +1532,8 @@ export default function App() {
 
           {view === "ncr" && ncr && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">NCR 结果闭合</div><div className="page-sub">新客转化、老客留存、客单价与 NCR · 高风险 {num(ncr.risk)} 人 · S1–S7 与 8 个动态分群</div></div></div>
-              <PageMeta shown={(ncr.newWindows || ncr.windows || []).length + (ncr.retention || []).length} page={1} pages={1} total={ncr.leads} unit="人" />
+              <div className="page-head"><div><div className="page-title">NCR 结果闭合</div><div className="page-sub">新客转化、老客留存与 NCR · 高风险 {num(ncr.risk)} 人 · S1–S7 与 8 个动态分群{ncr.current_month ? ` · 当前月 ${ncr.current_month}` : ""}</div></div></div>
+              <PageMeta shown={(ncr.conversion_compare || ncr.newWindows || ncr.windows || []).length + (ncr.retention_compare || ncr.retention || []).length} page={1} pages={1} total={ncr.leads} unit="人" />
               <div className="card mb16"><div className="card-b" style={{ padding: "12px 16px" }}>
                 <div className="chips">
                   <span className={`chip${!ncrStage ? " on" : ""}`} onClick={() => setNcrStage("")}>全部阶段</span>
@@ -1492,37 +1548,38 @@ export default function App() {
                   ))}
                 </div>
               </div></div>
-              <div className="grid g4 mb16">
-                <div className="card model"><div className="mh"><div className="mn">转化打分</div><span className="badge b-navy">预测</span></div><div className="md">新客这个窗口会不会转化</div></div>
-                <div className="card model"><div className="mh"><div className="mn">留存</div><span className="badge b-navy">预测</span></div><div className="md">老客再联系后的留存</div></div>
-                <div className="card model"><div className="mh"><div className="mn">分群</div><span className="badge b-navy">分群</span></div><div className="md">人落在 8 页里的哪一个</div></div>
-                <div className="card model"><div className="mh"><div className="mn">回归</div><span className="badge b-navy">解释</span></div><div className="md">客单价和 NCR 由什么组成</div></div>
-              </div>
+              {ncr.month_note && <div className="note mb16">{ncr.month_note}</div>}
               <div className="grid g2 mb16">
-                <div className="card"><div className="card-h"><div className="card-t">新客 · 转化</div><span className="tiny">样本 {num(ncr.newer ?? ncr.leads)} · 显示 {(ncr.newWindows || ncr.windows || []).length} 行 · 第 1 / 1 页</span></div>
-                  <table><thead><tr><th>窗口</th><th>转化率</th><th>样本</th><th>这一窗在看什么</th></tr></thead><tbody>
-                    {(ncr.newWindows || ncr.windows || []).map((w) => <tr key={w.window}><td><b>{w.window} 天</b></td><td><b>{pct(w.rate)}</b></td><td>{num(w.sample)}</td><td>{w.window <= 30 ? "有没有进入互动" : w.window <= 60 ? "有没有发出报价" : "有没有付订金"}</td></tr>)}
+                <div className="card"><div className="card-h"><div className="card-t">新客 · 转化</div><span className="tiny">当前月样本 {num(ncr.conversion_compare?.[0]?.sample ?? ncr.newer ?? ncr.leads)} · 显示 {(ncr.conversion_compare || ncr.newWindows || ncr.windows || []).length} 行 · 第 1 / 1 页</span></div>
+                  <table className="ncr-compare"><thead><tr><th>窗口</th><th>当前月{ncr.months?.current ? ` ${ncr.months.current}` : ""}</th><th>上月 (MoM){ncr.months?.previous ? ` ${ncr.months.previous}` : ""}</th><th>上上月{ncr.months?.prior ? ` ${ncr.months.prior}` : ""}</th><th>去年该月{ncr.months?.year_ago ? ` ${ncr.months.year_ago}` : ""}</th><th>样本</th></tr></thead><tbody>
+                    {(ncr.conversion_compare || []).map((w) => {
+                      const mom = ncrMomMark(w.mom_delta);
+                      return <tr key={w.window}><td><b>{w.window} 天</b></td><td><b>{ncrRateText(w.current?.rate)}</b>{mom && <span className={`ncr-mom ${mom.cls}`}>{mom.text}</span>}</td><td>{ncrRateText(w.previous?.rate)}</td><td>{ncrRateText(w.prior?.rate)}</td><td>{ncrRateText(w.year_ago?.rate)}</td><td>{num(w.sample)}</td></tr>;
+                    })}
                   </tbody></table>
                 </div>
-                <div className="card"><div className="card-h"><div className="card-t">老客 · 留存</div><span className="tiny">样本 {num(ncr.older ?? ncr.leads)} · 显示 {(ncr.retention || []).length} 行 · 第 1 / 1 页</span></div>
-                  <table><thead><tr><th>窗口</th><th>留存率</th><th>样本</th><th>这一窗在看什么</th></tr></thead><tbody>
-                    {(ncr.retention || []).map((w) => <tr key={w.window}><td><b>{w.window} 天</b></td><td><b>{pct(w.rate)}</b></td><td>{num(w.sample)}</td><td>{w.window <= 30 ? "仍有有效接触" : w.window <= 90 ? "没有取消也没有沉默" : "半年后仍可联系"}</td></tr>)}
+                <div className="card"><div className="card-h"><div className="card-t">老客 · 留存</div><span className="tiny">当前月样本 {num(ncr.retention_compare?.[0]?.sample ?? ncr.older ?? ncr.leads)} · 显示 {(ncr.retention_compare || ncr.retention || []).length} 行 · 第 1 / 1 页</span></div>
+                  <table className="ncr-compare"><thead><tr><th>窗口</th><th>当前月{ncr.months?.current ? ` ${ncr.months.current}` : ""}</th><th>上月 (MoM){ncr.months?.previous ? ` ${ncr.months.previous}` : ""}</th><th>上上月{ncr.months?.prior ? ` ${ncr.months.prior}` : ""}</th><th>去年该月{ncr.months?.year_ago ? ` ${ncr.months.year_ago}` : ""}</th><th>样本</th></tr></thead><tbody>
+                    {(ncr.retention_compare || []).map((w) => {
+                      const mom = ncrMomMark(w.mom_delta);
+                      return <tr key={w.window}><td><b>{w.window} 天</b></td><td><b>{ncrRateText(w.current?.rate)}</b>{mom && <span className={`ncr-mom ${mom.cls}`}>{mom.text}</span>}</td><td>{ncrRateText(w.previous?.rate)}</td><td>{ncrRateText(w.prior?.rate)}</td><td>{ncrRateText(w.year_ago?.rate)}</td><td>{num(w.sample)}</td></tr>;
+                    })}
                   </tbody></table>
                 </div>
               </div>
               <div className="grid g2 mb16">
-                <div className="card"><div className="card-h"><div className="card-t">转化窗口曲线</div><span className="tiny">新客</span></div>
+                <div className="card"><div className="card-h"><div className="card-t">转化窗口曲线</div><span className="tiny">新客 · 当前月为绿色</span></div>
                   <div className="card-b">
-                    <ChartLegend unit="%" series={[{ name: "转化率", color: "#2E4C70", values: (ncr.newWindows || ncr.windows || []).map((w) => w.rate) }]} />
-                    <LineChart unit="%" labels={(ncr.newWindows || ncr.windows || []).map((w) => `${w.window}天`)} series={[{ name: "转化", color: "#2E4C70", values: (ncr.newWindows || ncr.windows || []).map((w) => w.rate) }]} />
+                    <ChartLegend unit="%" series={ncrMonthSeries(ncr.conversion_compare, ncr.months)} />
+                    <LineChart unit="%" labels={(ncr.conversion_compare || []).map((w) => `${w.window}天`)} series={ncrMonthSeries(ncr.conversion_compare, ncr.months)} />
                   </div>
                 </div>
-                <div className="card"><div className="card-h"><div className="card-t">老客留存曲线</div><span className="tiny">老客</span></div>
+                <div className="card"><div className="card-h"><div className="card-t">老客留存曲线</div><span className="tiny">老客 · 当前月为绿色</span></div>
                   <div className="card-b">
-                    {Number(ncr.older) > 0 ? (
+                    {(ncr.retention_compare || []).some((row) => Number(row.current?.sample || row.sample || 0) > 0) ? (
                       <>
-                        <ChartLegend unit="%" series={[{ name: "留存率", color: "#2E7D5B", values: (ncr.retention || []).map((w) => w.rate) }]} />
-                        <LineChart unit="%" labels={(ncr.retention || []).map((w) => `${w.window}天`)} series={[{ name: "留存", color: "#2E7D5B", values: (ncr.retention || []).map((w) => w.rate) }]} />
+                        <ChartLegend unit="%" series={ncrMonthSeries(ncr.retention_compare, ncr.months)} />
+                        <LineChart unit="%" labels={(ncr.retention_compare || []).map((w) => `${w.window}天`)} series={ncrMonthSeries(ncr.retention_compare, ncr.months)} />
                       </>
                     ) : <div className="note">当前阶段或分群下没有老客样本，留存曲线不画。</div>}
                   </div>
@@ -1533,36 +1590,22 @@ export default function App() {
                   <div className="note" style={{ marginBottom: 10 }}>{ncr.history_note || "选择阶段或分群后，比较各月进入 S1 的转化和留存是上升还是下降。"}</div>
                   {(ncr.history || []).length > 0 && (
                     <>
-                      <ChartLegend unit="%" series={[
+                      <ChartLegend unit="%" precise series={[
                         { name: "90 天转化", color: "#2E4C70", values: ncr.history.map((row) => row.conv_90d) },
+                      ]} />
+                      <LineChart history precise unit="%" labels={ncr.history.map((row) => row.month.slice(2))} series={[
+                        { name: "转化", color: "#2E4C70", values: ncr.history.map((row) => row.conv_90d) },
+                      ]} />
+                      <ChartLegend unit="%" precise series={[
                         { name: "90 天留存", color: "#2E7D5B", values: ncr.history.map((row) => row.retain_90d) },
                       ]} />
-                      <LineChart unit="%" labels={ncr.history.map((row) => row.month.slice(2))} series={[
-                        { name: "转化", color: "#2E4C70", values: ncr.history.map((row) => row.conv_90d) },
+                      <LineChart history precise unit="%" labels={ncr.history.map((row) => row.month.slice(2))} series={[
                         { name: "留存", color: "#2E7D5B", values: ncr.history.map((row) => row.retain_90d) },
                       ]} />
                       <div className="tiny" style={{ marginTop: 8 }}>各月进入人数 {ncr.history.map((row) => `${row.month.slice(2)} ${num(row.entered)}`).join(" · ")}</div>
                     </>
                   )}
                 </div>
-              </div>
-              <div className="grid g23">
-                <div className="card"><div className="card-h"><div className="card-t">结果集交回五个部门</div></div><div className="card-b">
-                  <div className="kv"><span>技术部</span><span>特征、切分、模型版本；挂起和冲突退回身份页</span></div>
-                  <div className="kv"><span>财务部</span><span>解释每客收入；客单价、成本、未付尾款单列</span></div>
-                  <div className="kv"><span>运营部</span><span>老客留存；预订和履约阶段的尾款、护照、投诉</span></div>
-                  <div className="kv"><span>营销部</span><span>写回警示：今日必打、沉默、取消挽回</span></div>
-                  <div className="kv"><span>业务部</span><span>新客转化；按渠道决定先打哪批</span></div>
-                  <div className="note" style={{ marginTop: 14 }}>闭合：标签 → 警示 → 样本 → 五部门结果集 → 回写与反馈。</div>
-                </div></div>
-                <div className="card"><div className="card-h"><div className="card-t">客单价 / 成本 / 盈利口径</div></div><div className="card-b">
-                  <div style={{ fontSize: 12, lineHeight: 1.9, color: "var(--body)" }}>
-                    <p><b style={{ color: "var(--navy)" }}>客单价</b> 新客首单、老客复购分开算。</p>
-                    <p><b style={{ color: "var(--navy)" }}>成本</b> 每条有效线索的成本和它带来的收入一起看。</p>
-                    <p><b style={{ color: "var(--navy)" }}>盈利</b> 净贡献读每客收入；尾款未付单列。</p>
-                  </div>
-                  <div className="note" style={{ marginTop: 14 }}>预测项：客单价、收入、舱位使用率、留存率。</div>
-                </div></div>
               </div>
             </section>
           )}

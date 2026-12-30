@@ -38,6 +38,10 @@ export function getDb() {
         ON Dim_Lead_ML(stage_pred, CAST(ml_propensity_prob AS REAL));
       CREATE INDEX IF NOT EXISTS idx_lead_ml_risk_prob_real
         ON Dim_Lead_ML(CAST(ncr_risk_score AS REAL), CAST(ml_propensity_prob AS REAL));
+      CREATE INDEX IF NOT EXISTS idx_lead_ml_leadid
+        ON Dim_Lead_ML(LeadId);
+      CREATE INDEX IF NOT EXISTS idx_lead_created
+        ON Dim_Lead(LeadCreatedDate);
     `);
   }
   return db;
