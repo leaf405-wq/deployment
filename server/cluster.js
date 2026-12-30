@@ -1208,3 +1208,24 @@ export function clusterLabel(categoryId, model = cache) {
   if (!group) return "";
   return `${group.category_id} ${group.name}`;
 }
+
+export function readClusterCategories() {
+  try {
+    const model = JSON.parse(fs.readFileSync(modelPath(), "utf8"));
+    if (!Array.isArray(model?.groups)) return { built_at: "", categories: [] };
+    return {
+      built_at: model.built_at || "",
+      categories: model.groups.map((group) => ({
+        category_id: group.category_id,
+        category: `${group.category_id} ${group.name}`,
+        count: group.list_count ?? group.count,
+      })),
+    };
+  } catch {
+    return { built_at: "", categories: [] };
+  }
+}
+
+export function clusterAssignPath() {
+  return assignPath();
+}
