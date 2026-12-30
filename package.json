@@ -1,15 +1,30 @@
 {
-  "name": "neon-serpent",
+  "name": "viking-call-center-plus",
   "private": true,
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1 --port 45321",
-    "build": "tsc && vite build",
-    "preview": "vite preview --host 127.0.0.1 --port 45321"
+    "db:load": "python3 python/load_s3.py",
+    "db:score": "python3 python/score_ml.py",
+    "db:publish": "python3 python/publish_s3.py",
+    "db": "python3 python/run_pipeline.py",
+    "server": "node server/index.js",
+    "client": "vite --config client/vite.config.js",
+    "dev": "npm run db && concurrently -k \"npm run server\" \"npm run client\"",
+    "build": "vite build --config client/vite.config.js",
+    "preview": "vite preview --config client/vite.config.js",
+    "start": "node server/index.js"
+  },
+  "dependencies": {
+    "@vitejs/plugin-react": "^4.4.1",
+    "better-sqlite3": "^13.2.0",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "vite": "^6.3.5"
   },
   "devDependencies": {
-    "typescript": "~5.9.3",
-    "vite": "^6.3.5"
+    "concurrently": "^9.1.2"
   }
 }

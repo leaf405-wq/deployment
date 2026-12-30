@@ -1,31 +1,48 @@
-# Neon Serpent
+# Viking Call Center+ 控制台
 
-专业贪吃蛇：精美光影、方向键操控、NPC 自动变长，撞到 NPC 即失败。10 关地图从 `20×20` 到 `100×100`（大地图自动镜头跟随）。
+本分支只包含本地 Call Center+ 控制台：React 前端、Node.js API、Python 装库与评分。源数据是 AWS 中国区 S3 桶 `viking-dbx-s3` 的 CSV。本地 SQLite、S3 下载和 CRM 缓存留在本机，不入库。
 
-## ▶ 点这里玩（公网入口）
+## 安装
 
-# [Neon Serpent — Play](https://leaf405-wq.github.io/deployment/)
+在仓库根目录执行：
 
-打开后：**选关 → 点「Play 开始游戏」**（也可双击关卡）。请用这个 GitHub Pages 链接，不要用 `127.0.0.1`。
+```bash
+python3 -m pip install -r python/requirements.txt
+npm install
+```
 
-## 操作
+运行前设置凭证，不要把密钥写进仓库：
 
-| 操作 | 作用 |
-|------|------|
-| **Play 开始游戏** | 进入当前关卡 |
-| 双击关卡卡片 | 直接开打该关 |
-| `↑↓←→` / `WASD` | 移动 |
-| `空格` / `P` | 暂停 |
+```bash
+export AWS_ACCESS_KEY_ID=...
+export AWS_SECRET_ACCESS_KEY=...
+export AWS_DEFAULT_REGION=cn-northwest-1
+```
+
+首次使用或需要刷新本地库时：
+
+```bash
+python3 python/run_pipeline.py
+```
+
+已有本机 `data/viking.db` 时可跳过装库。把该文件放到仓库根目录的 `data/` 下即可。
 
 ## 本地运行
 
+API 监听 8787，预览监听 4173：
+
 ```bash
-npm install
-npm run dev
+npm run server
 ```
 
-构建（输出到 `docs/`，供 GitHub Pages）：
+另一个终端：
 
 ```bash
 npm run build
+npm run preview
 ```
+
+- 控制台: http://127.0.0.1:4173
+- API: http://127.0.0.1:8787
+
+开发热更新可用 `npm run client`，地址是 http://127.0.0.1:5173。
