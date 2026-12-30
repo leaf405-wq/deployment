@@ -252,6 +252,11 @@ tbody tr:hover{background:#F4F8FC!important}
 .chart-legend i{display:inline-block;width:13px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px}
 .chart-svg{width:100%;height:190px;display:block}
 .chart-svg-tall{height:268px}
+.chart-svg-history{height:280px}
+.ncr-mom{margin-left:6px;font-weight:700}
+.ncr-mom.up{color:var(--green)}
+.ncr-mom.down{color:var(--red)}
+.ncr-compare td,.ncr-compare th{white-space:nowrap}
 .chart-stat{font-size:10px;color:var(--muted);margin-top:5px;line-height:1.6}
 .chart-stat b{color:var(--navy)}
 .cm-head{display:flex;font-size:10px;color:var(--muted);margin-bottom:6px}
