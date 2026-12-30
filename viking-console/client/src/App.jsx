@@ -20,6 +20,82 @@ const NAV = [
   ["经营与治理", [["tower", "经营总览"], ["ml", "预测监控"], ["ml2", "预测验证"], ["ml3", "销量仿真"], ["sec", "安全管控"], ["ncr", "NCR 结果"], ["chat", "问数"]]],
 ];
 
+function NavIcon({ id }) {
+  const common = { viewBox: "0 0 24 24", "aria-hidden": "true", strokeLinecap: "round", strokeLinejoin: "round" };
+  if (id === "VikingID") {
+    return (
+      <svg {...common}>
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+        <circle cx="9" cy="7" r="4" />
+        <path d="M19 8v6M16 11h6" />
+      </svg>
+    );
+  }
+  if (id === "crm") {
+    return (
+      <svg {...common}>
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="M3 9h18M9 9v11" />
+      </svg>
+    );
+  }
+  if (id === "data") {
+    return (
+      <svg {...common}>
+        <ellipse cx="12" cy="6" rx="8" ry="3" />
+        <path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6" />
+        <path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
+      </svg>
+    );
+  }
+  if (id === "agent") {
+    return (
+      <svg {...common}>
+        <rect x="6" y="4" width="12" height="17" rx="2" />
+        <path d="M9 4.5h6V7H9z" />
+        <path d="M9 11h6M9 15h6" />
+      </svg>
+    );
+  }
+  if (id === "ml2") {
+    return (
+      <svg {...common}>
+        <path d="M4 7h16M4 12h16M4 17h16" />
+        <circle cx="9" cy="7" r="1.6" />
+        <circle cx="15" cy="12" r="1.6" />
+        <circle cx="11" cy="17" r="1.6" />
+      </svg>
+    );
+  }
+  if (id === "ml3") {
+    return (
+      <svg {...common}>
+        <path d="M6 20V10M12 20V4M18 20v-7" />
+      </svg>
+    );
+  }
+  if (id === "sec") {
+    return (
+      <svg {...common}>
+        <path d="M12 3 5 6v6c0 4.5 3 7.4 7 9 4-1.6 7-4.5 7-9V6l-7-3z" />
+        <path d="m9 12 2 2 4-4" />
+      </svg>
+    );
+  }
+  if (id === "chat") {
+    return (
+      <svg {...common}>
+        <path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <path d="M4 16.5 9.2 11l3.3 3.2L20 7" />
+    </svg>
+  );
+}
+
 function LoadingMark() {
   return (
     <div className="load-mask" role="status" aria-live="polite" aria-label="Loading">
@@ -969,7 +1045,11 @@ export default function App() {
             <div key={cap}>
               <div className="nav-cap" style={{ marginTop: cap === "工作台" ? 0 : 14 }}>{cap}</div>
               {items.map(([id, label]) => (
-                <div key={id} className={`nav-item${view === id ? " on" : ""}`} onClick={() => go(id)}>{label}</div>
+                <div key={id} className={`nav-item${view === id ? " on" : ""}`} onClick={() => go(id)}>
+                  <NavIcon id={id} />
+                  <span className="nav-label">{label}</span>
+                  {id === "crm" ? <span className="tag">8 页</span> : null}
+                </div>
               ))}
             </div>
           ))}
