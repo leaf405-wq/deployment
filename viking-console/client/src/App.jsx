@@ -138,12 +138,14 @@ function mixRgb(a, b, t) {
 function cohortRgb(rate) {
   if (rate == null || !Number.isFinite(Number(rate))) return null;
   const raw = Math.max(0, Math.min(1, Number(rate)));
-  // Stay rates on this chart sit near 50–93. Stretch that band so 93 is green and 53 is red.
-  const t = Math.max(0, Math.min(1, (raw - 0.5) / 0.45));
+  // Color follows conversion, green at the high end and red at the low end.
+  // 60% is green, 10% is the pale critical band, and values under 10% lean red.
   const red = [184, 58, 46];
-  const amber = [214, 154, 28];
+  const pale = [214, 196, 150];
   const green = [34, 128, 72];
-  return t < 0.5 ? mixRgb(red, amber, t / 0.5) : mixRgb(amber, green, (t - 0.5) / 0.5);
+  if (raw <= 0.1) return mixRgb(red, pale, raw / 0.1);
+  if (raw >= 0.6) return green;
+  return mixRgb(pale, green, (raw - 0.1) / 0.5);
 }
 
 function cohortTone(rate) {
@@ -173,7 +175,7 @@ function CohortCell({ cell }) {
   const stayPct = cohortPct(cell.rate);
   const convPct = cohortPct(cell.conversion);
   const text = stayPct == null || convPct == null ? null : `${convPct}%/${stayPct}%`;
-  const bg = cohortTone(cell.rate);
+  const bg = cohortTone(cell.conversion);
   const title = cell.sample
     ? `样本 ${cell.sample}（创建已满该月，未满该月不计入分母） · 成交比例 ${convPct ?? "—"}% · 存续率 ${stayPct ?? "—"}%`
     : "未满该月龄，不计入分母";
@@ -199,7 +201,7 @@ function CohortCell({ cell }) {
     <div
       ref={ref}
       className={`cohort-cell${text == null ? " empty" : ""}`}
-      style={bg ? { background: bg, color: cohortInk(cell.rate) } : undefined}
+      style={bg ? { background: bg, color: cohortInk(cell.conversion) } : undefined}
       title={title}
     >
       {text == null ? "—" : text}
@@ -234,7 +236,7 @@ function CohortHeatmap({ cohort }) {
           ))}
         </tbody>
       </table>
-      <div className="cohort-legend"><span>高</span><i /><span>低</span><span>格子为转化率/存续率。第一个百分数是成交人数比例（IsConverted），第二个是平均存续率（tenure_mNN）。未满 N 个月的线索不计入该列分母。</span></div>
+      <div className="cohort-legend"><span>高</span><i /><span>低</span><span>格子为转化率/存续率。颜色按转化率：60% 偏绿，10% 临界为淡绿红，低于 10% 偏红。第一个百分数是成交人数比例（IsConverted），第二个是平均存续率（tenure_mNN）。未满 N 个月的线索不计入该列分母。</span></div>
     </div>
   );
 }
