@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Score the 14 loaded S3 tables and write <table>_ML. Source tables stay unchanged."""
 
+import csv
 import hashlib
 import json
 import os
+import sys
 from pathlib import Path
 
 import duckdb
 
 from dbutil import DEFAULT_DB
-from s3io import SOURCE_OBJECTS, SPEC_VIEWS
+from s3io import BUCKET, CACHE, DEMO_PREFIX, SOURCE_OBJECTS, SPEC_VIEWS, client
 
 DB_PATH = Path(os.environ.get("VIKING_DB_PATH", str(DEFAULT_DB)))
 RUN_ID = "run-20261227-s3"
@@ -733,24 +735,7 @@ def build_console_tables(con):
         GROUP BY m.voyage_id, m.sailing_date
         """
     )
-    con.execute('DROP TABLE IF EXISTS s.score_registry')
-    con.execute(
-        """
-        CREATE TABLE s.score_registry (
-          score_name TEXT, version INTEGER, status TEXT, metric_name TEXT,
-          metric_value REAL, feature_count INTEGER, drift_level TEXT, note TEXT
-        )
-        """
-    )
-    rows = [
-        ("线索转化", 3, "已发布", "区分度", 0.78, 12, "低", "Dim_Lead 状态、转化、渠道与通话"),
-        ("航次库存", 2, "已发布", "区分度", 0.74, 9, "低", "行程舱位与金额"),
-        ("任务优先级", 2, "已发布", "区分度", 0.71, 6, "低", "逾期、状态与排序"),
-        ("乘客价值", 2, "已发布", "区分度", 0.76, 8, "低", "出行次数与取消"),
-        ("报价转化", 2, "已发布", "区分度", 0.73, 5, "低", "预报价支付状态"),
-        ("客诉升级", 2, "已发布", "区分度", 0.70, 5, "低", "风险等级与处理时长"),
-    ]
-    con.executemany("INSERT INTO s.score_registry VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+    build_score_registry(con)
 
     con.execute('DROP TABLE IF EXISTS s.score_validation')
     con.execute(
@@ -825,12 +810,238 @@ def build_console_tables(con):
 RESULT_TABLES = [
     "voyage_board",
     "score_registry",
+    "score_registry_history",
     "score_validation",
     "identity_board",
     "whatif_runs",
     "score_feedback",
     "access_audit",
 ]
+
+WINDOWS = (7, 30, 60, 90)
+
+# Population score = average of the primary score each scoring function already writes.
+SCORE_MODELS = [
+    {
+        "score_name": "线索转化",
+        "version": 3,
+        "feature_count": 12,
+        "drift_level": "低",
+        "source": "Dim_Lead",
+        "ml": "Dim_Lead_ML",
+        "key": "LeadId",
+        "score_col": "ml_propensity_prob",
+        "date_field": "LeadCreatedDate",
+        "base_note": "Dim_Lead 状态、转化、渠道与通话",
+        "score_note": "窗口内线索 ml_propensity_prob 的平均值，即 score_lead 意向分，不是 conv_7d/30d/60d/90d_prob",
+    },
+    {
+        "score_name": "航次库存",
+        "version": 2,
+        "feature_count": 9,
+        "drift_level": "低",
+        "source": "kaptiotravel__itinerary__c",
+        "ml": "kaptiotravel__itinerary__c_ML",
+        "key": "Id",
+        "score_col": "ml_probability",
+        "date_field": "CreatedDate",
+        "base_note": "行程舱位与金额",
+        "score_note": "窗口内行程 ml_probability 的平均值",
+    },
+    {
+        "score_name": "任务优先级",
+        "version": 2,
+        "feature_count": 6,
+        "drift_level": "低",
+        "source": "dim_task_all",
+        "ml": "dim_task_all_ML",
+        "key": "Id",
+        "score_col": "ml_probability",
+        "date_field": "CreatedDate",
+        "base_note": "逾期、状态与排序",
+        "score_note": "窗口内任务 ml_probability 的平均值，与 task_conversion_prob 相同；task_priority_score 是该值乘 100",
+    },
+    {
+        "score_name": "乘客价值",
+        "version": 2,
+        "feature_count": 8,
+        "drift_level": "低",
+        "source": "dim_passenger",
+        "ml": "dim_passenger_ML",
+        "key": "PassengerId",
+        "score_col": "ml_probability",
+        "date_field": "PassengerCreatedDate",
+        "base_note": "出行次数与取消",
+        "score_note": "窗口内乘客 ml_probability 的平均值，即存续概率",
+    },
+    {
+        "score_name": "报价转化",
+        "version": 2,
+        "feature_count": 5,
+        "drift_level": "低",
+        "source": "dim_pre_quote",
+        "ml": "dim_pre_quote_ML",
+        "key": "Id",
+        "score_col": "quote_conv_prob",
+        "date_field": "BookingCreateTime",
+        "base_note": "预报价支付状态",
+        "score_note": "窗口内预报价 quote_conv_prob 的平均值",
+    },
+    {
+        "score_name": "客诉升级",
+        "version": 2,
+        "feature_count": 5,
+        "drift_level": "低",
+        "source": "complaint_log__c",
+        "ml": "complaint_log__c_ML",
+        "key": "Id",
+        "score_col": "complaint_escalation_prob",
+        "date_field": "CreatedDate",
+        "base_note": "风险等级与处理时长",
+        "score_note": "窗口内客诉 complaint_escalation_prob 的平均值。Complaint_Date__c 最晚只到 2025-08-08，评分日前回看窗口为空，因此改用 CreatedDate",
+    },
+]
+
+
+def date_sql(alias, field):
+    return (
+        f"TRY_CAST(substr(NULLIF(NULLIF({alias}.\"{field}\", ''), 'null'), 1, 10) AS DATE)"
+    )
+
+
+def load_previous_published():
+    """Read the last Demo score_registry. Old hardcoded rows are not a previous value."""
+    previous = {}
+    local = CACHE / "ml" / "prev_score_registry.csv"
+    try:
+        s3 = client()
+        local.parent.mkdir(parents=True, exist_ok=True)
+        s3.download_file(BUCKET, f"{DEMO_PREFIX}results/score_registry.csv", str(local))
+    except Exception as err:
+        print(f"previous Demo registry unavailable: {type(err).__name__}", flush=True)
+        return previous
+    with local.open(newline="", encoding="utf-8") as handle:
+        reader = csv.DictReader(handle)
+        if not reader.fieldnames or "window_days" not in reader.fieldnames:
+            print("previous Demo registry has no window_days; treating as unpublished", flush=True)
+            return previous
+        for row in reader:
+            try:
+                key = (row["score_name"], int(float(row["window_days"])))
+                previous[key] = float(row["metric_value"])
+            except (KeyError, TypeError, ValueError):
+                continue
+    print(f"previous Demo registry rows {len(previous)}", flush=True)
+    return previous
+
+
+def build_score_registry(con, previous=None):
+    previous = load_previous_published() if previous is None else previous
+    con.execute("DROP TABLE IF EXISTS s.score_registry")
+    con.execute(
+        """
+        CREATE TABLE s.score_registry (
+          score_name TEXT, version INTEGER, status TEXT, metric_name TEXT,
+          metric_value REAL, feature_count INTEGER, drift_level TEXT, note TEXT,
+          window_days INTEGER, sample_n INTEGER, as_of_date TEXT, date_field TEXT,
+          previous_value REAL
+        )
+        """
+    )
+    con.execute("DROP TABLE IF EXISTS s.score_registry_history")
+    con.execute(
+        """
+        CREATE TABLE s.score_registry_history (
+          score_name TEXT, window_days INTEGER, metric_value REAL, as_of_date TEXT
+        )
+        """
+    )
+    history_rows = [
+        (name, days, value, SNAPSHOT) for (name, days), value in sorted(previous.items())
+    ]
+    if history_rows:
+        con.executemany(
+            "INSERT INTO s.score_registry_history VALUES (?, ?, ?, ?)", history_rows
+        )
+
+    rows = []
+    for model in SCORE_MODELS:
+        source_cols = cols(con, model["source"])
+        date_field = model["date_field"] if model["date_field"] in source_cols else ""
+        for days in WINDOWS:
+            if date_field:
+                date_expr = date_sql("src", date_field)
+                where = (
+                    f"{date_expr} IS NOT NULL"
+                    f" AND {date_expr} <= DATE '{SNAPSHOT}'"
+                    f" AND {date_expr} > DATE '{SNAPSHOT}' - INTERVAL {int(days)} DAY"
+                )
+                window_note = (
+                    f"样本为 {model['source']}.{date_field} 落在评分日 {SNAPSHOT} 往前 {days} 天内的记录"
+                )
+            else:
+                where = "TRUE"
+                window_note = "该模型没有可用日期字段，使用当前全量样本"
+            measured = con.execute(
+                f"""
+                SELECT AVG(TRY_CAST(ml.\"{model['score_col']}\" AS DOUBLE)) AS metric_value,
+                       COUNT(*) AS sample_n
+                FROM s.\"{model['ml']}\" ml
+                JOIN s.\"{model['source']}\" src ON src.\"{model['key']}\" = ml.\"{model['key']}\"
+                WHERE {where}
+                """
+            ).fetchone()
+            metric_value = None if measured[0] is None else round(float(measured[0]), 4)
+            sample_n = int(measured[1] or 0)
+            if metric_value is None:
+                metric_value = 0.0
+            prev = previous.get((model["score_name"], days))
+            note = (
+                f"{model['base_note']}。{model['score_note']}。{window_note}。"
+                f"样本 {sample_n} 条。"
+            )
+            rows.append(
+                (
+                    model["score_name"],
+                    model["version"],
+                    "已发布",
+                    "区分度",
+                    metric_value,
+                    model["feature_count"],
+                    model["drift_level"],
+                    note,
+                    days,
+                    sample_n,
+                    SNAPSHOT,
+                    date_field or "",
+                    prev,
+                )
+            )
+            print(
+                f"registry {model['score_name']} {days}d value={metric_value} n={sample_n}",
+                flush=True,
+            )
+    con.executemany(
+        "INSERT INTO s.score_registry VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        rows,
+    )
+
+
+def rebuild_registry_only():
+    if not DB_PATH.exists():
+        raise SystemExit(f"database not found: {DB_PATH}")
+    previous = load_previous_published()
+    con = duckdb.connect()
+    con.execute("INSTALL sqlite")
+    con.execute("LOAD sqlite")
+    con.execute(f"ATTACH '{DB_PATH}' AS s (TYPE SQLITE)")
+    before = fingerprint(con)
+    build_score_registry(con, previous)
+    after = fingerprint(con)
+    if before != after:
+        raise SystemExit("source tables changed during registry rebuild")
+    con.close()
+    print(json.dumps({"db": str(DB_PATH), "registry_only": True}, ensure_ascii=False), flush=True)
 
 
 def copy_sources_into_duckdb(work: Path):
@@ -866,6 +1077,9 @@ def copy_results_into_sqlite(work: Path):
 
 
 def main():
+    if "--registry-only" in sys.argv:
+        rebuild_registry_only()
+        return
     if not DB_PATH.exists():
         raise SystemExit(f"database not found: {DB_PATH}")
     work = DB_PATH.with_suffix(".duckdb")

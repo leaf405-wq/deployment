@@ -703,6 +703,7 @@ export default function App() {
   const [focusPage, setFocusPage] = useState(1);
   const [crmPage, setCrmPage] = useState(1);
   const [modelPage, setModelPage] = useState(1);
+  const [scoreWindow, setScoreWindow] = useState(30);
   const [eventPage, setEventPage] = useState(1);
   const [secFrom, setSecFrom] = useState("");
   const [secTo, setSecTo] = useState("");
@@ -826,9 +827,9 @@ export default function App() {
   useEffect(() => {
     if (!live) return;
     if (view !== "ml" && view !== "ml2") return;
-    const request = api.models({ page: modelPage }).then(setModels).catch(() => {});
+    const request = api.models({ page: modelPage, window: scoreWindow }).then(setModels).catch(() => {});
     if (models) track(request);
-  }, [modelPage, live, view]);
+  }, [modelPage, live, view, scoreWindow]);
 
   useEffect(() => {
     if (!live || view !== "ml") return undefined;
@@ -945,7 +946,7 @@ export default function App() {
     if (!name) return;
     setExplainBusy(true);
     try {
-      if (live) setExplain(await track(api.explain(name)));
+      if (live) setExplain(await track(api.explain(name, scoreWindow)));
       else setExplain({ title: `${name} · 解释`, sub: "快照模式没有明细", bars: [], points: ["当前使用快照，解释需要本地业务库。"], chart_title: name, chart_sub: "", foot: "" });
     } catch (err) {
       setExplain({ title: `${name} · 解释`, sub: "读取失败", bars: [], points: [err.message || "解释读取失败"], chart_title: name, chart_sub: "", foot: "" });
@@ -1293,9 +1294,20 @@ export default function App() {
 
           {view === "ml" && models && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">ML Tower · 预测监控</div><div className="page-sub">模型版本、特征漂移与 T+1 批量任务状态 · 7/30/60/90 天收入与船仓预测</div></div>
-                <div className="head-actions"><button className="btn" onClick={() => go("ml2")}>预测验证</button></div></div>
+              <div className="page-head"><div><div className="page-title">ML Tower · 预测监控</div><div className="page-sub">六张卡片显示窗口内总体平均分，对照上一版已发布值 · 评分日 2026-12-26 · 7/30/60/90 天收入与船仓预测</div></div>
+                <div className="head-actions">
+                  <label className="window-select">窗口
+                    <select value={scoreWindow} onChange={(e) => setScoreWindow(Number(e.target.value))} aria-label="评分窗口">
+                      <option value={7}>7天</option>
+                      <option value={30}>30天</option>
+                      <option value={60}>60天</option>
+                      <option value={90}>90天</option>
+                    </select>
+                  </label>
+                  <button className="btn" onClick={() => go("ml2")}>预测验证</button>
+                </div></div>
               <PageMeta shown={models.models.length} page={1} pages={1} total={models.models.length} unit="个模型" />
+              <div className="note mb16">线索转化取窗口内新建线索的平均意向分 ml_propensity_prob，窗口按 Dim_Lead.LeadCreatedDate，相对评分日 2026-12-26。其余卡片取对应模型主分数在同一窗口的平均值。对照值为上一版 Demo 发布结果；首次发布没有上一版时显示（—）。</div>
               <div className="card mb16"><div className="card-h"><div className="card-t">T+1 批量链路<small>每天 06:30 自动运行</small></div><span className="badge b-green">本轮已完成</span></div><div className="card-b">
                 <div className="pipe">
                   <div className="pnode"><div className="pcircle ok">1</div><div className="pt">读已合并行</div><div className="ps">身份键</div></div><div className="pline ok"></div>
@@ -1307,7 +1319,7 @@ export default function App() {
               </div></div>
               <div className="grid g3 mb16">
                 {models.models.map((m) => (
-                  <div className="card model clickable" key={m.score_name} onClick={() => openExplain(m.score_name)}><div className="mh"><div className="mn">{m.score_name}</div><span className="badge b-green">{m.status}</span></div><div className="ma">{Number(m.metric_value).toFixed(2)} <span>{m.metric_name}</span></div><div className="md">{m.note}</div><div className="meta"><span>v{m.version}</span><span>特征 {m.feature_count}</span><span>漂移 {m.drift_level}</span></div><span className="hint">查看算法解释图 ↗</span></div>
+                  <div className="card model clickable" key={m.score_name} onClick={() => openExplain(m.score_name)}><div className="mh"><div className="mn">{m.score_name}</div><span className="badge b-green">{m.status}</span></div><div className="ma">{Number(m.metric_value).toFixed(2)} <span>{m.metric_name}</span><span className="delta">{m.delta_text || "（—）"}</span></div><div className="md">{m.note}</div><div className="meta"><span>v{m.version}</span><span>特征 {m.feature_count}</span><span>漂移 {m.drift_level}</span></div><span className="hint">查看算法解释图 ↗</span></div>
                 ))}
               </div>
               {(forecastChart || models.series || demo?.voyage_series) && (
