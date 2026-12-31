@@ -172,7 +172,19 @@ export const api = {
     const query = params.toString();
     return req(`/api/console/crm${query ? `?${query}` : ""}`, { timeout: 600000 });
   },
-  crmCohort: (refresh = false) => req(`/api/console/crm/cohort${refresh ? "?refresh=1" : ""}`, { timeout: 600000 }),
+  crmCohort: (filters = {}) => {
+    const params = new URLSearchParams();
+    if (filters === true || filters.refresh) params.set("refresh", "1");
+    if (filters && typeof filters === "object") {
+      if (filters.q) params.set("q", filters.q);
+      if (filters.stage) params.set("stage", filters.stage);
+      if (filters.category) params.set("category", filters.category);
+      if (filters.from) params.set("from", filters.from);
+      if (filters.to) params.set("to", filters.to);
+    }
+    const query = params.toString();
+    return req(`/api/console/crm/cohort${query ? `?${query}` : ""}`, { timeout: 600000 });
+  },
   agent: () => req("/api/console/agent"),
   ncr: (filters = {}) => {
     const params = new URLSearchParams();
