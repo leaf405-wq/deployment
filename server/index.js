@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getIdentity } from "../cursor/identity.js";
 import { all, get, getDb, resolveDbPath, run, tableExists } from "./db.js";
-import { clusterAssignPath, clusterJoinSql, clusterLabel, ensureClusterModel, readClusterCategories, readCrmFingerprint, resetClusterCache } from "./cluster.js";
+import { clusterAssignPath, clusterJoinSql, clusterLabel, cohortForFilters, ensureClusterModel, leadCreatedBounds, readClusterCategories, readCrmFingerprint, resetClusterCache } from "./cluster.js";
 import { getTowerPayload, warmTowerCache } from "./tower-cache.js";
 import { all as crmAll, closeCrmDb, crmLeadHasConverted, get as crmGet, resolveCrmDbPath, tableExists as crmTableExists } from "./crmdb.js";
 
@@ -1580,6 +1580,29 @@ function emptyCohortPayload() {
   };
 }
 
+const cohortFilterCache = new Map();
+
+function cohortFilterKey(req, builtAt) {
+  return [
+    builtAt || "",
+    String(req.query.stage || "").trim(),
+    String(req.query.category || "").trim(),
+    String(req.query.q || "").trim().toLowerCase(),
+    String(req.query.from || "").trim(),
+    String(req.query.to || "").trim(),
+  ].join("|");
+}
+
+function cohortFiltersActive(req) {
+  return Boolean(
+    String(req.query.stage || "").trim()
+    || String(req.query.category || "").trim()
+    || String(req.query.q || "").trim()
+    || String(req.query.from || "").trim()
+    || String(req.query.to || "").trim(),
+  );
+}
+
 app.get("/api/console/crm/cohort", async (req, res) => {
   try {
     const refresh = String(req.query.refresh || "") === "1";
@@ -1589,6 +1612,30 @@ app.get("/api/console/crm/cohort", async (req, res) => {
       return;
     }
     const model = await ensureClusterModel({ refresh, withCohort: true });
+    if (refresh) cohortFilterCache.clear();
+    const bounds = leadCreatedBounds();
+    let cohort = model.cohort;
+    if (cohortFiltersActive(req)) {
+      const key = cohortFilterKey(req, model.built_at);
+      if (!cohortFilterCache.has(key)) {
+        cohortFilterCache.set(key, cohortForFilters(model.groups, {
+          stage: req.query.stage,
+          category: req.query.category,
+          q: req.query.q,
+          from: req.query.from,
+          to: req.query.to,
+        }));
+      }
+      cohort = cohortFilterCache.get(key);
+    } else if (cohort) {
+      cohort = {
+        ...cohort,
+        created_min: bounds.created_min || "",
+        created_max: bounds.created_max || "",
+        from: "",
+        to: "",
+      };
+    }
     res.json({
       live_ml: true,
       source: CRM_SOURCE,
@@ -1605,7 +1652,7 @@ app.get("/api/console/crm/cohort", async (req, res) => {
         category: `${group.category_id} ${group.name}`,
         count: group.count,
       })),
-      cohort: model.cohort,
+      cohort,
       built_at: model.built_at,
     });
   } catch (err) {

@@ -904,8 +904,27 @@ function asOfDate() {
   return today || latest || "2026-12-29";
 }
 
-function buildCohort(groups) {
+function cohortDateBound(value) {
+  const text = String(value || "").trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
+}
+
+export function leadCreatedBounds() {
+  return get(`
+    SELECT MIN(substr(LeadCreatedDate, 1, 10)) AS created_min,
+           MAX(substr(LeadCreatedDate, 1, 10)) AS created_max
+    FROM Dim_Lead
+    WHERE LeadCreatedDate IS NOT NULL AND LeadCreatedDate NOT IN ('', 'null')
+  `) || { created_min: "", created_max: "" };
+}
+
+function buildCohort(groups, filters = {}) {
   const asOf = asOfDate();
+  const stage = /^S[1-7]$/.test(String(filters.stage || "")) ? String(filters.stage) : "";
+  const category = /^([1-9]|1[0-5])$/.test(String(filters.category || "")) ? String(filters.category) : "";
+  const q = String(filters.q || "").trim();
+  const from = cohortDateBound(filters.from);
+  const to = cohortDateBound(filters.to);
   const monthSql = Array.from({ length: 12 }, (_, i) => {
     const n = i + 1;
     const col = `tenure_m${String(n).padStart(2, "0")}`;
@@ -917,26 +936,58 @@ function buildCohort(groups) {
   }).join(",\n");
   const params = [];
   for (let n = 1; n <= 12; n += 1) params.push(asOf, asOf, asOf);
+  const clauses = [
+    "l.LeadCreatedDate IS NOT NULL",
+    "l.LeadCreatedDate NOT IN ('', 'null')",
+  ];
+  if (stage) {
+    clauses.push("m.stage_pred = ?");
+    params.push(stage);
+  }
+  if (category) {
+    clauses.push("c.cluster_id = ?");
+    params.push(Number(category));
+  }
+  if (q) {
+    clauses.push("(LOWER(COALESCE(m.white_id, '')) LIKE ? OR LOWER(COALESCE(m.LeadId, '')) LIKE ? OR LOWER(COALESCE(m.city, '')) LIKE ?)");
+    const like = `%${q.toLowerCase()}%`;
+    params.push(like, like, like);
+  }
+  if (from) {
+    clauses.push("substr(l.LeadCreatedDate, 1, 10) >= ?");
+    params.push(from);
+  }
+  if (to) {
+    clauses.push("substr(l.LeadCreatedDate, 1, 10) <= ?");
+    params.push(to);
+  }
   const rows = all(`
     SELECT c.cluster_id AS category_id,
            ${monthSql}
     FROM Dim_Lead_ML m
     JOIN Dim_Lead l ON l.LeadId = m.LeadId
     ${clusterJoinSql("m", "c")}
-    WHERE l.LeadCreatedDate IS NOT NULL
-      AND l.LeadCreatedDate NOT IN ('', 'null')
+    WHERE ${clauses.join(" AND ")}
     GROUP BY 1
     ORDER BY 1
   `, params);
 
   const byId = new Map(rows.map((row) => [Number(row.category_id), row]));
+  const visible = category
+    ? groups.filter((group) => Number(group.category_id) === Number(category))
+    : groups;
+  const bounds = leadCreatedBounds();
   return {
     as_of: asOf,
+    created_min: bounds.created_min || "",
+    created_max: bounds.created_max || "",
+    from,
+    to,
     months: Array.from({ length: 12 }, (_, i) => `M${i + 1}`),
     metric: "conversion_and_stay_rate",
     conversion_kind: COHORT_CONVERSION_KIND,
     note: COHORT_NOTE,
-    groups: groups.map((group) => {
+    groups: visible.map((group) => {
       const row = byId.get(group.category_id) || {};
       return {
         category_id: group.category_id,
@@ -955,6 +1006,11 @@ function buildCohort(groups) {
       };
     }),
   };
+}
+
+export function cohortForFilters(groups, filters = {}) {
+  attachAssignDb();
+  return buildCohort(groups, filters);
 }
 
 function cohortHasConversion(cohort) {

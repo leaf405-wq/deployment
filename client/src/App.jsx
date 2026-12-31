@@ -727,6 +727,8 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
+  const [cohortFrom, setCohortFrom] = useState("");
+  const [cohortTo, setCohortTo] = useState("");
   const [ncrStage, setNcrStage] = useState("");
   const [ncrCategory, setNcrCategory] = useState("");
   const [crmSort, setCrmSort] = useState("");
@@ -835,7 +837,7 @@ export default function App() {
             ...data,
             cohort: cohortHasConversion(data.cohort) ? data.cohort : prev?.cohort,
           }));
-          if (!cohortHasConversion(data.cohort)) {
+          if (!cohortHasConversion(data.cohort) && !search && !stageFilter && !categoryFilter && !cohortFrom && !cohortTo) {
             api.crmCohort().then((cohortData) => {
               setCrm((prev) => (prev ? {
                 ...prev,
@@ -857,6 +859,18 @@ export default function App() {
     }, 0);
     return () => clearTimeout(handle);
   }, [search, stageFilter, categoryFilter, crmSort, crmPage, live, view]);
+
+  useEffect(() => {
+    if (!live || view !== "crm") return undefined;
+    const handle = setTimeout(() => {
+      api.crmCohort({ q: search, stage: stageFilter, category: categoryFilter, from: cohortFrom, to: cohortTo })
+        .then((cohortData) => {
+          setCrm((prev) => (prev ? { ...prev, cohort: cohortData.cohort } : prev));
+        })
+        .catch(() => {});
+    }, search ? 280 : 0);
+    return () => clearTimeout(handle);
+  }, [search, stageFilter, categoryFilter, cohortFrom, cohortTo, live, view]);
 
 
 
@@ -945,10 +959,8 @@ export default function App() {
     try {
       const data = await api.crm({ q: search, stage: stageFilter, category: categoryFilter, sort: crmSort, page: crmPage, size: 20, refresh: true });
       setCrm({ ...data, cohort: cohortHasConversion(data.cohort) ? data.cohort : null });
-      if (!cohortHasConversion(data.cohort)) {
-        const cohortData = await api.crmCohort();
-        setCrm((prev) => (prev ? { ...prev, cohort: cohortData.cohort } : prev));
-      }
+      const cohortData = await api.crmCohort({ q: search, stage: stageFilter, category: categoryFilter, from: cohortFrom, to: cohortTo, refresh: true });
+      setCrm((prev) => (prev ? { ...prev, cohort: cohortData.cohort } : prev));
     } finally {
       setCrmBusy(false);
     }
@@ -1285,7 +1297,16 @@ export default function App() {
                   <div><div className="badge b-green">输出边界</div><div style={{ fontSize: 11.5, color: "var(--body)", marginTop: 7, lineHeight: 1.7 }}>本页输出分层和跟进建议，不直接执行外呼或营销动作。</div></div>
                 </div>
               </div>
-              <div className="card mb16"><div className="card-h"><div className="card-t">Cohort 分类表现 · M1–M12<small>Y 轴为当前聚类分组</small></div></div>
+              <div className="card mb16"><div className="card-h"><div className="card-t">Cohort 分类表现 · M1–M12<small>Y 轴为当前聚类分组</small></div>
+                  <div className="sec-dates">
+                    <label>Leads Creation
+                      <input type="date" value={cohortFrom} onChange={(e) => setCohortFrom(e.target.value)} />
+                      <span>to</span>
+                      <input type="date" value={cohortTo} onChange={(e) => setCohortTo(e.target.value)} />
+                    </label>
+                    <span className="tiny">{cohortFrom || crm?.cohort?.created_min || "yyyy-mm-dd"} to {cohortTo || crm?.cohort?.created_max || "yyyy-mm-dd"}</span>
+                  </div>
+                </div>
                 <div className="card-b">
                   {crm?.cohort?.note && <div className="note" style={{ marginBottom: 12 }}>{crm.cohort.note} 截止日期 {crm.cohort.as_of || "—"}。</div>}
                   {live && !(crm?.cohort?.groups || []).length
