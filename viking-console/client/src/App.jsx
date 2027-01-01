@@ -6,6 +6,7 @@ const NAMES = {
   VikingID: "VikingID 身份中心",
   crm: "用户画像模型",
   agent: "坐席任务台",
+  leadtree: "New-Leads决策树",
   ml: "预测监控",
   ml2: "预测验证",
   ml3: "销量仿真",
@@ -16,7 +17,7 @@ const NAMES = {
 };
 
 const NAV = [
-  ["工作台", [["VikingID", "VikingID 身份中心"], ["crm", "用户画像模型"], ["data", "数据需求清单"], ["agent", "坐席任务台"]]],
+  ["工作台", [["VikingID", "VikingID 身份中心"], ["crm", "用户画像模型"], ["data", "数据需求清单"], ["agent", "坐席任务台"], ["leadtree", "New-Leads决策树"]]],
   ["经营与治理", [["tower", "经营总览"], ["ml", "预测监控"], ["ml2", "预测验证"], ["ml3", "销量仿真"], ["sec", "安全管控"], ["ncr", "NCR 结果"], ["chat", "问数"]]],
 ];
 
@@ -54,6 +55,16 @@ function NavIcon({ id }) {
         <rect x="6" y="4" width="12" height="17" rx="2" />
         <path d="M9 4.5h6V7H9z" />
         <path d="M9 11h6M9 15h6" />
+      </svg>
+    );
+  }
+  if (id === "leadtree") {
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="5" r="2.2" />
+        <circle cx="6" cy="18" r="2.2" />
+        <circle cx="18" cy="18" r="2.2" />
+        <path d="M12 7.2v3.3M12 10.5H6.8A1.8 1.8 0 0 0 5 12.3V15.8M12 10.5h5.2A1.8 1.8 0 0 1 19 12.3V15.8" />
       </svg>
     );
   }
@@ -502,6 +513,80 @@ function Pager({ shown, page = 1, pages = 1, total, unit = "条", onPage }) {
   );
 }
 
+function treeRate(node) {
+  if (!node) return "—";
+  const leads = Number(node.leads) || 0;
+  const converted = Number(node.converted) || 0;
+  const pctText = (leads ? (converted / leads) * 100 : 0).toFixed(1);
+  return `${num(converted)}/${num(leads)}（${pctText}%）`;
+}
+
+function findTreeNode(node, id) {
+  if (!node) return null;
+  if (node.id === id) return node;
+  for (const rate of node.rates || []) {
+    if (rate.id === id) return rate;
+  }
+  for (const child of node.children || []) {
+    const found = findTreeNode(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+function LeadTreeNode({ node, selectedId, onSelect }) {
+  if (!node) return null;
+  const selected = selectedId === node.id;
+  return (
+    <div className={`lt-node${selected ? " on" : ""}`} data-node={node.id}>
+      <button type="button" className="lt-hit" onClick={() => onSelect(node.id)}>
+        {node.subtitle ? <div className="lt-kicker">{node.subtitle}</div> : null}
+        <div className="lt-title">{node.title}</div>
+        <div className="lt-rate">{treeRate(node)}</div>
+      </button>
+      {(node.rates || []).length ? (
+        <div className="lt-rates">
+          {node.rates.map((rate) => (
+            <button
+              type="button"
+              key={rate.id}
+              className={`lt-chip${selectedId === rate.id ? " on" : ""}`}
+              data-node={rate.id}
+              onClick={() => onSelect(rate.id)}
+            >
+              <span>{rate.title}</span>
+              <b>{treeRate(rate)}</b>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function LeadTreeBranch({ node, selectedId, onSelect }) {
+  if (!node) return null;
+  const kids = node.children || [];
+  const leafKids = kids.length > 0 && kids.every((child) => !(child.children || []).length && !(child.rates || []).length);
+  const rowClass = node.id === "root" ? "lt-forest" : leafKids ? "lt-row wrap" : "lt-row stack";
+  return (
+    <div className={`lt-branch${node.id === "root" ? " root" : ""}`}>
+      <LeadTreeNode node={node} selectedId={selectedId} onSelect={onSelect} />
+      {kids.length ? (
+        <div className="lt-children">
+          {node.split ? <div className="lt-split">{node.split}</div> : null}
+          {node.child_title ? <div className="lt-split">{node.child_title}</div> : null}
+          <div className={rowClass}>
+            {kids.map((child) => (
+              <LeadTreeBranch key={child.id} node={child} selectedId={selectedId} onSelect={onSelect} />
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function slicePage(rows, page, size) {
   const total = rows.length;
   const pages = Math.max(1, Math.ceil(total / size));
@@ -706,6 +791,10 @@ export default function App() {
   const [viking, setViking] = useState(null);
   const [crm, setCrm] = useState(null);
   const [agent, setAgent] = useState(null);
+  const [leadTree, setLeadTree] = useState(null);
+  const [leadRows, setLeadRows] = useState(null);
+  const [leadNode, setLeadNode] = useState("root");
+  const [leadPage, setLeadPage] = useState(1);
   const [models, setModels] = useState(null);
   const [ncr, setNcr] = useState(null);
   const [sec, setSec] = useState(null);
@@ -931,6 +1020,33 @@ export default function App() {
   }, [ncrStage, ncrCategory, live, view]);
 
   useEffect(() => {
+    if (!live || view !== "leadtree") return undefined;
+    let cancelled = false;
+    const request = api.leadTree().then((data) => {
+      if (!cancelled) setLeadTree(data);
+    }).catch(() => {});
+    if (leadTree) track(request);
+    else track(request);
+    return () => {
+      cancelled = true;
+    };
+  }, [live, view]);
+
+  useEffect(() => {
+    if (!live || view !== "leadtree") return undefined;
+    let cancelled = false;
+    const request = api.leadTreeLeads({ node: leadNode, page: leadPage, size: 10 }).then((data) => {
+      if (!cancelled) setLeadRows(data);
+    }).catch(() => {
+      if (!cancelled) setLeadRows({ rows: [], total: 0, page: 1, pages: 1, shown: 0 });
+    });
+    track(request);
+    return () => {
+      cancelled = true;
+    };
+  }, [live, view, leadNode, leadPage]);
+
+  useEffect(() => {
     if (!live || view !== "sec") return;
     let cancelled = false;
     setPickedEvent(null);
@@ -1101,6 +1217,7 @@ export default function App() {
     (view === "tower" && !tower)
     || (view === "VikingID" && !viking)
     || (view === "agent" && !agent)
+    || (view === "leadtree" && (!leadTree || !leadRows))
     || ((view === "ml" || view === "ml2") && !models)
     || (view === "ncr" && !ncr)
     || (view === "sec" && !sec)
@@ -1338,6 +1455,60 @@ export default function App() {
                   <div className="note" style={{ marginTop: 14 }}>名单按 S3 Demo 字段匹配：VikingID 用 Demo/Dim_Lead_ML.white_id，电话用 mobile_phone 并掩码，阶段用 stage_pred。14 张结果表里没有邮箱字段，所以邮件列为空。</div>
                 </div></div>
               </div>
+            </section>
+          )}
+
+          {view === "leadtree" && (
+            <section className="view on">
+              <div className="page-head"><div><div className="page-title">New-Leads决策树 · 创建后成交</div><div className="page-sub">分子是创建后成交人数，分母是该节点线索数。创建后成交要求 IsConverted 为真，且 ConvertedDate 晚于 LeadCreatedDate。中间客群在企微联系之后再按是否有效线索拆一层。</div></div></div>
+              {!live && <div className="note" style={{ marginBottom: 12 }}>公开页面不展示线索明细。决策树和名单留在本地业务库。</div>}
+              {live && leadTree?.root && (
+                <>
+                  <div className="card mb16">
+                    <div className="card-h"><div className="card-t">线索转化决策树<small>点击节点查看该组线索</small></div><span className="tiny">{leadTree.target_rule}</span></div>
+                    <div className="card-b lt-wrap">
+                      <LeadTreeBranch
+                        node={leadTree.root}
+                        selectedId={leadNode}
+                        onSelect={(id) => {
+                          setLeadNode(id);
+                          setLeadPage(1);
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <PageMeta shown={leadRows?.shown ?? 0} page={leadRows?.page ?? 1} pages={leadRows?.pages ?? 1} total={leadRows?.total ?? 0} unit="条" />
+                  <div className="card">
+                    <div className="card-h">
+                      <div className="card-t">节点线索<small>{(findTreeNode(leadTree.root, leadNode) || leadTree.root).title} · {treeRate(findTreeNode(leadTree.root, leadNode) || leadTree.root)}</small></div>
+                    </div>
+                    <table className="lt-table">
+                      <thead><tr><th>VikingID</th><th>电话</th><th>城市</th><th>省份</th><th>客群</th><th>渠道</th><th>是否有效</th><th>企微联系</th><th>创建日</th><th>创建后成交</th><th>意向得分</th><th>线索质量</th></tr></thead>
+                      <tbody>
+                        {(leadRows?.rows || []).length ? (leadRows.rows.map((r) => (
+                          <tr key={r.lead_id} onClick={() => openCustomer(r.lead_id)}>
+                            <td className="mono"><b>{r.viking_id || "—"}</b></td>
+                            <td className="mono">{r.phone_mask || "—"}</td>
+                            <td>{r.city || "—"}</td>
+                            <td>{r.province || "—"}</td>
+                            <td>{r.segment || "—"}</td>
+                            <td>{r.channel || "—"}</td>
+                            <td>{r.is_valid}</td>
+                            <td>{r.wecom_contact}</td>
+                            <td>{day(r.created_date)}</td>
+                            <td><span className={`badge ${r.later_converted === "是" ? "b-green" : "b-navy"}`}>{r.later_converted}</span></td>
+                            <td><b>{pct(r.intent_score)}</b></td>
+                            <td>{r.lead_quality || "—"}</td>
+                          </tr>
+                        ))) : (
+                          <tr><td colSpan={12} className="tiny">该节点没有线索</td></tr>
+                        )}
+                      </tbody>
+                    </table>
+                    <Pager shown={leadRows?.shown ?? 0} page={leadRows?.page ?? 1} pages={leadRows?.pages ?? 1} total={leadRows?.total ?? 0} unit="条" onPage={setLeadPage} />
+                  </div>
+                </>
+              )}
             </section>
           )}
 
