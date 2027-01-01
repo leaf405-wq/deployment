@@ -8,6 +8,7 @@ import { all, get, getDb, resolveDbPath, run, tableExists } from "./db.js";
 import { clusterAssignPath, clusterJoinSql, clusterLabel, cohortForFilters, ensureClusterModel, leadCreatedBounds, readClusterCategories, readCrmFingerprint, resetClusterCache } from "./cluster.js";
 import { getTowerPayload, warmTowerCache } from "./tower-cache.js";
 import { all as crmAll, closeCrmDb, crmLeadHasConverted, get as crmGet, resolveCrmDbPath, tableExists as crmTableExists } from "./crmdb.js";
+import { getLeadTree, leadTreeReady, listLeadTreeRows, warmLeadTree } from "./lead-tree.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -1683,6 +1684,30 @@ app.get("/api/console/crm", async (req, res) => {
   }
 });
 
+app.get("/api/console/lead-tree", wrap((req, res) => {
+  if (!leadTreeReady()) {
+    res.status(503).json({ error: "Dim_Lead is unavailable" });
+    return;
+  }
+  res.json(getLeadTree(String(req.query.refresh || "") === "1"));
+}));
+
+app.get("/api/console/lead-tree/leads", wrap((req, res) => {
+  if (!leadTreeReady()) {
+    res.status(503).json({ error: "Dim_Lead is unavailable" });
+    return;
+  }
+  const node = String(req.query.node || "root");
+  const size = Math.min(10, Math.max(1, Number(req.query.size || 10) || 10));
+  const page = Math.max(1, Number(req.query.page || 1) || 1);
+  const payload = listLeadTreeRows(node, page, size);
+  if (payload.error) {
+    res.status(400).json(payload);
+    return;
+  }
+  res.json(payload);
+}));
+
 app.get("/api/console/agent", wrap((_req, res) => {
   const pending = get("SELECT COUNT(*) AS n FROM dim_task_all WHERE Status = 'Not Started'").n;
   const high = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE ml_propensity_prob >= 0.75").n;
@@ -2027,4 +2052,5 @@ app.listen(PORT, HOST, () => {
   console.log(`viking api http://${HOST}:${PORT}`);
   console.log(`sqlite ${resolveDbPath()}`);
   warmTowerCache();
+  warmLeadTree();
 });

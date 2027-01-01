@@ -186,6 +186,14 @@ export const api = {
     return req(`/api/console/crm/cohort${query ? `?${query}` : ""}`, { timeout: 600000 });
   },
   agent: () => req("/api/console/agent"),
+  leadTree: () => req("/api/console/lead-tree"),
+  leadTreeLeads: (filters = {}) => {
+    const params = new URLSearchParams();
+    params.set("node", filters.node || "root");
+    params.set("page", String(filters.page || 1));
+    params.set("size", String(filters.size || 10));
+    return req(`/api/console/lead-tree/leads?${params.toString()}`);
+  },
   ncr: (filters = {}) => {
     const params = new URLSearchParams();
     if (filters.stage) params.set("stage", filters.stage);
