@@ -7,8 +7,8 @@
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:8787",
-      "description": "本地 API / Local API"
+      "url": "/",
+      "description": "当前文档同源 / Same origin as these docs"
     }
   ],
   "tags": [
