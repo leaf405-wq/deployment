@@ -568,13 +568,16 @@ function LeadTreeBranch({ node, selectedId, onSelect }) {
   if (!node) return null;
   const kids = node.children || [];
   const leafKids = kids.length > 0 && kids.every((child) => !(child.children || []).length && !(child.rates || []).length);
-  const rowClass = node.id === "root" ? "lt-forest" : leafKids ? "lt-row wrap" : "lt-row stack";
+  const rowClass = node.id === "root" ? "lt-forest" : leafKids ? "lt-row wrap" : "lt-row split";
+  const splitLabel = node.id === "root" ? "客群" : node.split || "";
   return (
     <div className={`lt-branch${node.id === "root" ? " root" : ""}`}>
       <LeadTreeNode node={node} selectedId={selectedId} onSelect={onSelect} />
       {kids.length ? (
-        <div className="lt-children">
-          {node.split ? <div className="lt-split">{node.split}</div> : null}
+        <div className={`lt-children${leafKids ? " leaves" : ""}`}>
+          <div className="lt-down" aria-hidden="true" />
+          {splitLabel ? <div className="lt-diamond">{splitLabel}</div> : null}
+          {splitLabel ? <div className="lt-down" aria-hidden="true" /> : null}
           {node.child_title ? <div className="lt-split">{node.child_title}</div> : null}
           <div className={rowClass}>
             {kids.map((child) => (
