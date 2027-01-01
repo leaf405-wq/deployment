@@ -1,0 +1,1018 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Viking Call Center+ API",
+    "version": "1.0.0",
+    "description": "本地 Call Center+ 控制台接口文档与试调页。Swagger 只做说明和 Try it out，不改变现有接口行为、返回数字或回写规则。\n\n本地开发时，未带身份头的请求按模拟登录用户处理。已发布环境中，`/api/*` 需要已验证的登录身份，否则返回 401。\n\n电话在接口响应中已脱敏。本说明书的示例不含真实姓名、手机号或护照号，也不写入密钥或带凭证的数据库路径。\n\n**写入本地 SQLite 的调用**会在摘要中标明「写入本地 SQLite」。`POST /api/console/whatif`、`POST /api/console/feedback`、`POST /api/console/rewrite` 会写入业务库。部分 GET 在缓存未命中或 `refresh=1` 时可能重建本地 CRM 缓存库或补建反馈表，不会改写 14 张 S3 源表。"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8787",
+      "description": "本地 API / Local API"
+    }
+  ],
+  "tags": [
+    { "name": "健康检查 Health", "description": "服务与源表就绪状态。只读。" },
+    { "name": "Demo 汇总 Demo", "description": "读取 S3 Demo 汇总。refresh=1 会重新分析，并受 10 分钟间隔限制。" },
+    { "name": "经营总览 Tower", "description": "经营总览 KPI、漏斗、渠道与航次分页。" },
+    { "name": "客户与航次 Customer / Voyage", "description": "单客户洞察与单航次复核。响应中的电话已脱敏。" },
+    { "name": "预测监控 ML", "description": "模型卡片、解释、航线搜索与收入/舱位预测曲线。" },
+    { "name": "预测验证 Retention", "description": "老客留存结算。可能读取并在必要时重建本地 CRM 缓存库。" },
+    { "name": "销量仿真 What-if", "description": "What-if 求解。POST 会写入本地 SQLite。" },
+    { "name": "问数 Ask", "description": "控制台问数。只读业务库。" },
+    { "name": "回写 Feedback", "description": "复核反馈与分数回写。写入本地 SQLite，不回写 S3 源表。" },
+    { "name": "VikingID", "description": "身份合并看板。源键已脱敏。" },
+    { "name": "用户画像 CRM", "description": "画像名单与 Cohort。refresh=1 可能重建本地 CRM 缓存 SQLite。" },
+    { "name": "New-Leads决策树 Lead tree", "description": "新线索决策树与节点名单。电话已脱敏。" },
+    { "name": "坐席任务台 Agent", "description": "坐席待办抽样。电话已脱敏。" },
+    { "name": "NCR 结果 NCR", "description": "新客转化与老客留存窗口、月份对比。" },
+    { "name": "安全管控 Security", "description": "内部事件回归与舱位占用。" },
+    { "name": "数据源 Tables", "description": "源表与 Demo 结果表目录。" }
+  ],
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": ["健康检查 Health"],
+        "summary": "健康检查 / Health",
+        "description": "读取本地业务库中的表清单，确认 14 张源表是否齐全。只读，不写入 SQLite。响应含本地库路径字段，试调时请勿把该路径写入文档或截图说明。",
+        "operationId": "getHealth",
+        "x-sqlite-write": false,
+        "responses": {
+          "200": {
+            "description": "服务可用",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Health" },
+                "example": {
+                  "ok": true,
+                  "source": "s3://viking-dbx-s3",
+                  "resultPrefix": "s3://viking-dbx-s3/Demo/",
+                  "tables": ["Dim_Lead", "Dim_Lead_ML"],
+                  "sourceTables": ["Dim_Lead"],
+                  "sourceTablesUntouched": true
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/api/console/demo": {
+      "get": {
+        "tags": ["Demo 汇总 Demo"],
+        "summary": "Demo 汇总 / Demo analysis",
+        "description": "读取 S3 Demo 目录的汇总分析，供控制台 KPI 与图形使用。只读业务结果，不改写 14 张源表。`refresh=1` 会重新分析；间隔不足 10 分钟时返回 429。可能更新本地分析缓存文件。",
+        "operationId": "getDemo",
+        "x-sqlite-write": false,
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "description": "设为 `1` 时重新分析 Demo 目录。",
+            "schema": { "type": "string", "enum": ["1"] }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Demo 汇总",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "additionalProperties": true },
+                "example": {
+                  "kpis": { "leads": 0, "high": 0, "ncr": 0, "connect_rate": 0 },
+                  "source": "s3://viking-dbx-s3/Demo/"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "429": {
+            "description": "刷新过于频繁",
+            "content": { "application/json": { "example": { "error": "refresh limited" } } }
+          },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/tower": {
+      "get": {
+        "tags": ["经营总览 Tower"],
+        "summary": "经营总览 / Tower overview",
+        "description": "返回经营总览 KPI、阶段漏斗、渠道、航次分页与关注名单。只读业务库；可能更新本地总览缓存文件，不写入客户回写表。",
+        "operationId": "getTower",
+        "x-sqlite-write": false,
+        "parameters": [
+          { "$ref": "#/components/parameters/voyagePage" },
+          { "$ref": "#/components/parameters/voyageSize" },
+          { "$ref": "#/components/parameters/focusPage" },
+          { "$ref": "#/components/parameters/focusSize" }
+        ],
+        "responses": {
+          "200": {
+            "description": "总览载荷",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "additionalProperties": true },
+                "example": {
+                  "kpis": { "follow": 0, "high": 0, "ncr": 0, "connectRate": 0 },
+                  "stages": [],
+                  "channels": [],
+                  "voyages": [],
+                  "focus": []
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/customer/{customer_id}": {
+      "get": {
+        "tags": ["客户与航次 Customer / Voyage"],
+        "summary": "单客户洞察 / Customer detail",
+        "description": "按线索编号或 VikingId 读取客户阶段、意向得分、行程与建议。电话以 `phone_mask` 返回。若本地尚无反馈表，读取时可能执行 `CREATE TABLE IF NOT EXISTS`。不改写源表。",
+        "operationId": "getCustomer",
+        "x-sqlite-write": "ensure-tables",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "in": "path",
+            "required": true,
+            "description": "线索编号或 VikingId。示例为占位符。",
+            "schema": { "type": "string" },
+            "example": "LEAD-EXAMPLE-001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "客户详情",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CustomerDetail" },
+                "example": {
+                  "customer_id": "LEAD-EXAMPLE-001",
+                  "viking_id": "LEAD-EXAMPLE-001",
+                  "phone_mask": "138****0000",
+                  "stage_pred": "S1",
+                  "ml_propensity_prob": 0.0,
+                  "corrected": false,
+                  "recommendations": ["按当前阶段安排跟进并记录结果"]
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "未找到客户",
+            "content": { "application/json": { "example": { "error": "customer not found" } } }
+          },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/voyage/{voyage_id}": {
+      "get": {
+        "tags": ["客户与航次 Customer / Voyage"],
+        "summary": "单航次复核 / Voyage review",
+        "description": "读取航次收入与舱位预测、占用与复核状态。只读，除非该航次已有本地回写记录。",
+        "operationId": "getVoyage",
+        "x-sqlite-write": false,
+        "parameters": [
+          {
+            "name": "voyage_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "example": "VOYAGE-EXAMPLE-001"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "航次复核",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "additionalProperties": true },
+                "example": { "voyage_id": "VOYAGE-EXAMPLE-001", "corrected": false }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "未找到航次",
+            "content": { "application/json": { "example": { "error": "voyage not found" } } }
+          },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/ml/models": {
+      "get": {
+        "tags": ["预测监控 ML"],
+        "summary": "预测监控模型卡片 / Model board",
+        "description": "返回指定窗口的模型分数、校验矩阵、航次分页与特征分布。`window` 仅接受 7/30/60/90，默认 30。读取航次时若本地尚无反馈表，可能补建空表。",
+        "operationId": "getMlModels",
+        "x-sqlite-write": "ensure-tables",
+        "parameters": [
+          { "$ref": "#/components/parameters/page" },
+          { "$ref": "#/components/parameters/size" },
+          { "$ref": "#/components/parameters/scoreWindow" }
+        ],
+        "responses": {
+          "200": {
+            "description": "模型看板",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "additionalProperties": true },
+                "example": {
+                  "models": [{ "score_name": "线索转化", "metric_value": 0, "window_days": 30 }],
+                  "voyages": [],
+                  "voyage_page": { "total": 0, "page": 1, "pages": 1, "page_size": 12, "shown": 0 }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/ml/explain/{name}": {
+      "get": {
+        "tags": ["预测监控 ML"],
+        "summary": "模型解释 / Model explanation",
+        "description": "按模型名称返回解释卡片。名称需与 `score_registry.score_name` 一致，例如「线索转化」。只读。",
+        "operationId": "getMlExplain",
+        "x-sqlite-write": false,
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "example": "线索转化"
+          },
+          { "$ref": "#/components/parameters/scoreWindow" }
+        ],
+        "responses": {
+          "200": {
+            "description": "解释内容",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "additionalProperties": true },
+                "example": { "title": "线索转化 · 解释", "chart_sub": "阶段、渠道、标签和 NCR 风险对照全体基准" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "模型不存在",
+            "content": { "application/json": { "example": { "error": "model not found" } } }
+          },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/ml/routes": {
+      "get": {
+        "tags": ["预测监控 ML"],
+        "summary": "航线搜索 / Route search",
+        "description": "按关键字搜索可比较的航线，最多可选 10 条。只读。",
+        "operationId": "getMlRoutes",
+        "x-sqlite-write": false,
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "航线名称关键字。",
+            "schema": { "type": "string" },
+            "example": "OCEAN"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "航线列表",
+            "content": {
+              "application/json": {
+                "example": { "routes": ["ROUTE-EXAMPLE"], "max_select": 10 }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/ml/forecast": {
+      "get": {
+        "tags": ["预测监控 ML"],
+        "summary": "收入与舱位预测曲线 / Forecast chart",
+        "description": "默认返回全部航次平均曲线。可用 `voyage_id` 或最多 10 条 `routes`（逗号分隔）筛选。超过 10 条返回 400。只读。",
+        "operationId": "getMlForecast",
+        "x-sqlite-write": false,
+        "parameters": [
+          { "$ref": "#/components/parameters/voyageIdQuery" },
+          { "$ref": "#/components/parameters/routes" },
+          { "$ref": "#/components/parameters/route" }
+        ],
+        "responses": {
+          "200": {
+            "description": "预测曲线",
+            "content": { "application/json": { "schema": { "type": "object", "additionalProperties": true } } }
+          },
+          "400": {
+            "description": "航线超过 10 条",
+            "content": { "application/json": { "example": { "error": "at most 10 routes", "max_select": 10 } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "航次或航线不存在",
+            "content": { "application/json": { "example": { "error": "voyage not found" } } }
+          },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/ml/forecast-explain": {
+      "get": {
+        "tags": ["预测监控 ML"],
+        "summary": "预测曲线解释 / Forecast MASE explain",
+        "description": "解释当前收入或舱位曲线的 MASE。`kind` 为 `revenue` 或 `cabin`，默认 revenue。筛选参数与 forecast 相同。只读。",
+        "operationId": "getMlForecastExplain",
+        "x-sqlite-write": false,
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": { "type": "string", "enum": ["revenue", "cabin"], "default": "revenue" }
+          },
+          { "$ref": "#/components/parameters/voyageIdQuery" },
+          { "$ref": "#/components/parameters/routes" },
+          { "$ref": "#/components/parameters/route" }
+        ],
+        "responses": {
+          "200": {
+            "description": "MASE 解释",
+            "content": { "application/json": { "schema": { "type": "object", "additionalProperties": true } } }
+          },
+          "400": {
+            "description": "航线超过 10 条",
+            "content": { "application/json": { "example": { "error": "at most 10 routes", "max_select": 10 } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "航次不存在",
+            "content": { "application/json": { "example": { "error": "voyage not found" } } }
+          },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/ml/retention": {
+      "get": {
+        "tags": ["预测验证 Retention"],
+        "summary": "老客留存结算 / Retention settlement（可能写本地 CRM 缓存库）",
+        "description": "按未筛选用户画像 Cohort 计算 M1 留存结算。读取 S3 Demo 缓存；缓存未命中时会重建本地 `crm_s3_demo` 查询库与聚类结果，不改写 14 张源表。",
+        "operationId": "getMlRetention",
+        "x-sqlite-write": "crm-cache",
+        "responses": {
+          "200": {
+            "description": "留存结算",
+            "content": {
+              "application/json": {
+                "example": {
+                  "metric_group": "老客留存",
+                  "month": 1,
+                  "population": "unfiltered_crm_cohort",
+                  "stay_rate": 0,
+                  "sample": 0,
+                  "tp": 0,
+                  "fp": 0,
+                  "fn": 0,
+                  "tn": 0,
+                  "precision": 0,
+                  "recall": 0,
+                  "f1": 0
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/whatif": {
+      "post": {
+        "tags": ["销量仿真 What-if"],
+        "summary": "销量仿真 / What-if solver（写入本地 SQLite）",
+        "description": "按投放、折扣与窗口估算收入、待售舱与 ROI。结果只供人工复核，不自动改价。**写入本地 SQLite 表 `whatif_runs`。** 试调会留下一条仿真记录。",
+        "operationId": "postWhatif",
+        "x-sqlite-write": true,
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/WhatifBody" },
+              "example": {
+                "horizon_days": 90,
+                "web_spend_k": 120,
+                "wecom_spend_k": 90,
+                "phone_spend_k": 60,
+                "buy_spend_k": 40,
+                "discount_pct": 8,
+                "early_bird_pct": 35
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "仿真结果",
+            "content": {
+              "application/json": {
+                "example": {
+                  "horizon_days": 90,
+                  "revenue_ek": 0,
+                  "cabin_gap": 0,
+                  "roi": 0,
+                  "lift_pct": 0,
+                  "channels": [],
+                  "recommendation": "结果只供人工复核，不自动改价。"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/genie/ask": {
+      "get": {
+        "tags": ["问数 Ask"],
+        "summary": "问数 / Console ask",
+        "description": "按问题关键字返回业务库汇总回答。只读。不要在问题中填入真实手机号或证件号。",
+        "operationId": "getGenieAsk",
+        "x-sqlite-write": false,
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "问句。可含「高意向」「渠道」「NCR」等关键字。",
+            "schema": { "type": "string" },
+            "example": "高意向有多少人"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "问数结果",
+            "content": {
+              "application/json": {
+                "example": { "q": "高意向有多少人", "answer": "已查询业务库。", "source": "s3+sqlite" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/feedback": {
+      "post": {
+        "tags": ["回写 Feedback"],
+        "summary": "复核反馈 / Score feedback（写入本地 SQLite）",
+        "description": "记录 yes/fix/up/down 反馈。**写入本地 SQLite 表 `score_feedback`。** 不回写 S3 源表。试调会留下反馈行。",
+        "operationId": "postFeedback",
+        "x-sqlite-write": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/FeedbackBody" },
+              "example": {
+                "customer_id": "LEAD-EXAMPLE-001",
+                "verdict": "yes",
+                "note": "示例备注"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已记录",
+            "content": {
+              "application/json": {
+                "example": { "ok": true, "customer_id": "LEAD-EXAMPLE-001", "verdict": "yes" }
+              }
+            }
+          },
+          "400": {
+            "description": "参数无效",
+            "content": { "application/json": { "example": { "error": "invalid feedback" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/rewrite": {
+      "post": {
+        "tags": ["回写 Feedback"],
+        "summary": "分数回写 / Score rewrite（写入本地 SQLite）",
+        "description": "对客户或航次执行 up/down 回写。客户 down 会下调展示意向并标 HOLD；航次 down 会下调展示预测。**写入本地 SQLite 表 `score_feedback` 与 `score_corrections`。** 不回写 S3 源表。试调会改变本地展示分数。",
+        "operationId": "postRewrite",
+        "x-sqlite-write": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RewriteBody" },
+              "example": {
+                "target_type": "customer",
+                "target_id": "LEAD-EXAMPLE-001",
+                "verdict": "up"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已回写",
+            "content": {
+              "application/json": {
+                "example": {
+                  "ok": true,
+                  "target_type": "customer",
+                  "target_id": "LEAD-EXAMPLE-001",
+                  "verdict": "up",
+                  "before": { "ml_propensity_prob": 0 },
+                  "after": { "ml_propensity_prob": 0 }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数无效",
+            "content": { "application/json": { "example": { "error": "invalid rewrite" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "目标不存在",
+            "content": { "application/json": { "example": { "error": "customer not found" } } }
+          },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/vikingid": {
+      "get": {
+        "tags": ["VikingID"],
+        "summary": "VikingID 合并看板 / Identity board",
+        "description": "返回身份键计数、合并率与脱敏样例。手机与微信键已脱敏。只读。",
+        "operationId": "getVikingId",
+        "x-sqlite-write": false,
+        "responses": {
+          "200": {
+            "description": "合并看板",
+            "content": {
+              "application/json": {
+                "example": {
+                  "total": 0,
+                  "merged": 0,
+                  "hold": 0,
+                  "mergedRate": 0,
+                  "vikingIds": 0,
+                  "counts": [],
+                  "rows": [
+                    {
+                      "source_type": "手机",
+                      "source_mask": "138****0000",
+                      "viking_id": "LEAD-EXAMPLE-001",
+                      "merge_status": "已合并"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/crm": {
+      "get": {
+        "tags": ["用户画像 CRM"],
+        "summary": "用户画像名单 / CRM list（refresh 可能写本地 CRM 缓存库）",
+        "description": "分页返回画像名单。电话为 `phone_mask`。`stage` 须为 S1–S7，`category` 为 1–15。`refresh=1` 会重建本地 CRM 缓存 SQLite 与聚类结果，不改写源表。",
+        "operationId": "getCrm",
+        "x-sqlite-write": "crm-cache-on-refresh",
+        "parameters": [
+          { "name": "q", "in": "query", "schema": { "type": "string" }, "description": "按 white_id、LeadId 或城市搜索。" },
+          { "name": "stage", "in": "query", "schema": { "type": "string", "enum": ["S1", "S2", "S3", "S4", "S5", "S6", "S7"] } },
+          { "name": "category", "in": "query", "schema": { "type": "string" }, "description": "聚类分组编号 1–15。" },
+          { "name": "sort", "in": "query", "schema": { "type": "string", "enum": ["alert"] }, "description": "设为 alert 时按 NCR 风险与意向排序。" },
+          { "name": "refresh", "in": "query", "schema": { "type": "string", "enum": ["1"] }, "description": "设为 1 时重建本地 CRM 缓存库。" },
+          { "$ref": "#/components/parameters/page" },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "画像名单",
+            "content": {
+              "application/json": {
+                "example": {
+                  "source_label": "S3 Demo",
+                  "rows": [
+                    {
+                      "customer_id": "LEAD-EXAMPLE-001",
+                      "viking_id": "LEAD-EXAMPLE-001",
+                      "phone_mask": "138****0000",
+                      "email_mask": "—",
+                      "stage_pred": "S1"
+                    }
+                  ],
+                  "page": 1,
+                  "page_size": 20
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "stage 或 category 无效",
+            "content": { "application/json": { "example": { "error": "invalid stage" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/crm/cohort": {
+      "get": {
+        "tags": ["用户画像 CRM"],
+        "summary": "Cohort 分类表现 / CRM cohort（refresh 可能写本地 CRM 缓存库）",
+        "description": "返回聚类置信度与 M1–M12 Cohort。可用 stage、category、q、from、to 筛选。`refresh=1` 会重建本地 CRM 缓存 SQLite。只返回汇总，不含客户明细。",
+        "operationId": "getCrmCohort",
+        "x-sqlite-write": "crm-cache-on-refresh",
+        "parameters": [
+          { "name": "refresh", "in": "query", "schema": { "type": "string", "enum": ["1"] } },
+          { "name": "stage", "in": "query", "schema": { "type": "string" } },
+          { "name": "category", "in": "query", "schema": { "type": "string" } },
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "线索创建日起始，空表示不限。" },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date" }, "description": "线索创建日结束，空表示不限。" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cohort 汇总",
+            "content": {
+              "application/json": {
+                "example": {
+                  "live_ml": true,
+                  "source_label": "S3 Demo",
+                  "group_count": 0,
+                  "confidence_pct": 0,
+                  "categories": [],
+                  "cohort": { "groups": [], "months": [] }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/lead-tree": {
+      "get": {
+        "tags": ["New-Leads决策树 Lead tree"],
+        "summary": "New-Leads 决策树 / Lead tree",
+        "description": "返回决策树节点的分子/分母与转化率。`refresh=1` 重建内存缓存。首次查询可能为 Dim_Lead 补建索引。源表内容只读。",
+        "operationId": "getLeadTree",
+        "x-sqlite-write": "ensure-index",
+        "parameters": [
+          { "name": "refresh", "in": "query", "schema": { "type": "string", "enum": ["1"] } }
+        ],
+        "responses": {
+          "200": {
+            "description": "决策树",
+            "content": { "application/json": { "schema": { "type": "object", "additionalProperties": true } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "503": {
+            "description": "Dim_Lead 不可用",
+            "content": { "application/json": { "example": { "error": "Dim_Lead is unavailable" } } }
+          },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/lead-tree/leads": {
+      "get": {
+        "tags": ["New-Leads决策树 Lead tree"],
+        "summary": "决策树节点名单 / Lead tree rows",
+        "description": "按节点分页返回线索，默认每页 10 条、最多 10 条。电话已脱敏。只读。",
+        "operationId": "getLeadTreeLeads",
+        "x-sqlite-write": false,
+        "parameters": [
+          {
+            "name": "node",
+            "in": "query",
+            "schema": { "type": "string", "default": "root" },
+            "description": "节点 id，例如 root、high、mid、wecom。",
+            "example": "root"
+          },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 1 } },
+          { "name": "size", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 10, "default": 10 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "节点名单",
+            "content": {
+              "application/json": {
+                "example": {
+                  "node": "root",
+                  "rows": [{ "customer_id": "LEAD-EXAMPLE-001", "phone_mask": "138****0000" }],
+                  "page": 1,
+                  "page_size": 10
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "节点无效",
+            "content": { "application/json": { "schema": { "type": "object", "additionalProperties": true } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "503": {
+            "description": "Dim_Lead 不可用",
+            "content": { "application/json": { "example": { "error": "Dim_Lead is unavailable" } } }
+          },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/agent": {
+      "get": {
+        "tags": ["坐席任务台 Agent"],
+        "summary": "坐席任务台 / Agent desk",
+        "description": "返回待办、高意向、NCR、接通计数与抽样任务行。电话为 `phone_mask`。只读。",
+        "operationId": "getAgent",
+        "x-sqlite-write": false,
+        "responses": {
+          "200": {
+            "description": "坐席看板",
+            "content": {
+              "application/json": {
+                "example": {
+                  "pending": 0,
+                  "high": 0,
+                  "ncr": 0,
+                  "connected": 0,
+                  "rows": [
+                    {
+                      "task_id": "LEAD-EXAMPLE-001",
+                      "customer_id": "LEAD-EXAMPLE-001",
+                      "phone_mask": "138****0000",
+                      "stage": "S1",
+                      "ncr_risk": "低"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/ncr": {
+      "get": {
+        "tags": ["NCR 结果 NCR"],
+        "summary": "NCR 结果 / NCR windows",
+        "description": "返回新客转化与老客留存窗口、月份对比与 S1 历史。可用 stage（S1–S7）与 category（1–15）筛选。只读业务库；按细分筛选时会附加本地聚类库。",
+        "operationId": "getNcr",
+        "x-sqlite-write": false,
+        "parameters": [
+          { "name": "stage", "in": "query", "schema": { "type": "string", "enum": ["S1", "S2", "S3", "S4", "S5", "S6", "S7"] } },
+          { "name": "category", "in": "query", "schema": { "type": "string" }, "description": "聚类分组编号 1–15。" }
+        ],
+        "responses": {
+          "200": {
+            "description": "NCR 汇总",
+            "content": {
+              "application/json": {
+                "example": {
+                  "leads": 0,
+                  "risk": 0,
+                  "newer": 0,
+                  "older": 0,
+                  "windows": [],
+                  "retention": [],
+                  "history": [],
+                  "categories": []
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/security": {
+      "get": {
+        "tags": ["安全管控 Security"],
+        "summary": "安全管控 / Security events",
+        "description": "返回内部事件回归、舱位占用与访问审计。`from`/`to` 为 YYYY-MM-DD。事件默认每页 5 条。只读。",
+        "operationId": "getSecurity",
+        "x-sqlite-write": false,
+        "parameters": [
+          { "$ref": "#/components/parameters/page" },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 50, "default": 5 }
+          },
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "安全管控载荷",
+            "content": {
+              "application/json": {
+                "example": {
+                  "events": [{ "title": "EVENT-EXAMPLE", "event_date": "2026-01-01", "city": "示例城市" }],
+                  "audit": [],
+                  "event_page": { "total": 0, "page": 1, "pages": 1, "page_size": 5, "shown": 0 },
+                  "cabin_occupancy": 0
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/api/console/tables": {
+      "get": {
+        "tags": ["数据源 Tables"],
+        "summary": "数据源表目录 / Table catalog",
+        "description": "返回源表目录与 `_ML` 结果表行数。只读。响应含本地库路径字段，说明书示例已省略该路径。",
+        "operationId": "getTables",
+        "x-sqlite-write": false,
+        "responses": {
+          "200": {
+            "description": "表目录",
+            "content": {
+              "application/json": {
+                "example": {
+                  "source": "s3://viking-dbx-s3",
+                  "tables": [
+                    { "name": "Dim_Lead", "rows": 0, "s3_key": "Dim_Lead.csv" },
+                    { "name": "Dim_Lead_ML", "rows": 0, "s3_key": "Demo/Dim_Lead_ML.csv" }
+                  ]
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "page": {
+        "name": "page",
+        "in": "query",
+        "schema": { "type": "integer", "minimum": 1, "default": 1 }
+      },
+      "size": {
+        "name": "size",
+        "in": "query",
+        "schema": { "type": "integer", "minimum": 1, "maximum": 50 }
+      },
+      "scoreWindow": {
+        "name": "window",
+        "in": "query",
+        "description": "评分窗口天数。仅 7、30、60、90 有效，其他值按 30。",
+        "schema": { "type": "integer", "enum": [7, 30, 60, 90], "default": 30 }
+      },
+      "voyagePage": {
+        "name": "voyage_page",
+        "in": "query",
+        "schema": { "type": "integer", "minimum": 1, "default": 1 }
+      },
+      "voyageSize": {
+        "name": "voyage_size",
+        "in": "query",
+        "schema": { "type": "integer", "minimum": 1, "maximum": 50 }
+      },
+      "focusPage": {
+        "name": "focus_page",
+        "in": "query",
+        "schema": { "type": "integer", "minimum": 1, "default": 1 }
+      },
+      "focusSize": {
+        "name": "focus_size",
+        "in": "query",
+        "schema": { "type": "integer", "minimum": 1, "maximum": 50 }
+      },
+      "voyageIdQuery": {
+        "name": "voyage_id",
+        "in": "query",
+        "schema": { "type": "string" },
+        "example": "VOYAGE-EXAMPLE-001"
+      },
+      "routes": {
+        "name": "routes",
+        "in": "query",
+        "description": "逗号分隔的航线名，最多 10 条。",
+        "schema": { "type": "string" }
+      },
+      "route": {
+        "name": "route",
+        "in": "query",
+        "description": "单条航线名。与 routes 二选一，routes 优先。",
+        "schema": { "type": "string" }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "未通过登录校验",
+        "content": { "application/json": { "example": { "error": "unauthorized" } } }
+      },
+      "ServerError": {
+        "description": "查询失败",
+        "content": { "application/json": { "example": { "error": "query failed" } } }
+      }
+    },
+    "schemas": {
+      "Health": {
+        "type": "object",
+        "properties": {
+          "ok": { "type": "boolean" },
+          "source": { "type": "string" },
+          "resultPrefix": { "type": "string" },
+          "tables": { "type": "array", "items": { "type": "string" } },
+          "sourceTables": { "type": "array", "items": { "type": "string" } },
+          "sourceTablesUntouched": { "type": "boolean" }
+        }
+      },
+      "CustomerDetail": {
+        "type": "object",
+        "properties": {
+          "customer_id": { "type": "string" },
+          "viking_id": { "type": "string" },
+          "phone_mask": { "type": "string", "example": "138****0000" },
+          "stage_pred": { "type": "string" },
+          "ml_propensity_prob": { "type": "number" },
+          "corrected": { "type": "boolean" }
+        }
+      },
+      "WhatifBody": {
+        "type": "object",
+        "properties": {
+          "horizon_days": { "type": "number", "default": 90 },
+          "web_spend_k": { "type": "number", "default": 120 },
+          "wecom_spend_k": { "type": "number", "default": 90 },
+          "phone_spend_k": { "type": "number", "default": 60 },
+          "buy_spend_k": { "type": "number", "default": 40 },
+          "discount_pct": { "type": "number", "default": 8 },
+          "early_bird_pct": { "type": "number", "default": 35 }
+        }
+      },
+      "FeedbackBody": {
+        "type": "object",
+        "properties": {
+          "viking_id": { "type": "string" },
+          "customer_id": { "type": "string" },
+          "voyage_id": { "type": "string" },
+          "verdict": { "type": "string", "enum": ["yes", "fix", "up", "down"] },
+          "note": { "type": "string", "maxLength": 200 }
+        }
+      },
+      "RewriteBody": {
+        "type": "object",
+        "required": ["target_type", "target_id", "verdict"],
+        "properties": {
+          "target_type": { "type": "string", "enum": ["customer", "voyage"] },
+          "target_id": { "type": "string" },
+          "verdict": { "type": "string", "enum": ["up", "down"] }
+        }
+      }
+    }
+  }
+}

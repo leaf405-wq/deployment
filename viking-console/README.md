@@ -36,5 +36,7 @@ npm run client
 
 - API: http://127.0.0.1:8787
 - 前端: http://127.0.0.1:5173
+- Swagger UI: http://127.0.0.1:8787/api-docs
+- OpenAPI JSON: http://127.0.0.1:8787/api-docs.json
 
-Swagger 按后续安排再补。
+Swagger 列出控制台真实接口。摘要标明哪些调用会写入本地 SQLite。试调页不改变现有接口行为。
