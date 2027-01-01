@@ -9,6 +9,7 @@ import { clusterAssignPath, clusterJoinSql, clusterLabel, cohortForFilters, ensu
 import { getTowerPayload, warmTowerCache } from "./tower-cache.js";
 import { all as crmAll, closeCrmDb, crmLeadHasConverted, get as crmGet, resolveCrmDbPath, tableExists as crmTableExists } from "./crmdb.js";
 import { getLeadTree, leadTreeReady, listLeadTreeRows, warmLeadTree } from "./lead-tree.js";
+import { mountSwagger } from "./swagger.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -2100,6 +2101,8 @@ app.get("/api/console/tables", wrap((_req, res) => {
   });
   res.json({ dbPath: resolveDbPath(), source: "s3://viking-dbx-s3", tables: [...catalog, ...ml] });
 }));
+
+mountSwagger(app);
 
 const clientDist = [
   path.resolve(__dirname, "../dist"),
