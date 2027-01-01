@@ -135,6 +135,7 @@ export const api = {
     const query = params.toString();
     return req(`/api/console/ml/models${query ? `?${query}` : ""}`);
   },
+  retention: () => req("/api/console/ml/retention", { timeout: 180000 }),
   whatif: (body) => req("/api/console/whatif", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   ask: (q) => req(`/api/console/genie/ask?q=${encodeURIComponent(q)}`),
   feedback: (body) => req("/api/console/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),

@@ -1013,6 +1013,77 @@ app.get("/api/console/voyage/:voyage_id", wrap((req, res) => {
   res.json(detail);
 }));
 
+let retentionSettlementCache = null;
+
+app.get("/api/console/ml/retention", async (req, res) => {
+  try {
+    await ensureCrmS3Cache(false);
+    if (!crmTableExists("Dim_Lead_ML") || !crmTableExists("Dim_Lead")) {
+      res.status(500).json({ error: "S3 Demo Dim_Lead_ML is unavailable" });
+      return;
+    }
+    const model = await ensureClusterModel({ withCohort: true });
+    const asOf = model?.cohort?.as_of;
+    if (!asOf) {
+      res.status(500).json({ error: "cohort as-of date is unavailable" });
+      return;
+    }
+    const cacheKey = `${readCrmFingerprint()}|${asOf}|m1`;
+    if (retentionSettlementCache?.key === cacheKey) {
+      res.json(retentionSettlementCache.value);
+      return;
+    }
+    const eligibleSql = `
+      FROM Dim_Lead_ML m
+      JOIN Dim_Lead l ON l.LeadId = m.LeadId
+      ${clusterJoinSql("m", "c")}
+      WHERE l.LeadCreatedDate IS NOT NULL
+        AND l.LeadCreatedDate NOT IN ('', 'null')
+        AND l.LeadCreatedDate <= date(?, '-1 months')
+    `;
+    const stayRow = crmGet(`
+      SELECT AVG(CAST(m.tenure_m01 AS REAL)) AS stay_rate,
+             COUNT(*) AS sample
+      ${eligibleSql}
+    `, [asOf]);
+    const stayRate = Number(stayRow?.stay_rate || 0);
+    const row = crmGet(`
+      SELECT SUM(CASE WHEN CAST(m.tenure_m01 AS REAL) >= ? AND CAST(m.ml_propensity_prob AS REAL) >= 0.5 THEN 1 ELSE 0 END) AS tp,
+             SUM(CASE WHEN CAST(m.tenure_m01 AS REAL) < ? AND CAST(m.ml_propensity_prob AS REAL) >= 0.5 THEN 1 ELSE 0 END) AS fp,
+             SUM(CASE WHEN CAST(m.tenure_m01 AS REAL) >= ? AND CAST(m.ml_propensity_prob AS REAL) < 0.5 THEN 1 ELSE 0 END) AS fn,
+             SUM(CASE WHEN CAST(m.tenure_m01 AS REAL) < ? AND CAST(m.ml_propensity_prob AS REAL) < 0.5 THEN 1 ELSE 0 END) AS tn
+      ${eligibleSql}
+    `, [stayRate, stayRate, stayRate, stayRate, asOf]);
+    const tp = Number(row?.tp || 0);
+    const fp = Number(row?.fp || 0);
+    const fn = Number(row?.fn || 0);
+    const tn = Number(row?.tn || 0);
+    const value = {
+      metric_group: "老客留存",
+      month: 1,
+      as_of: asOf,
+      population: "unfiltered_crm_cohort",
+      population_note: "用户画像模型未筛选 Cohort 的全部聚类分组，不只 Past Pax / Previous Buyer。",
+      stay_rate: stayRate,
+      sample: Number(stayRow?.sample || 0),
+      actual_rule: "tenure_m01 >= cohort M1 stay rate",
+      predicted_rule: "ml_propensity_prob >= 0.5",
+      tp,
+      fp,
+      fn,
+      tn,
+      precision: tp + fp === 0 ? 0 : tp / (tp + fp),
+      recall: tp + fn === 0 ? 0 : tp / (tp + fn),
+      f1: (2 * tp + fp + fn) === 0 ? 0 : (2 * tp) / (2 * tp + fp + fn),
+    };
+    retentionSettlementCache = { key: cacheKey, value };
+    res.json(value);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "retention settlement failed" });
+  }
+});
+
 app.get("/api/console/ml/models", wrap((req, res) => {
   const windowDays = parseScoreWindow(req.query.window);
   const models = readScoreModels(windowDays);
