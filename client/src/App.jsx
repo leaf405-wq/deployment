@@ -799,6 +799,7 @@ export default function App() {
   const [leadNode, setLeadNode] = useState("root");
   const [leadPage, setLeadPage] = useState(1);
   const [models, setModels] = useState(null);
+  const [retention, setRetention] = useState(null);
   const [ncr, setNcr] = useState(null);
   const [sec, setSec] = useState(null);
   const [tables, setTables] = useState(null);
@@ -992,6 +993,12 @@ export default function App() {
     const request = api.models({ page: modelPage, window: scoreWindow }).then(setModels).catch(() => {});
     if (models) track(request);
   }, [modelPage, live, view, scoreWindow]);
+
+  useEffect(() => {
+    if (!live || view !== "ml2") return;
+    const request = api.retention().then(setRetention).catch(() => setRetention({ unavailable: true }));
+    if (retention) track(request);
+  }, [live, view]);
 
   useEffect(() => {
     if (!live || view !== "ml") return undefined;
@@ -1222,6 +1229,7 @@ export default function App() {
     || (view === "agent" && !agent)
     || (view === "leadtree" && (!leadTree || !leadRows))
     || ((view === "ml" || view === "ml2") && !models)
+    || (view === "ml2" && !retention)
     || (view === "ncr" && !ncr)
     || (view === "sec" && !sec)
     || (view === "data" && !tables)
@@ -1643,9 +1651,9 @@ export default function App() {
 
           {view === "ml2" && models && (
             <section className="view on">
-              <div className="page-head"><div><div className="page-title">ML Tower 2 · 预测验证</div><div className="page-sub">航次回归结算（TN / TP / FN / FP）· 潜客转化特征重要性 · 回归行与样本口径</div></div>
+              <div className="page-head"><div><div className="page-title">ML Tower 2 · 预测验证</div><div className="page-sub">航次回归结算（TN / TP / FN / FP）· 线索转化与留存率结算 · 潜客转化特征重要性</div></div>
                 <div className="head-actions"><button className="btn" onClick={() => go("ml")}>← 预测监控</button></div></div>
-              <PageMeta shown={(models.revenue ? 1 : 0) + (models.cabin ? 1 : 0) + (models.validation || []).length} page={1} pages={1} total={(models.revenue ? 1 : 0) + (models.cabin ? 1 : 0) + (models.validation || []).length} unit="组结算" />
+              <PageMeta shown={(models.revenue ? 1 : 0) + (models.cabin ? 1 : 0) + (models.validation || []).length + (retention && !retention.unavailable ? 1 : 0)} page={1} pages={1} total={(models.revenue ? 1 : 0) + (models.cabin ? 1 : 0) + (models.validation || []).length + (retention && !retention.unavailable ? 1 : 0)} unit="组结算" />
               <div className="card mb16">
                 <div className="card-h"><div className="card-t">假设验证 · 回归结算（TN / TP / FN / FP）<small>连续预测按业务阈值二值化后核对</small></div><span className="tiny">航次样本 {num(models.samples?.voyages ?? 0)}</span></div>
                 <div className="card-b grid g2c">
@@ -1664,19 +1672,37 @@ export default function App() {
                   ))}
                 </div>
               </div>
-              {(models.validation || []).map((v) => (
-                <div className="card mb16" key={v.metric_group}><div className="card-h"><div className="card-t">{v.metric_group} · 线索转化结算</div><span className="tiny">样本 {num(Number(v.tp) + Number(v.fp) + Number(v.fn) + Number(v.tn))}</span></div>
-                  <div className="card-b">
-                    <div className="cm-grid">
-                      <div className="cm-cell tp"><div className="cm-k">TP · 判对且转化</div><div className="cm-v">{num(v.tp)}</div></div>
-                      <div className="cm-cell fp"><div className="cm-k">FP · 判高但未转化</div><div className="cm-v">{num(v.fp)}</div></div>
-                      <div className="cm-cell fn"><div className="cm-k">FN · 判低但已转化</div><div className="cm-v">{num(v.fn)}</div></div>
-                      <div className="cm-cell tn"><div className="cm-k">TN · 判低且未转化</div><div className="cm-v">{num(v.tn)}</div></div>
+              <div className="grid g2 mb16">
+                {(models.validation || []).map((v) => (
+                  <div className="card" key={v.metric_group}><div className="card-h"><div className="card-t">{v.metric_group} · 线索转化结算</div><span className="tiny">样本 {num(Number(v.tp) + Number(v.fp) + Number(v.fn) + Number(v.tn))}</span></div>
+                    <div className="card-b">
+                      <div className="cm-grid">
+                        <div className="cm-cell tp"><div className="cm-k">TP · 判对且转化</div><div className="cm-v">{num(v.tp)}</div></div>
+                        <div className="cm-cell fp"><div className="cm-k">FP · 判高但未转化</div><div className="cm-v">{num(v.fp)}</div></div>
+                        <div className="cm-cell fn"><div className="cm-k">FN · 判低但已转化</div><div className="cm-v">{num(v.fn)}</div></div>
+                        <div className="cm-cell tn"><div className="cm-k">TN · 判低且未转化</div><div className="cm-v">{num(v.tn)}</div></div>
+                      </div>
+                      <div className="cm-metrics"><span>精确率 <b>{pct(v.precision)}</b></span><span>召回率 <b>{pct(v.recall)}</b></span><span>综合 <b>{pct(v.f1)}</b></span></div>
                     </div>
-                    <div className="cm-metrics"><span>精确率 <b>{pct(v.precision)}</b></span><span>召回率 <b>{pct(v.recall)}</b></span><span>综合 <b>{pct(v.f1)}</b></span></div>
+                  </div>
+                ))}
+                <div className="card"><div className="card-h"><div className="card-t">老客留存 · 留存率结算</div><span className="tiny">样本 {retention?.unavailable ? "—" : num(retention?.sample)}</span></div>
+                  <div className="card-b">
+                    {!retention || retention.unavailable ? <div className="note">留存率结算暂时不可用。</div> : (
+                      <>
+                        <div className="cm-grid">
+                          <div className="cm-cell tp"><div className="cm-k">TP · 判留且已留存</div><div className="cm-v">{num(retention.tp)}</div></div>
+                          <div className="cm-cell fp"><div className="cm-k">FP · 判留但未留存</div><div className="cm-v">{num(retention.fp)}</div></div>
+                          <div className="cm-cell fn"><div className="cm-k">FN · 判未留但已留存</div><div className="cm-v">{num(retention.fn)}</div></div>
+                          <div className="cm-cell tn"><div className="cm-k">TN · 判未留且未留存</div><div className="cm-v">{num(retention.tn)}</div></div>
+                        </div>
+                        <div className="cm-metrics"><span>精确率 <b>{pct(retention.precision)}</b></span><span>召回率 <b>{pct(retention.recall)}</b></span><span>综合 <b>{pct(retention.f1)}</b></span><span>M1 存续率 <b>{(Number(retention.stay_rate) * 100).toFixed(1)}%</b></span></div>
+                        <div className="note" style={{ marginTop: 12 }}>口径与用户画像模型未筛选 Cohort 相同：全部聚类分组，创建已满 1 个月的线索计入，截止日期 {retention.as_of || "—"}。M1 存续率是 tenure_m01 的平均值。实际留存：tenure_m01 不低于该存续率。预测留存：ml_propensity_prob ≥ 0.5。无阶段、细分、搜索或日期筛选。</div>
+                      </>
+                    )}
                   </div>
                 </div>
-              ))}
+              </div>
               <div className="grid g2">
                 <div className="card"><div className="card-h"><div className="card-t">特征重要性 · 潜客转化模型</div><span className="tiny">显示 {(models.features || []).length} 项</span></div><div className="card-b">
                   {(models.features || []).map((f) => (
