@@ -11,6 +11,7 @@ const FEATURES = [
   { name: "Status=Engaged", sql: "CASE WHEN l.Status = 'Engaged' THEN 1.0 ELSE 0.0 END" },
   { name: "Status=Nurturing", sql: "CASE WHEN l.Status = 'Nurturing' THEN 1.0 ELSE 0.0 END" },
   { name: "Status=Unqualified", sql: "CASE WHEN l.Status = 'Unqualified' THEN 1.0 ELSE 0.0 END" },
+  { name: "Status=New", sql: "CASE WHEN l.Status = 'New' THEN 1.0 ELSE 0.0 END" },
   { name: "IsValidLead", sql: "CASE WHEN CAST(l.IsValidLead AS REAL) = 1 THEN 1.0 ELSE 0.0 END" },
   { name: "Contacts>0", sql: "CASE WHEN CAST(l.Contacts AS REAL) > 0 THEN 1.0 ELSE 0.0 END" },
   { name: "CallDuration>60", sql: "CASE WHEN CAST(l.CallDuration AS REAL) > 60 THEN 1.0 ELSE 0.0 END" },
@@ -18,6 +19,8 @@ const FEATURES = [
   { name: "LeadSegment=Past Pax", sql: "CASE WHEN l.LeadSegment = 'Past Pax' THEN 1.0 ELSE 0.0 END" },
   { name: "LeadSegment=Previous Buyer", sql: "CASE WHEN l.LeadSegment = 'Previous Buyer' THEN 1.0 ELSE 0.0 END" },
   { name: "LeadSegment=WeCom", sql: "CASE WHEN l.LeadSegment = 'WeCom' THEN 1.0 ELSE 0.0 END" },
+  { name: "LeadSegment=New to Brand", sql: "CASE WHEN l.LeadSegment = 'New to Brand' THEN 1.0 ELSE 0.0 END" },
+  { name: "LeadSegment=Referral", sql: "CASE WHEN l.LeadSegment = 'Referral' THEN 1.0 ELSE 0.0 END" },
 ];
 
 const PREDICTORS = [
@@ -163,7 +166,7 @@ export function leadConversionFeatures() {
       value: Math.round((item.abs_corr / maxAbs) * 100) / 100,
       corr: Math.round(item.corr * 10000) / 10000,
     }))
-    .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+    .sort((a, b) => Math.abs(b.corr) - Math.abs(a.corr) || a.name.localeCompare(b.name));
   return { features, feature_total: features.length, sample: n };
 }
 

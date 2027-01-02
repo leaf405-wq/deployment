@@ -149,7 +149,9 @@ td b{color:var(--ink)}
 .barrow .bt{flex:1;height:14px;background:#F1F4F8;border-radius:2px;overflow:hidden}
 .barrow .bf{height:100%;background:var(--navy2)}
 .barrow .bf.g{background:var(--gold)}
+.barrow .bf.neg{background:var(--red)}
 .barrow .bv{width:52px;text-align:right;color:var(--ink);font-weight:600}
+.barrow.neg .bl,.barrow.neg .bv{color:var(--red)}
 /* chips */
 .chips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px}
 .chip{padding:6px 11px;border:1px solid var(--line);border-radius:14px;background:#fff;font-size:11px;color:var(--body);cursor:pointer}
