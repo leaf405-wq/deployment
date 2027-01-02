@@ -11,7 +11,6 @@ const FEATURES = [
   { name: "Status=Engaged", sql: "CASE WHEN l.Status = 'Engaged' THEN 1.0 ELSE 0.0 END" },
   { name: "Status=Nurturing", sql: "CASE WHEN l.Status = 'Nurturing' THEN 1.0 ELSE 0.0 END" },
   { name: "Status=Unqualified", sql: "CASE WHEN l.Status = 'Unqualified' THEN 1.0 ELSE 0.0 END" },
-  { name: "IsConverted", sql: "CASE WHEN lower(CAST(l.IsConverted AS TEXT)) IN ('1','true','yes','y') THEN 1.0 ELSE 0.0 END" },
   { name: "IsValidLead", sql: "CASE WHEN CAST(l.IsValidLead AS REAL) = 1 THEN 1.0 ELSE 0.0 END" },
   { name: "Contacts>0", sql: "CASE WHEN CAST(l.Contacts AS REAL) > 0 THEN 1.0 ELSE 0.0 END" },
   { name: "CallDuration>60", sql: "CASE WHEN CAST(l.CallDuration AS REAL) > 60 THEN 1.0 ELSE 0.0 END" },
@@ -172,7 +171,15 @@ function fitPopulation(label, whereSql) {
   const names = ["intercept", ...PREDICTORS.map((item) => item.name)];
   const k = names.length;
   const p = PREDICTORS.length;
-  const selects = ["COUNT(*) AS n", `SUM(${Y_SQL}) AS sum_y`];
+  const qualifiedSql = "CASE WHEN l.Status = 'Qualified' THEN 1.0 ELSE 0.0 END";
+  const selects = [
+    "COUNT(*) AS n",
+    `SUM(${Y_SQL}) AS sum_y`,
+    `SUM(${qualifiedSql}) AS sum_qualified`,
+    `SUM((${qualifiedSql}) * (${Y_SQL})) AS sum_both`,
+    `SUM(CASE WHEN l.Status = 'Qualified' AND (${Y_SQL}) = 0 THEN 1 ELSE 0 END) AS sum_qualified_only`,
+    `SUM(CASE WHEN l.Status <> 'Qualified' AND (${Y_SQL}) = 1 THEN 1 ELSE 0 END) AS sum_converted_only`,
+  ];
   for (let i = 0; i < p; i += 1) {
     selects.push(`SUM(${PREDICTORS[i].sql}) AS sum_x${i}`);
     selects.push(`SUM((${PREDICTORS[i].sql}) * (${Y_SQL})) AS sum_xy${i}`);
@@ -258,10 +265,21 @@ function fitPopulation(label, whereSql) {
     noteParts.push(`未发现 |r|≥${CORR_HIGH} 或 VIF≥${VIF_HIGH} 的共用自变量。最高相关是 ${top.a} 与 ${top.b} r=${top.r.toFixed(3)}。`);
   }
   const equation = `${label}转化 = ${formatTerm(beta[0], "", true)}${PREDICTORS.map((predictor, i) => formatTerm(beta[i + 1], predictor.name, false)).join("")}`;
+  const qualified = Number(row.sum_qualified || 0);
+  const converted = Number(row.sum_y || 0);
+  const both = Number(row.sum_both || 0);
+  const qualifiedOnly = Number(row.sum_qualified_only || 0);
+  const convertedOnly = Number(row.sum_converted_only || 0);
+  const overlapNote = `${label}样本 ${n.toLocaleString("zh-CN")} 行，转化 ${converted.toLocaleString("zh-CN")}，Qualified ${qualified.toLocaleString("zh-CN")}，两者同时成立 ${both.toLocaleString("zh-CN")}，Qualified 但未转化 ${qualifiedOnly.toLocaleString("zh-CN")}，已转化但不是 Qualified ${convertedOnly.toLocaleString("zh-CN")}。Status=Qualified 系数接近 1，是因为当前库里转化与 Qualified 几乎重合。其余系数接近 0，不能当作独立转化驱动因素。`;
   return {
     label,
     sample: n,
-    converted: Number(row.sum_y || 0),
+    converted,
+    qualified,
+    both_qualified_converted: both,
+    qualified_not_converted: qualifiedOnly,
+    converted_not_qualified: convertedOnly,
+    overlap_note: overlapNote,
     outcome: "Dim_Lead.IsConverted",
     definition: whereSql.replaceAll("m.", "Dim_Lead_ML."),
     equation,
