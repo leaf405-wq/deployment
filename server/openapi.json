@@ -212,13 +212,20 @@
       "get": {
         "tags": ["预测监控 ML"],
         "summary": "预测监控模型卡片 / Model board",
-        "description": "返回指定窗口的模型分数、校验矩阵、航次分页与特征分布。`window` 仅接受 7/30/60/90，默认 30。读取航次时若本地尚无反馈表，可能补建空表。",
+        "description": "返回指定窗口的模型分数、校验矩阵、航次分页与特征分布。`window` 仅接受 7/30/60/90，默认 30。`fit=1` 时按当前业务库重算潜客转化 12 项特征，并拟合新客/老客转化方程，同时把本次系数写入本地上次拟合文件供下次对照。读取航次时若本地尚无反馈表，可能补建空表。",
         "operationId": "getMlModels",
         "x-sqlite-write": "ensure-tables",
         "parameters": [
           { "$ref": "#/components/parameters/page" },
           { "$ref": "#/components/parameters/size" },
-          { "$ref": "#/components/parameters/scoreWindow" }
+          { "$ref": "#/components/parameters/scoreWindow" },
+          {
+            "name": "fit",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "enum": ["1"] },
+            "description": "传 1 时返回预测验证页的特征全表与新客/老客方程"
+          }
         ],
         "responses": {
           "200": {

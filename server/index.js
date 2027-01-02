@@ -10,6 +10,7 @@ import { getTowerPayload, warmTowerCache } from "./tower-cache.js";
 import { all as crmAll, closeCrmDb, crmLeadHasConverted, get as crmGet, resolveCrmDbPath, tableExists as crmTableExists } from "./crmdb.js";
 import { getLeadTree, leadTreeReady, listLeadTreeRows, warmLeadTree } from "./lead-tree.js";
 import { mountSwagger } from "./swagger.js";
+import { buildMl2Validation } from "./ml2-fit.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8787);
@@ -1153,9 +1154,17 @@ app.get("/api/console/ml/models", wrap((req, res) => {
     { name: "NCR 风险", value: Number(get("SELECT AVG(CAST(ncr_risk_score AS REAL)) AS v FROM Dim_Lead_ML")?.v || 0) },
   ];
   const featureMax = Math.max(...rawFeatures.map((f) => f.value), 0.01);
-  const features = rawFeatures
+  let features = rawFeatures
     .map((f) => ({ name: f.name, value: Math.round((f.value / featureMax) * 100) / 100 }))
     .sort((a, b) => b.value - a.value);
+  let featureTotal = features.length;
+  let equations = null;
+  if (String(req.query.fit || "") === "1") {
+    const fitted = buildMl2Validation();
+    features = fitted.features;
+    featureTotal = fitted.feature_total;
+    equations = fitted.equations;
+  }
   const newSample = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE segment_tag = 'New to Brand'").n;
   const oldSample = get("SELECT COUNT(*) AS n FROM Dim_Lead_ML WHERE segment_tag IN ('Past Pax', 'Previous Buyer')").n;
   res.json({
@@ -1166,6 +1175,8 @@ app.get("/api/console/ml/models", wrap((req, res) => {
     revenue,
     cabin,
     features,
+    feature_total: featureTotal,
+    equations,
     samples: { newer: newSample, older: oldSample, voyages: voyageTotal },
     voyage_page: pageMeta(voyageTotal, voyagePage.page, voyagePage.size, voyages.length),
   });

@@ -20,3 +20,4 @@ data/*.db-shm
 data/*.db-journal
 data/s3/
 data/crm_s3_demo.db
+data/ml2_prev_fit.json

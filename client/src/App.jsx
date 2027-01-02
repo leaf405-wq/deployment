@@ -493,6 +493,40 @@ function ChartLegend({ series, unit = "", precise = false }) {
   );
 }
 
+function coefText(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "—";
+  return n.toFixed(6);
+}
+
+function coefCompare(row) {
+  if (!row || row.previous == null) return "尚无上次系数";
+  const delta = Number(row.delta);
+  const sign = delta > 0 ? "+" : "";
+  return `上次 ${coefText(row.previous)} → 本次 ${coefText(row.value)} · ${row.changed ? `已更新 ${sign}${coefText(delta)}` : "未变化"}`;
+}
+
+function EquationBlock({ title, fit }) {
+  if (!fit) return <div className="note">{title}方程暂时不可用。</div>;
+  return (
+    <div className="eq-block">
+      <div className="eq-title">{title} · 样本 {num(fit.sample)} 人 · 转化 {num(fit.converted)} 人</div>
+      <div className="eq-line">{fit.equation}</div>
+      <div className="eq-coef">口径：{fit.definition} · 因变量 {fit.outcome}</div>
+      <div className="eq-coef">截距 {coefText(fit.intercept?.value)} · {coefCompare(fit.intercept)}</div>
+      {(fit.coefficients || []).map((coef) => (
+        <div className="eq-coef" key={coef.name}>
+          <b>{coef.name}</b> {coefText(coef.value)} · {coefCompare(coef)}
+          {coef.vif != null ? ` · VIF ${Number(coef.vif).toFixed(3)}` : ""}
+          {(coef.collinear_with || []).length ? <span className="eq-warn"> · 共线：{(coef.collinear_with || []).map((item) => `${item.name} r=${Number(item.r).toFixed(3)}`).join("，")}</span> : null}
+          {coef.vif_high && !(coef.collinear_with || []).length ? <span className="eq-warn"> · VIF 偏高</span> : null}
+        </div>
+      ))}
+      <div className="note" style={{ marginTop: 8 }}>{fit.comparison_note} {fit.multicollinearity_note}</div>
+    </div>
+  );
+}
+
 function PageMeta({ shown, page = 1, pages = 1, total, unit = "条" }) {
   return (
     <div className="page-meta">
@@ -837,6 +871,7 @@ export default function App() {
   const [focusPage, setFocusPage] = useState(1);
   const [crmPage, setCrmPage] = useState(1);
   const [modelPage, setModelPage] = useState(1);
+  const [featurePage, setFeaturePage] = useState(1);
   const [scoreWindow, setScoreWindow] = useState(30);
   const [eventPage, setEventPage] = useState(1);
   const [secFrom, setSecFrom] = useState("");
@@ -990,7 +1025,7 @@ export default function App() {
   useEffect(() => {
     if (!live) return;
     if (view !== "ml" && view !== "ml2") return;
-    const request = api.models({ page: modelPage, window: scoreWindow }).then(setModels).catch(() => {});
+    const request = api.models({ page: modelPage, window: scoreWindow, fit: view === "ml2" }).then(setModels).catch(() => {});
     if (models) track(request);
   }, [modelPage, live, view, scoreWindow]);
 
@@ -1703,21 +1738,40 @@ export default function App() {
                   </div>
                 </div>
               </div>
-              <div className="grid g2">
-                <div className="card"><div className="card-h"><div className="card-t">特征重要性 · 潜客转化模型</div><span className="tiny">显示 {(models.features || []).length} 项</span></div><div className="card-b">
-                  {(models.features || []).map((f) => (
-                    <div className="barrow" key={f.name}><div className="bl">{f.name}</div><div className="bt"><div className="bf" style={{ width: `${Math.max(6, f.value * 100)}%` }}></div></div><div className="bv">{Number(f.value).toFixed(2)}</div></div>
-                  ))}
+              <div className="card mb16">
+                <div className="card-h"><div className="card-t">特征重要性 · 潜客转化模型</div><span className="tiny">共 {num(models.feature_total ?? (models.features || []).length)} 项</span></div><div className="card-b">
+                  {(() => {
+                    const rows = models.features || [];
+                    const size = 10;
+                    const pages = Math.max(1, Math.ceil(rows.length / size));
+                    const page = Math.min(featurePage, pages);
+                    const slice = rows.slice((page - 1) * size, page * size);
+                    return (
+                      <>
+                        {slice.map((f) => (
+                          <div className="barrow wide" key={f.name}><div className="bl">{f.name}</div><div className="bt"><div className="bf" style={{ width: `${Math.max(6, f.value * 100)}%` }}></div></div><div className="bv">{Number(f.value).toFixed(2)}</div></div>
+                        ))}
+                        <Pager shown={slice.length} page={page} pages={pages} total={rows.length} unit="项" onPage={setFeaturePage} />
+                      </>
+                    );
+                  })()}
                 </div></div>
-                <div className="card"><div className="card-h"><div className="card-t">回归行与样本口径</div></div><div className="card-b">
+              <div className="card">
+                <div className="card-h"><div className="card-t">回归行与样本口径</div><span className="tiny">每次刷新按当前业务库重估</span></div>
+                <div className="card-b">
                   <div style={{ fontSize: 12, lineHeight: 2, color: "var(--body)" }}>
                     <div>回归行： <b style={{ color: "var(--ink)" }}>NCR、阶段、渠道、舱、票价</b></div>
                     <div>样本：新客 {num(models.samples?.newer)} 人 · 老客 {num(models.samples?.older)} 人</div>
                     <div>航次样本 {num(models.samples?.voyages)} 个</div>
                     <div>挂起行与冲突行 <span className="badge b-red">不进样本</span></div>
+                    <div>方程因变量：Dim_Lead.IsConverted。新客口径 {models.equations?.newer_definition || "Dim_Lead_ML.segment_tag = New to Brand"}。老客口径 {models.equations?.older_definition || "Dim_Lead_ML.segment_tag IN (Past Pax, Previous Buyer)"}。两式共用同一组自变量。</div>
                   </div>
-                  <div className="note" style={{ marginTop: 14 }}>结算数字来自当前业务库航次和线索结果，用于复核，不是演示固定值。</div>
-                </div></div>
+                  <div className="eq-grid">
+                    <EquationBlock title="新客" fit={models.equations?.newer} />
+                    <EquationBlock title="老客" fit={models.equations?.older} />
+                  </div>
+                  <div className="note" style={{ marginTop: 14 }}>结算数字来自当前业务库航次和线索结果，用于复核，不是演示固定值。系数对照只写本地上次拟合，不改 14 个源表。</div>
+                </div>
               </div>
             </section>
           )}
