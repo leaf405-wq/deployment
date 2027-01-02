@@ -1750,9 +1750,15 @@ export default function App() {
                     const slice = rows.slice((page - 1) * size, page * size);
                     return (
                       <>
-                        {slice.map((f) => (
-                          <div className="barrow wide" key={f.name}><div className="bl">{f.name}</div><div className="bt"><div className="bf" style={{ width: `${Math.max(6, f.value * 100)}%` }}></div></div><div className="bv">{Number(f.value).toFixed(2)}</div></div>
-                        ))}
+                        {slice.map((f) => {
+                          const corr = Number(f.corr);
+                          const signed = Number.isFinite(corr) ? corr : Number(f.value);
+                          const negative = signed < 0;
+                          const bar = Math.abs(Number(f.value) || 0);
+                          return (
+                            <div className={`barrow wide${negative ? " neg" : ""}`} key={f.name}><div className="bl">{f.name}</div><div className="bt"><div className={`bf${negative ? " neg" : ""}`} style={{ width: `${Math.max(6, bar * 100)}%` }}></div></div><div className="bv">{signed.toFixed(2)}</div></div>
+                          );
+                        })}
                         <Pager shown={slice.length} page={page} pages={pages} total={rows.length} unit="项" onPage={setFeaturePage} />
                       </>
                     );
