@@ -132,8 +132,9 @@ export const api = {
     const params = new URLSearchParams();
     if (filters.page) params.set("page", filters.page);
     if (filters.window) params.set("window", filters.window);
+    if (filters.fit) params.set("fit", "1");
     const query = params.toString();
-    return req(`/api/console/ml/models${query ? `?${query}` : ""}`);
+    return req(`/api/console/ml/models${query ? `?${query}` : ""}`, { timeout: filters.fit ? 180000 : 120000 });
   },
   retention: () => req("/api/console/ml/retention", { timeout: 180000 }),
   whatif: (body) => req("/api/console/whatif", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
