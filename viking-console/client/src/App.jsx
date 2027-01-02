@@ -513,10 +513,12 @@ function EquationBlock({ title, fit }) {
       <div className="eq-title">{title} · 样本 {num(fit.sample)} 人 · 转化 {num(fit.converted)} 人</div>
       <div className="eq-line">{fit.equation}</div>
       <div className="eq-coef">口径：{fit.definition} · 因变量 {fit.outcome}</div>
+      {fit.overlap_note ? <div className="note" style={{ marginTop: 8 }}>{fit.overlap_note}</div> : null}
       <div className="eq-coef">截距 {coefText(fit.intercept?.value)} · {coefCompare(fit.intercept)}</div>
       {(fit.coefficients || []).map((coef) => (
         <div className="eq-coef" key={coef.name}>
           <b>{coef.name}</b> {coefText(coef.value)} · {coefCompare(coef)}
+          {coef.name !== "Status=Qualified" && Math.abs(Number(coef.value)) < 0.01 ? " · 接近 0，不是独立转化驱动" : ""}
           {coef.vif != null ? ` · VIF ${Number(coef.vif).toFixed(3)}` : ""}
           {(coef.collinear_with || []).length ? <span className="eq-warn"> · 共线：{(coef.collinear_with || []).map((item) => `${item.name} r=${Number(item.r).toFixed(3)}`).join("，")}</span> : null}
           {coef.vif_high && !(coef.collinear_with || []).length ? <span className="eq-warn"> · VIF 偏高</span> : null}
